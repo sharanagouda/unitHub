@@ -1,35 +1,34 @@
 import { useMemo, useState } from 'react';
-import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import type { User } from '@react-native-firebase/auth';
 import { asUserId } from '@domain/ids';
 import { userDocRef } from '@data/refs';
 import { useDoc } from '@data/hooks/useDoc';
-import { LedgerScreen } from '@features/tenancy/LedgerScreen';
-import { OwnerHomeScreen } from '@features/owner/OwnerHomeScreen';
-import { TenantHomeScreen } from '@features/tenant/TenantHomeScreen';
+import { usePendingInviteStore } from '@lib/pendingInvite';
+import { BackExitHandler } from './BackExitHandler';
 import { CenteredMessage } from './CenteredMessage';
-import type { AppStackParamList } from './types';
+import { OwnerTabs } from './OwnerTabs';
+import { TenantTabs } from './TenantTabs';
 
 type Role = 'owner' | 'tenant';
 
-const Stack = createNativeStackNavigator<AppStackParamList>();
-
 /**
  * Role resolution (loading / zero-roles / dual-role switch) is unchanged
- * from before this screen became a real navigator — only the leaf render
- * changed, from swapping bare screens to a native-stack with a Ledger
- * screen both roles can navigate into.
+ * from before the leaf became bottom-tab navigators — only the rendered
+ * shape changed, from a role-branched native-stack to a role-branched
+ * bottom-tab navigator (each tab its own small native-stack).
  *
- * Each branch's Stack.Navigator carries a `key` so switching roles unmounts
- * and remounts the other stack rather than preserving its navigation
- * state — switching into a role should land you on that role's home, not
- * wherever you last left it.
+ * Each branch carries a `key` so switching roles unmounts and remounts the
+ * other tab tree rather than preserving its navigation state — switching
+ * into a role should land you on that role's Home tab, not wherever you
+ * last left it.
  */
 export function AppNavigator({ user }: { user: User }) {
   const uid = user.uid;
   const ref = useMemo(() => userDocRef(asUserId(uid)), [uid]);
   const { data: userDoc, loading } = useDoc(ref);
-  const [activeRole, setActiveRole] = useState<Role | null>(null);
+  // Straight after claiming an invite, land on the tenancy just claimed.
+  const justClaimed = usePendingInviteStore(s => s.justClaimed);
+  const [activeRole, setActiveRole] = useState<Role | null>(justClaimed ? 'tenant' : null);
 
   if (loading && !userDoc) {
     return <CenteredMessage text="Loading your account…" />;
@@ -44,35 +43,17 @@ export function AppNavigator({ user }: { user: User }) {
   }
 
   const canSwitch = roles.includes('owner') && roles.includes('tenant');
-  const role: Role = activeRole ?? (roles.includes('owner') ? 'owner' : 'tenant');
+  const role: Role =
+    activeRole && roles.includes(activeRole) ? activeRole : roles.includes('owner') ? 'owner' : 'tenant';
 
-  return role === 'owner' ? (
-    <Stack.Navigator key="owner">
-      <Stack.Screen name="OwnerHome" options={{ title: 'Your tenancies' }}>
-        {props => (
-          <OwnerHomeScreen
-            {...props}
-            uid={uid}
-            canSwitchToTenant={canSwitch}
-            onSwitchRole={() => setActiveRole('tenant')}
-          />
-        )}
-      </Stack.Screen>
-      <Stack.Screen name="Ledger" component={LedgerScreen} options={{ title: 'Rent ledger' }} />
-    </Stack.Navigator>
-  ) : (
-    <Stack.Navigator key="tenant">
-      <Stack.Screen name="TenantHome" options={{ title: 'Your tenancies' }}>
-        {props => (
-          <TenantHomeScreen
-            {...props}
-            uid={uid}
-            canSwitchToOwner={canSwitch}
-            onSwitchRole={() => setActiveRole('owner')}
-          />
-        )}
-      </Stack.Screen>
-      <Stack.Screen name="Ledger" component={LedgerScreen} options={{ title: 'Rent ledger' }} />
-    </Stack.Navigator>
+  return (
+    <>
+      {role === 'owner' ? (
+        <OwnerTabs key="owner" uid={uid} canSwitch={canSwitch} onSwitchRole={() => setActiveRole('tenant')} />
+      ) : (
+        <TenantTabs key="tenant" uid={uid} canSwitch={canSwitch} onSwitchRole={() => setActiveRole('owner')} />
+      )}
+      <BackExitHandler />
+    </>
   );
 }

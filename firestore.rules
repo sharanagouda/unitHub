@@ -50,31 +50,56 @@ service cloud.firestore {
       allow read: if signedIn() && userId == uid();
       allow create: if signedIn() && userId == uid();
       // `roles` is server-controlled: a client must not be able to grant
-      // itself the tenant role and then claim a tenancy.
+      // itself the tenant role and then claim a tenancy. The recovery
+      // fields (setRecoveryCredential/recoverAccount) are the same —
+      // written only by a callable using the Admin SDK, which bypasses
+      // this rule entirely, so this is defense in depth, not the real gate.
       allow update: if signedIn() && userId == uid()
-                    && !('roles' in changedKeys());
+                    && !changedKeys().hasAny([
+                      'roles', 'recoveryPhone', 'recoveryPinHash',
+                      'recoveryPinSalt', 'recoveryAttempts', 'recoveryLockedUntil'
+                    ]);
       allow delete: if false; // account deletion goes through a callable
     }
 
-    // --- properties / floors / units -------------------------------------
+    // --- properties ----------------------------------------------------
     match /properties/{propertyId} {
-      allow read, write: if ownsExisting() || ownsIncoming();
+      allow read, create, update: if ownsExisting() || ownsIncoming();
+      allow delete: if false; // soft removal only — see floors/units/meters below
 
-      match /floors/{floorId} {
-        allow read, write: if signedIn()
-          && get(/databases/$(database)/documents/properties/$(propertyId)).data.ownerId == uid();
-      }
-      match /units/{unitId} {
-        allow read, write: if signedIn()
-          && get(/databases/$(database)/documents/properties/$(propertyId)).data.ownerId == uid();
-      }
       // Aggregates for the dashboard. Written only by Cloud Functions, so the
-      // owner cannot fabricate a collection total.
+      // owner cannot fabricate a collection total. Deliberately still nested
+      // and get()-based: a low-frequency, server-written read, unlike
+      // floors/units/meters below.
       match /summaries/{periodKey} {
         allow read: if signedIn()
           && get(/databases/$(database)/documents/properties/$(propertyId)).data.ownerId == uid();
         allow write: if false;
       }
+    }
+
+    // --- floors --------------------------------------------------------
+    // Flat root collection, not nested under properties/ — every doc carries
+    // its own ownerId (and propertyId), so this needs no get(), unlike the
+    // nested shape it replaces. See docs/DECISIONS.md #12.
+    match /floors/{floorId} {
+      allow read, create, update: if ownsExisting() || ownsIncoming();
+      allow delete: if false; // soft removal via status: 'archived'
+    }
+
+    // --- units -----------------------------------------------------------
+    match /units/{unitId} {
+      allow read, create, update: if ownsExisting() || ownsIncoming();
+      allow delete: if false;
+    }
+
+    // --- meters ------------------------------------------------------------
+    // One meter (RR number) may be linked from several units' unitDoc.meterId
+    // — "separate" vs "shared" is never stored here, see @data/refs's
+    // unitsByMeter and docs/DECISIONS.md #12.
+    match /meters/{meterId} {
+      allow read, create, update: if ownsExisting() || ownsIncoming();
+      allow delete: if false;
     }
 
     // --- tenancies -------------------------------------------------------
@@ -120,13 +145,53 @@ service cloud.firestore {
       allow write: if false; // server only
     }
 
+    // --- expenses ----------------------------------------------------------
+    // An owner's own out-of-pocket costs (repairs, utility bills,
+    // maintenance) — never tenant-visible, unlike every other collection
+    // above, so there is no isTenantOf() disjunct on read. Otherwise mirrors
+    // rentPayments: immutable from the client once created.
+    match /expenses/{expenseId} {
+      allow read: if ownsExisting();
+      allow create: if ownsIncoming();
+      allow update, delete: if false;
+    }
+
+    // --- personal expenses ---------------------------------------------
+    // A tenant's own personal spending tracker — nothing to do with the
+    // property or the owner; there is no ownerId field at all, and no
+    // owner-read path exists. Unlike rentPayments/expenses, this is NOT
+    // immutable: it's a personal list, not a financial record of what was
+    // actually paid, so the tenant may edit or delete their own entries
+    // freely.
+    match /personalExpenses/{expenseId} {
+      allow read, update, delete: if signedIn() && resource.data.tenantUserId == uid();
+      allow create: if signedIn() && request.resource.data.tenantUserId == uid();
+    }
+
     // --- repairs ---------------------------------------------------------
     match /repairs/{repairId} {
-      allow read: if ownsExisting()
-                  || (signedIn() && resource.data.tenantUserId == uid());
+      // isTenantOf() (not an ad-hoc tenantUserId check) so a moved-out
+      // tenant's read access on an old repair actually lapses, same as
+      // every other tenant-readable collection in this app.
+      allow read: if ownsExisting() || isTenantOf(resource.data);
       allow create: if ownsIncoming()
                     || (signedIn() && request.resource.data.reportedByUid == uid());
+
+      // Owner may update anything on their own repair.
       allow update: if ownsExisting();
+
+      // A tenant may only ever flip their own OPEN repair to completed —
+      // same narrow-scoping precedent as the tenant-claim rule on
+      // tenancies (changedKeys().hasOnly(...)): they can mark it done, but
+      // can't touch expenseId (only the owner's completion path sets one),
+      // reopen a completed repair, or edit the report itself.
+      allow update: if signedIn()
+                    && resource.data.tenantUserId == uid()
+                    && resource.data.status == 'open'
+                    && request.resource.data.status == 'completed'
+                    && request.resource.data.completedBy == 'tenant'
+                    && changedKeys().hasOnly(['status', 'completedAt', 'completedBy']);
+
       allow delete: if false; // Rule 7: repair history survives vacancy
     }
 

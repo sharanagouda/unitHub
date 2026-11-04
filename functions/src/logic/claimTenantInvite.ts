@@ -20,9 +20,19 @@ export interface ClaimInput {
   /** Query param from the invite link, if the client sent one. */
   inviteToken: string | undefined;
   now: Date;
+  /**
+   * ownerIds of the caller's OTHER currently-active tenancies (any, not
+   * just this one) — the handler queries this before calling evaluateClaim.
+   * Enforces docs/tenant-claim.md's "one active owner at a time": omit or
+   * pass `[]` when there's nothing to check against. Multiple active units
+   * under the SAME owner are unaffected by this — only a second, different
+   * owner is blocked.
+   */
+  existingActiveOwnerIds?: readonly string[];
 }
 
 export interface TenancySnapshot {
+  ownerId: string;
   status: string;
   tenantUserId: string | null;
   tenantPhone: string;
@@ -73,6 +83,24 @@ export function evaluateClaim(input: ClaimInput, tenancy: TenancySnapshot | null
         message:
           'Your phone number does not match the number on this tenancy. ' +
           'Ask your owner to check it and resend the invite.',
+      },
+    };
+  }
+
+  // One active owner at a time (docs/tenant-claim.md): an ended tenancy
+  // never appears in existingActiveOwnerIds (the handler only queries
+  // status == 'active'), so a past owner never blocks a new one. Multiple
+  // active units under THIS SAME owner are fine — only a different owner
+  // blocks the claim.
+  const conflictingOwner = (input.existingActiveOwnerIds ?? []).find(ownerId => ownerId !== tenancy.ownerId);
+  if (conflictingOwner !== undefined) {
+    return {
+      ok: false,
+      error: {
+        code: 'failed-precondition',
+        message:
+          'You already have an active tenancy with a different owner. ' +
+          'Ask that owner to end it before claiming a new one.',
       },
     };
   }

@@ -1,0 +1,6 @@
+<resources>
+    <!-- theme.colors.primary, light mode (src/ui/tokens/colors.ts) — used as
+         the native window's background so the launch moment matches the JS
+         SplashScreen's own background instead of flashing white first. -->
+    <color name="splash_background">#079568</color>
+</resources>

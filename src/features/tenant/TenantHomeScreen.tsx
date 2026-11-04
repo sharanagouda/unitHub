@@ -1,41 +1,191 @@
-import { useEffect, useMemo } from 'react';
-import { StyleSheet, View } from 'react-native';
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { signOut } from '@react-native-firebase/auth';
+import { useMemo } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { asUserId } from '@domain/ids';
-import { tenanciesByTenant } from '@data/refs';
+import { formatCalendarDate, todayIST, toPeriodKey, type CalendarDate } from '@domain/dates';
+import { formatINR, ZERO } from '@domain/money';
+import { tenancyRentRow } from '@domain/rent/status';
+import type { PeriodLedgerRow } from '@domain/types';
+import {
+  floorDocRef,
+  rentPaymentsByTenant,
+  rentPeriodsByTenant,
+  repairsByTenant,
+  tenanciesByTenant,
+  unitDocRef,
+  userDocRef,
+} from '@data/refs';
+import type { RepairDoc } from '@data/schemas/repair';
+import type { TenancyDoc } from '@data/schemas/tenancy';
 import { useCollection } from '@data/hooks/useCollection';
-import { authInstance } from '@lib/auth';
+import { useDoc } from '@data/hooks/useDoc';
+import { promptCallOrShare } from '@lib/phoneActions';
 import { CenteredMessage } from '@navigation/CenteredMessage';
-import type { AppStackParamList } from '@navigation/types';
 import { useTheme } from '@ui/ThemeProvider';
+import { Card } from '@ui/components/Card';
+import { OfflineBanner } from '@ui/components/OfflineBanner';
+import { QuickActionTile } from '@ui/components/QuickActionTile';
 import { Screen } from '@ui/components/Screen';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
-import { ThemeToggle } from '@ui/components/ThemeToggle';
-import { TenancyListView } from '@features/tenancy/TenancyListView';
+import { Badge, type BadgeTone } from '@ui/components/Badge';
 
-type Props = NativeStackScreenProps<AppStackParamList, 'TenantHome'> & {
-  uid: string;
-  canSwitchToOwner: boolean;
-  onSwitchRole: () => void;
+const STATUS_TONE: Record<'paid' | 'partial' | 'pending', BadgeTone> = {
+  paid: 'success',
+  partial: 'warning',
+  pending: 'danger',
+};
+const STATUS_LABEL: Record<'paid' | 'partial' | 'pending', string> = {
+  paid: 'Paid ✓',
+  partial: 'Partial',
+  pending: 'Pending',
 };
 
-/**
- * One tenancy auto-navigates straight to its ledger; 2+ shows the list as a
- * unit switcher (docs/tenant-claim.md: "one phone, two units → unit
- * switcher"). Zero shows the doc's own empty-state copy verbatim.
- */
-export function TenantHomeScreen({ navigation, uid, canSwitchToOwner, onSwitchRole }: Props) {
-  const theme = useTheme();
-  const query = useMemo(() => tenanciesByTenant(asUserId(uid)), [uid]);
-  const { data: tenancies, loading, error } = useCollection(query);
+// Loose on purpose, same precedent as OwnerHomeScreen's DashboardNav: this
+// screen's own stack has no Issues route, so "Report New Issue" crosses
+// into the sibling Issues tab — React Navigation resolves a route name it
+// can't find locally by asking the parent navigator automatically.
+type TenantHomeNav = {
+  navigate: {
+    (screen: 'Ledger', params: { tenancyId: string }): void;
+    (screen: 'Issues', params: { screen: 'ReportIssue'; params: { tenancyId: string } }): void;
+    (screen: 'RedeemCode'): void;
+  };
+};
 
-  useEffect(() => {
-    if (tenancies.length !== 1) return;
-    const only = tenancies[0];
-    if (only) navigation.replace('Ledger', { tenancyId: only.id });
-  }, [tenancies, navigation]);
+interface Props {
+  navigation: TenantHomeNav;
+  uid: string;
+}
+
+/** One tenancy at a glance: who, where (floor + BHK), how much, since when,
+ *  this month's Paid/Partial/Pending status (computed live via
+ *  `tenancyRentRow` so this can never drift from what the Ledger itself
+ *  shows — see @domain/rent/status.ts's own doc comment), the pending
+ *  amount and next due date if any, when it was last paid, quick entry
+ *  points into the Ledger (Receipts / Rent History both open the same
+ *  screen — there's one place that already holds both), and a Maintenance
+ *  section for the tenancy's most recent reported issue. Reporting a new
+ *  issue is offered only on an active tenancy, matching IssueListScreen's
+ *  own rule. */
+function TenancySummaryCard({
+  tenancy,
+  row,
+  lastPaid,
+  latestRepair,
+  onViewRent,
+  onReportIssue,
+}: {
+  tenancy: TenancyDoc;
+  row: PeriodLedgerRow | undefined;
+  lastPaid: CalendarDate | undefined;
+  latestRepair: RepairDoc | undefined;
+  onViewRent: () => void;
+  onReportIssue: () => void;
+}) {
+  const theme = useTheme();
+  const currentRent = tenancy.rentRevisions.at(-1)?.rentPaise;
+
+  const { data: unit } = useDoc(useMemo(() => unitDocRef(tenancy.unitId), [tenancy.unitId]));
+  const { data: floor } = useDoc(useMemo(() => (unit?.floorId ? floorDocRef(unit.floorId) : null), [unit]));
+  const floorBhkLine = [floor?.label, unit?.bhkType].filter((s): s is string => s !== undefined).join(' • ');
+
+  // Additive-only, same precedent as LedgerScreen's own ownerUser fetch:
+  // lets a tenant call/share their landlord's number right from this
+  // summary card, without having to drill into Rent History first.
+  const { data: ownerUser } = useDoc(useMemo(() => userDocRef(tenancy.ownerId), [tenancy.ownerId]));
+  const ownerPhone = ownerUser?.phone;
+
+  return (
+    <Card>
+      <View style={styles.headerRow}>
+        <ThemedText variant="subtitle">{tenancy.tenantName}</ThemedText>
+        <View style={styles.badges}>
+          {row ? <Badge label={STATUS_LABEL[row.status]} tone={STATUS_TONE[row.status]} /> : null}
+          {tenancy.status === 'ended' ? <Badge label="Ended" tone="neutral" /> : null}
+        </View>
+      </View>
+      {floorBhkLine ? (
+        <ThemedText variant="muted" style={{ marginTop: theme.spacing.xs }}>
+          {floorBhkLine}
+        </ThemedText>
+      ) : null}
+      {currentRent !== undefined ? (
+        <ThemedText variant="body" style={{ marginTop: theme.spacing.xs }}>
+          {`${formatINR(currentRent)}/month`}
+        </ThemedText>
+      ) : null}
+      <ThemedText variant="muted" style={{ marginTop: theme.spacing.xs }}>
+        {`Moved in ${formatCalendarDate(tenancy.moveInDate)}`}
+      </ThemedText>
+      {ownerPhone !== undefined ? (
+        <View style={{ marginTop: theme.spacing.xs }}>
+          <ThemedText variant="muted">{tenancy.status === 'ended' ? 'Previous owner' : 'Owner'}</ThemedText>
+          <Pressable onPress={() => promptCallOrShare(ownerPhone)} hitSlop={8}>
+            <ThemedText variant="body" style={{ color: theme.colors.primary }}>
+              {`${ownerUser?.name || 'Owner'} · ${ownerPhone}`}
+            </ThemedText>
+          </Pressable>
+        </View>
+      ) : null}
+      {row && row.pendingPaise > ZERO ? (
+        <>
+          <ThemedText variant="body" style={{ marginTop: theme.spacing.xs, color: theme.colors.danger }}>
+            {`${formatINR(row.pendingPaise)} pending`}
+          </ThemedText>
+          <ThemedText variant="muted" style={{ marginTop: theme.spacing.xs }}>
+            {`Next due ${formatCalendarDate(row.period.dueDate)}`}
+          </ThemedText>
+        </>
+      ) : null}
+      {lastPaid ? (
+        <ThemedText variant="muted" style={{ marginTop: theme.spacing.xs }}>
+          {`Last paid ${formatCalendarDate(lastPaid)}`}
+        </ThemedText>
+      ) : null}
+
+      <View style={[styles.quickRow, { gap: theme.spacing.sm, marginTop: theme.spacing.md }]}>
+        <View style={styles.quickCol}>
+          <QuickActionTile label="Receipts" onPress={onViewRent} />
+        </View>
+        <View style={styles.quickCol}>
+          <QuickActionTile label="Rent History" onPress={onViewRent} />
+        </View>
+      </View>
+
+      {tenancy.status === 'active' ? (
+        <>
+          <ThemedText variant="subtitle" style={{ marginTop: theme.spacing.lg, marginBottom: theme.spacing.sm }}>
+            Maintenance
+          </ThemedText>
+          {latestRepair ? (
+            <View style={[styles.headerRow, { marginBottom: theme.spacing.sm }]}>
+              <ThemedText variant="body">{latestRepair.title}</ThemedText>
+              <Badge
+                label={latestRepair.status === 'open' ? 'Open' : 'Completed'}
+                tone={latestRepair.status === 'open' ? 'warning' : 'success'}
+              />
+            </View>
+          ) : null}
+          <QuickActionTile label="Report New Issue" onPress={onReportIssue} />
+        </>
+      ) : null}
+    </Card>
+  );
+}
+
+/**
+ * A slim summary of the tenant's tenancy/ies — docs/tenant-claim.md's "one
+ * phone, two units" case shows up here as one card per tenancy. Sign out /
+ * switch role / theme live on More.
+ */
+export function TenantHomeScreen({ navigation, uid }: Props) {
+  const theme = useTheme();
+  const tenantId = useMemo(() => asUserId(uid), [uid]);
+  const query = useMemo(() => tenanciesByTenant(tenantId), [tenantId]);
+  const { data: tenancies, loading, error, fromCache } = useCollection(query);
+  const { data: periods } = useCollection(useMemo(() => rentPeriodsByTenant(tenantId), [tenantId]));
+  const { data: payments } = useCollection(useMemo(() => rentPaymentsByTenant(tenantId), [tenantId]));
+  const { data: repairs } = useCollection(useMemo(() => repairsByTenant(tenantId), [tenantId]));
 
   if (loading && tenancies.length === 0) {
     return <CenteredMessage text="Loading your tenancies…" />;
@@ -43,38 +193,79 @@ export function TenantHomeScreen({ navigation, uid, canSwitchToOwner, onSwitchRo
   if (error) {
     return <CenteredMessage text={`Couldn't load your tenancies: ${error.message}`} />;
   }
-  if (tenancies.length === 1) {
-    // The effect above is mid-navigate; avoid a flash of the list view.
-    return <CenteredMessage text="Loading your ledger…" />;
+  if (tenancies.length === 0) {
+    return (
+      <Screen>
+        <View style={styles.emptyCenter}>
+          <ThemedText variant="body" style={{ textAlign: 'center', marginBottom: theme.spacing.md }}>
+            No rental linked yet.
+          </ThemedText>
+          <ThemedButton title="I have a code" onPress={() => navigation.navigate('RedeemCode')} />
+        </View>
+      </Screen>
+    );
   }
 
-  const footerStyle = { marginTop: theme.spacing.md, gap: theme.spacing.sm };
-  const headerStyle = { marginBottom: theme.spacing.md };
+  function goToRent(tenancyId: string) {
+    navigation.navigate('Ledger', { tenancyId });
+  }
+
+  function reportIssue(tenancyId: string) {
+    navigation.navigate('Issues', { screen: 'ReportIssue', params: { tenancyId } });
+  }
+
+  const thisMonthKey = toPeriodKey(todayIST());
+
+  // Most recent paidOn across a tenancy's payments — same "Last paid"
+  // phrasing/logic as the owner's RentListScreen.
+  function lastPaidOn(tenancyId: string): CalendarDate | undefined {
+    let latest: CalendarDate | undefined;
+    for (const p of payments) {
+      if (p.tenancyId === tenancyId && (!latest || p.paidOn > latest)) latest = p.paidOn;
+    }
+    return latest;
+  }
+
+  function latestRepairFor(tenancyId: string): RepairDoc | undefined {
+    return [...repairs]
+      .filter(r => r.tenancyId === tenancyId)
+      .sort((a, b) => b.reportedAt.toDate().getTime() - a.reportedAt.toDate().getTime())[0];
+  }
+
+  // Active first, ended last — same precedent as the owner's
+  // TenancyListView; a plain equality query has no guaranteed order.
+  const sorted = [...tenancies].sort((a, b) => Number(a.status === 'ended') - Number(b.status === 'ended'));
 
   return (
     <Screen>
-      <View style={[styles.header, headerStyle]}>
-        <ThemedText variant="title">Your tenancies</ThemedText>
-        <ThemeToggle />
-      </View>
+      <OfflineBanner visible={fromCache} />
 
-      <TenancyListView
-        tenancies={tenancies}
-        onSelect={tenancyId => navigation.navigate('Ledger', { tenancyId })}
-        emptyTitle="No rental linked yet"
-        emptyMessage="Ask your owner to invite you from UnitHub."
-      />
-
-      <View style={footerStyle}>
-        {canSwitchToOwner ? (
-          <ThemedButton title="Switch to owner view" onPress={onSwitchRole} variant="secondary" />
-        ) : null}
-        <ThemedButton title="Sign out" onPress={() => signOut(authInstance())} variant="danger" />
-      </View>
+      <ScrollView showsVerticalScrollIndicator={false}>
+        {sorted.map(tenancy => (
+          <TenancySummaryCard
+            key={tenancy.id}
+            tenancy={tenancy}
+            row={tenancyRentRow(tenancy.id, thisMonthKey, periods, payments)}
+            lastPaid={lastPaidOn(tenancy.id)}
+            latestRepair={latestRepairFor(tenancy.id)}
+            onViewRent={() => goToRent(tenancy.id)}
+            onReportIssue={() => reportIssue(tenancy.id)}
+          />
+        ))}
+        <ThemedButton
+          title="Link another property"
+          onPress={() => navigation.navigate('RedeemCode')}
+          variant="secondary"
+        />
+      </ScrollView>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  badges: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  quickRow: { flexDirection: 'row' },
+  quickCol: { flex: 1 },
+  emptyCenter: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 });

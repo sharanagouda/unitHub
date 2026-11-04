@@ -4,6 +4,10 @@
     <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
         <!-- Customize your theme here. -->
         <item name="android:editTextBackground">@drawable/rn_edit_text_material</item>
+        <!-- Shown instantly on cold start, before the JS bundle (and its own
+             SplashScreen component) ever renders — without this it defaults
+             to white, which flashes against the JS splash's brand color. -->
+        <item name="android:windowBackground">@color/splash_background</item>
     </style>
 
 </resources>

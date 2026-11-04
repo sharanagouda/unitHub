@@ -97,6 +97,11 @@ gets it. `functions/`'s two callables make that concrete:
 
 ## 9. A bare sign-in always becomes an owner
 
+**Superseded by #14** — phone OTP no longer runs by default, so "always
+becomes an owner" is no longer true; a bare sign-in now asks which role
+explicitly. Left in place for the reasoning behind invite-claim priority,
+which #14 still relies on unchanged.
+
 docs/tenant-claim.md establishes that there's no tenant signup, only owner
 self-serve and invite claiming — but not what happens when someone opens the
 app and signs in with no invite link in hand. Decided: they become an owner.
@@ -113,13 +118,14 @@ fails (expired/invalid token, phone mismatch) — a bare sign-in can no longer
 land there, since it now always gets the owner role. `AppNavigator` still
 renders that copy for the (now closer to unreachable) zero-roles case.
 
-Not yet wired: the native side of deep linking. `src/lib/inviteLink.ts`
-parses a `unithub://invite?tenancyId=...&token=...` URL and is unit-tested,
-but nothing registers that scheme with iOS (`Info.plist`
-`CFBundleURLTypes`) or Android (`AndroidManifest.xml` intent-filter) yet, so
-the OS doesn't actually hand such a link to the app. Left for when
-docs/SETUP.md's Firebase native wiring happens, since there's no buildable
-config to verify either change against before then.
+Deep linking is wired on iOS: `Info.plist` registers the `unithub` URL
+scheme and `AppDelegate.swift` forwards `application(_:open:options:)` to
+`RCTLinkingManager`, so a tapped `unithub://invite?...` link reaches
+`useDeepLinkInvite`. The sign-in screen then shows an "Invite received"
+notice, and after a successful claim the app opens the tenant view first
+(`justClaimed` in `src/lib/pendingInvite.ts`), even if that phone already
+had the owner role. Android's `AndroidManifest.xml` intent-filter is still
+to do.
 
 ## 10. A moved-out tenant's read access actually expires now
 
@@ -173,13 +179,62 @@ spreadsheet needs to parse that column as a number once the recipient saves
 the shared text as a `.csv`. The per-period statement deliberately never
 includes anything receipt-number-shaped (`UH-YYYYMMDD-NNN` from PRD §40);
 #13's receipt-numbering question is still open, and a statement that looked
-officially numbered would misrepresent that as settled (see #12's receipt-
+officially numbered would misrepresent that as settled (see #13's receipt-
 numbering bullet, below).
 
 Revisit this once real `.xlsx`/PDF output actually matters — on a device,
 where `pod install`/a Gradle build can confirm a new library links at all.
 
-## 12. Still open — decide before the schema hardens
+## 12. Property / Floor / Unit / Meter are flat root collections
+
+`firestore.rules` had a pre-existing but never-built-on nested scaffold:
+`properties/{propertyId}/floors/{floorId}` and `.../units/{unitId}`, each
+using a `get()` lookup on the parent property to check ownership — which
+contradicts this file's own stated principle ("every root document carries
+ownerId... so a rule never needs a get() lookup"). Nothing anywhere
+referenced that nested shape — no code, no tests — so there was nothing to
+migrate. Flattened `floors` and `units` into root collections carrying
+their own `ownerId` (and `propertyId`), consistent with how
+`tenancies`/`rentPeriods`/`rentPayments` actually got built, and added a new
+root `meters` collection the same way. `properties/{propertyId}/summaries/
+{periodKey}` (Cloud-Function-only, `allow write: if false`) stays nested —
+a deliberately different, low-frequency-read, server-written pattern,
+untouched by this change. Caught in passing: the old `properties` rule was
+`allow read, write: if ...` — Firestore's `write` bundles create+update+
+**delete**, silently permitting a hard delete that contradicts this
+codebase's own "archive, never delete" philosophy (already applied to
+tenancies/payments/repairs). Split into `read, create, update` + an explicit
+`delete: if false`, same as the three new collections.
+
+Like `UserDoc`, `PropertyDoc`/`FloorDoc`/`UnitDoc`/`MeterDoc` are bare zod
+schemas with no parallel `@domain` interface — nothing in `@domain`
+computes over the whole object the way `computeLedger`/`generateRentPeriods`
+compute over `Tenancy`/`RentPeriod`/`Payment`.
+
+A `Unit` optionally links to one `Meter` (`Unit.meterId: MeterId | null`),
+identified by its RR number — the electricity board's own reference number
+for the connection. Whether a meter is "separate" (one unit) or "shared"
+(2+ units) is **derived by counting `unitsByMeter(meterId)`'s results**,
+never a cached boolean on the `Meter` doc — the same reasoning
+`RentPeriod.status`/`paidPaise` already apply (a cache of `computeLedger`,
+never the source of truth), just a layer earlier: don't even introduce the
+cache here.
+
+`@domain/meter.ts`'s `splitMeterBillAcrossUnits(totalPaise, unitIds)` is the
+pure math for splitting a shared meter's bill: as even as integer paise
+allows, with `totalPaise % unitIds.length` extra paise going one each to
+the earliest units in the caller's stable order. `sum(shares) ===
+totalPaise` always — no paisa dropped, no float, matching `@domain/money`'s
+rule for every other money computation in this app.
+
+**Explicitly still deferred, same item as #13's "Non-rent charges" bullet:**
+this change does not wire a meter's split bill into
+`RentPeriod.lineItems[]`. Nothing calls `splitMeterBillAcrossUnits` yet, no
+owner-facing screen creates a Property/Floor/Unit/Meter, and there is no
+Cloud Function here — this pass is data layer only (schemas, converters,
+refs, rules, and the pure split function), each with its own tests.
+
+## 13. Still open — decide before the schema hardens
 
 - **PG / multiple occupants.** PRD Rule 1 says one active tenancy per unit; §54
   says support PG-style rooms. Those conflict. Either PG is out of scope, or
@@ -187,6 +242,10 @@ where `pod install`/a Gradle build can confirm a new library links at all.
 - **Non-rent charges.** `RentPeriod.lineItems[]` exists and is wired into
   `expectedPaise`, but nothing writes to it yet. Sub-metered electricity is the
   messiest line in the notebook UnitHub is replacing — worth pulling into V1.
+  `Property`/`Floor`/`Unit`/`Meter` and `@domain/meter.ts`'s
+  `splitMeterBillAcrossUnits` (#12) are the data model and the pure math this
+  needs; turning a meter reading into a `lineItem` on the right tenant's
+  `RentPeriod` is the remaining, still-unbuilt step.
 - **Deposit deductions at move-out.** §60 allows only a full return; partial
   deduction for damages or unpaid rent is the common case.
 - **Receipt numbering scope.** `UH-YYYYMMDD-NNN` — per owner, per property, or
@@ -199,3 +258,118 @@ where `pod install`/a Gradle build can confirm a new library links at all.
   this yet. It needs a third callable (parallel to `claimTenantInvite`, not a
   direct client write) rather than a rules change, to keep every
   `tenantUserId` mutation server-controlled.
+
+## 14. Phone verification replaced by anonymous sign-in + linking codes, for now
+
+Real SMS delivery needs Blaze (Firebase gates phone verification behind
+reCAPTCHA Enterprise), and Cloud Functions need Blaze regardless — so this
+doesn't avoid Blaze, it avoids the SMS-specific cost/DLT hassle on top of it
+until there are real users to justify turning it on. Every sign-in is now
+anonymous (`signInAnonymously`, free, no Blaze) and picks a role explicitly
+(`RoleSelectScreen`/`useAuthBootstrap`'s `needsRole` phase/`chooseRole`).
+A tenant links to a unit with a short code (`createLinkCode`/
+`redeemLinkCode`) instead of a phone match — same transaction shape and
+"one active owner at a time" rule as the old `claimTenantInvite`, just
+keyed by a random code on the tenancy doc instead of a verified
+`phone_number` claim. `becomeOwner` is the symmetric grant for a tenant who
+also wants to list a property, mirroring `redeemLinkCode`'s
+`arrayUnion('tenant')`.
+
+Explicitly accepted tradeoff at the time: an anonymous account had no
+recovery if the device/app data was lost (no durable credential to
+re-verify, unlike a phone number). Fixed for both roles by #15 below — this
+paragraph is kept for the historical reasoning, not as a current gap. A
+linking code still only proves "whoever has the code", not a real-world
+identity, mitigated by short validity (48h), ~30 bits of random entropy,
+and single-use (cleared on redemption).
+
+`PhoneSignInScreen`/`AuthNavigator`/`createTenantInvite`/`claimTenantInvite`
+are kept, not deleted — dormant until phone verification is reactivated
+(e.g. an opt-in "secure my account" step once on Blaze). `UserDoc.phone`
+and `TenancyDoc.tenantPhone` stay as plain, unverified contact fields
+either way (tap-to-call/share still works off them).
+
+`devSignInAsSeed` (emulator-only, gated server-side by `FUNCTIONS_EMULATOR`,
+not by anything a caller can claim) lets local testing "become" one of
+`scripts/seed-emulator.mjs`'s fixed-uid demo accounts, since anonymous
+sign-in otherwise has no way to reach a specific uid. `e2e/`'s Maestro
+flows have since been rewritten for this flow (`01-auth-validation.yaml`
+through `05-invite-claim.yaml`, plus `devSignIn.yaml`/`signOut.yaml`); the
+old phone-OTP flows (`login.yaml`, `fetchOtp.js`,
+`06-phone-otp-same-screen.yaml`) were removed.
+
+## 15. Account recovery (phone + PIN) for anonymous accounts, and re-link backfill
+
+Decision #14 accepted "no recovery" as a tradeoff for anonymous sign-in.
+That's fine for a tenant (an owner can always re-link them with a new
+code), but an **owner** has no higher authority to vouch for them the same
+way — losing their device would permanently orphan every property/unit/
+tenancy/payment they'd ever entered. Fix: every owner sets a phone number +
+6-digit PIN right after choosing the owner role, mandatory and not
+skippable (`SetRecoveryScreen`, triggered by `useAuthBootstrap`'s new
+`needsRecovery` phase, which is evaluated live off the same user-doc
+listener — so it also interrupts a *tenant* mid-session the moment they
+call `becomeOwner()`, since that flips `roles` to include `'owner'` with no
+recovery set yet). Losing the device later means a fresh anonymous sign-in
+can enter that same phone+PIN on `RecoverAccountScreen` (reached from
+`RoleSelectScreen`'s "Already have an owner account?" link) to get a
+`signInWithCustomToken` back into the *original* uid — still no SMS, no
+Blaze.
+
+Security shape: the phone narrows the search space but isn't treated as
+secret; the PIN is the actual secret, scrypt-hashed
+(`functions/src/lib/pin.ts`, `node:crypto`, no new dependency) with a
+per-credential salt and `timingSafeEqual` comparison. `recoverAccount`
+locks out after 5 wrong PINs for 15 minutes (`recoveryAttempts`/
+`recoveryLockedUntil` on the user doc) since a 6-digit PIN is far weaker
+than a `linkCode`'s ~30 bits and, unlike a code, never expires. Every
+failure path — phone not found, wrong PIN, locked out — surfaces the same
+generic "Phone number or PIN is incorrect" message where it matters, to
+avoid leaking whether a given phone is even registered. `setRecoveryCredential`/
+`recoverAccount`/the five `recovery*` fields on `UserDoc` are never written
+by the client directly — only through these two callables, same
+Admin-SDK-only pattern as every other sensitive write in this app.
+Tenants can opt into the same screen — it's not mandatory for them, but
+"Account recovery" is exposed in **More** for both roles (`SetRecoveryScreen`
+self-adapts: "Secure your account" copy + Cancel-less when reached via the
+mandatory bootstrap path, "Update your recovery PIN" copy + a Cancel button
+that calls `navigation.goBack()` when reached from More).
+
+Building this also surfaced that the existing `redeemLinkCode` only
+supported a *first-time* claim — re-running the same shape for a tenant who
+lost their device and gets a new code from their owner was blocked by an
+"already claimed" check. Relaxed `createLinkCode`/`redeemLinkCode` to allow
+re-linking an already-claimed tenancy, with the callable backfilling
+`tenantUserId` onto that tenancy's existing `rentPeriods`/`rentPayments` in
+a post-transaction `batch()` (same precedent as `endTenancy.ts`'s
+`accessExpiresAt` backfill — unbounded document count, so it can't live
+inside the atomic transaction itself) so the recovered tenant's rent
+history and receipts return. This step was caught missing its most
+important piece during review: `personalExpenses` has no `ownerId` field
+and no owner-read path at all (a deliberate boundary — an owner was never
+meant to see a tenant's personal expense log), which means the owner-mediated
+re-link can't reach it through any rules-respecting read — but the Admin
+SDK bypasses rules entirely, so `redeemLinkCode.ts` also explicitly queries
+and reassigns the old uid's `personalExpenses` docs to the new uid before
+that data would otherwise be silently orphaned.
+
+### Smaller fixes bundled into the same pass
+- `jest.config.js`'s `app` project `testMatch` never included
+  `src/navigation/**/*.test.tsx` — zero prior coverage for
+  `RootNavigator`/`AppNavigator`/`OwnerTabs`/`TenantTabs` went undetected
+  for this reason. Fixed.
+- Android hardware back button now confirms before exiting
+  (`BackExitHandler.tsx` + `navigationRef`), rather than silently closing
+  the app from the Home tab's root.
+- A global, real-connectivity `NetworkStatusBanner`
+  (`@react-native-community/netinfo`) complements the existing per-screen,
+  Firestore-`fromCache`-driven `OfflineBanner` — the two answer different
+  questions ("is the device online at all" vs. "is this screen's data
+  possibly stale").
+- App version now reads from `package.json` and shows in `MoreScreen`'s
+  footer, instead of being absent.
+- Both native launch screens (`ios/UnitHub/LaunchScreen.storyboard`,
+  Android `colors.xml`/`styles.xml`) now use the brand's primary color
+  (`#079568`, matching `theme.colors.primary`) instead of defaulting to
+  white/the unedited Xcode template — removes a visible flash before the
+  JS-rendered `SplashScreen.tsx` takes over.

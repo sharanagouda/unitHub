@@ -23,6 +23,25 @@ describe('paymentDocSchema', () => {
     expect(parsed).not.toHaveProperty('note');
   });
 
+  it('parses a payment with no voided fields at all — a doc that predates them', () => {
+    const parsed = paymentDocSchema.parse(rawPayment());
+    expect(parsed.voided).toBeUndefined();
+    expect(parsed.voidedAt).toBeUndefined();
+    expect(parsed.voidReason).toBeUndefined();
+    expect(parsed.voidedBy).toBeUndefined();
+  });
+
+  it('parses a voided payment', () => {
+    const voidedAt = { toDate: () => new Date('2026-04-01') };
+    const parsed = paymentDocSchema.parse(
+      rawPayment({ voided: true, voidedAt, voidReason: 'Entered against the wrong month', voidedBy: 'owner1' }),
+    );
+    expect(parsed.voided).toBe(true);
+    expect(parsed.voidedAt).toBe(voidedAt);
+    expect(parsed.voidReason).toBe('Entered against the wrong month');
+    expect(parsed.voidedBy).toBe('owner1');
+  });
+
   it('is usable anywhere a domain Payment is expected', () => {
     const parsed = paymentDocSchema.parse(rawPayment());
     // Compile-time check: computeLedger takes readonly Payment[].

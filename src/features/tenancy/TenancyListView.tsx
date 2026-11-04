@@ -1,15 +1,40 @@
-import { ScrollView } from 'react-native';
+import { StyleSheet, View, ScrollView } from 'react-native';
 import type { TenancyDoc } from '@data/schemas/tenancy';
-import { Badge } from '@ui/components/Badge';
+import { formatINR, ZERO } from '@domain/money';
+import type { PeriodLedgerRow } from '@domain/types';
+import { Badge, type BadgeTone } from '@ui/components/Badge';
 import { EmptyState } from '@ui/components/EmptyState';
 import { ListRow } from '@ui/components/ListRow';
+import { ThemedText } from '@ui/components/ThemedText';
 
 interface Props {
   tenancies: readonly TenancyDoc[];
   onSelect: (tenancyId: string) => void;
   emptyTitle: string;
   emptyMessage?: string;
+  /** Appended after the Active/Ended subtitle, e.g. "Last paid 5 Oct 2026" —
+   *  only RentListScreen supplies this today (it has payments fetched
+   *  already); every other caller is unaffected by omitting it. */
+  subtitleExtra?: (tenancyId: string) => string | undefined;
+  /** This month's ledger row for a tenancy — status (for the colored
+   *  Badge) and pendingPaise (so a Pending/Partial row shows the amount
+   *  still owed right on the list, instead of making the viewer open the
+   *  tenancy to find out). Only RentListScreen supplies this — it already
+   *  computes this for its own filter chips; TenantHomeScreen's call has
+   *  no "current month, across tenancies" concept to pass. */
+  statusRow?: (tenancyId: string) => PeriodLedgerRow | undefined;
 }
+
+const STATUS_TONE: Record<'paid' | 'partial' | 'pending', BadgeTone> = {
+  paid: 'success',
+  partial: 'warning',
+  pending: 'danger',
+};
+const STATUS_LABEL: Record<'paid' | 'partial' | 'pending', string> = {
+  paid: 'Paid',
+  partial: 'Partial',
+  pending: 'Pending',
+};
 
 /**
  * Presentational — no Firestore awareness. Shared by the owner's tenancy
@@ -18,22 +43,62 @@ interface Props {
  * ~12-month HRA retention (docs/DECISIONS.md #10) means an ended one is
  * still worth seeing, just tagged.
  */
-export function TenancyListView({ tenancies, onSelect, emptyTitle, emptyMessage }: Props) {
+export function TenancyListView({
+  tenancies,
+  onSelect,
+  emptyTitle,
+  emptyMessage,
+  subtitleExtra,
+  statusRow,
+}: Props) {
   if (tenancies.length === 0) {
     return <EmptyState title={emptyTitle} {...(emptyMessage !== undefined ? { message: emptyMessage } : {})} />;
   }
 
+  // Active first, ended last — a plain equality query has no guaranteed
+  // order, so without this an ended tenancy could render anywhere in the
+  // middle of the active ones. Stable sort: within each group, order is
+  // whatever the query returned.
+  const sorted = [...tenancies].sort((a, b) => Number(a.status === 'ended') - Number(b.status === 'ended'));
+
   return (
     <ScrollView>
-      {tenancies.map(t => (
-        <ListRow
-          key={t.id}
-          title={t.tenantName}
-          subtitle={t.status === 'ended' ? 'Ended tenancy' : 'Active'}
-          trailing={t.status === 'ended' ? <Badge label="Ended" tone="neutral" /> : undefined}
-          onPress={() => onSelect(t.id)}
-        />
-      ))}
+      {sorted.map(t => {
+        const base = t.status === 'ended' ? 'Ended tenancy' : 'Active';
+        const extra = subtitleExtra?.(t.id);
+        const row = statusRow?.(t.id);
+        const statusBadge = row ? <Badge label={STATUS_LABEL[row.status]} tone={STATUS_TONE[row.status]} /> : undefined;
+        const endedBadge = t.status === 'ended' ? <Badge label="Ended" tone="neutral" /> : undefined;
+        const badges =
+          statusBadge || endedBadge ? (
+            <View style={styles.badges}>
+              {statusBadge}
+              {endedBadge}
+            </View>
+          ) : undefined;
+        const pendingLabel = row && row.pendingPaise > ZERO ? `${formatINR(row.pendingPaise)} pending` : undefined;
+        const trailing =
+          badges || pendingLabel ? (
+            <View style={styles.trailing}>
+              {badges}
+              {pendingLabel ? <ThemedText variant="muted">{pendingLabel}</ThemedText> : null}
+            </View>
+          ) : undefined;
+        return (
+          <ListRow
+            key={t.id}
+            title={t.tenantName}
+            subtitle={extra ? `${base} · ${extra}` : base}
+            trailing={trailing}
+            onPress={() => onSelect(t.id)}
+          />
+        );
+      })}
     </ScrollView>
   );
 }
+
+const styles = StyleSheet.create({
+  badges: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  trailing: { alignItems: 'flex-end', gap: 4 },
+});

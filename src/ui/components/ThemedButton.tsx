@@ -35,7 +35,7 @@ export function ThemedButton({ title, onPress, variant = 'primary', disabled = f
           borderColor: theme.colors.border,
           borderWidth: variant === 'secondary' ? 1 : 0,
           opacity: disabled ? 0.5 : pressed ? 0.8 : 1,
-          paddingVertical: theme.spacing.sm,
+          height: theme.sizes.buttonHeight,
           paddingHorizontal: theme.spacing.lg,
         },
       ]}

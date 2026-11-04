@@ -1,0 +1,56 @@
+# Owner: tenancy list, a mixed paid/partial/pending ledger, a credit ledger,
+# an ended tenancy, theme toggle, sign-out.
+appId: com.unithub.app
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true   # see 01-auth-validation.yaml — Firebase Auth's
+                           # Keychain session survives clearState alone.
+- runFlow:
+    file: devSignIn.yaml
+    env:
+      LABEL: "owner-demo"
+  # ListRow wraps a tenancy row in a Pressable, and iOS merges a Pressable's
+  # children into one accessibility label (e.g. "Ravi Kumar, Active") — so a
+  # plain name never matches Maestro's full-string regex. `.*name.*` for
+  # anything that's a tenancy-row label from here on.
+- extendedWaitUntil:
+    visible: "Ravi Kumar.*"
+    timeout: 20000
+- assertVisible: "Tenancies"
+- assertVisible: "Ravi Kumar.*"
+- assertVisible: "Priya Sharma.*"
+- assertVisible: "Arjun Mehta.*"
+- assertVisible: ".*Ended$"
+- assertVisible: "Neha Gupta.*"
+- assertVisible: "Sana Iyer.*"
+- assertNotVisible: "Karan Singh.*"       # belongs to a different owner
+- assertNotVisible: "Switch to tenant view"
+- takeScreenshot: shots/02-owner-list
+
+- tapOn: "Ravi Kumar.*"
+- assertVisible: "₹90,000"                # expected, Jun–Oct × ₹18,000
+- assertVisible: "₹66,000"                # paid
+- assertVisible: "₹24,000"                # pending
+- assertVisible: "Cash \\+ UPI"           # July: two payments, two methods
+- assertVisible: "Partial"
+- assertVisible: "Pending"
+- takeScreenshot: shots/02-ravi-ledger
+- tapOn:
+    text: "Share"
+    index: 0
+- assertVisible: ".*(Copy|Rent statement).*"
+- takeScreenshot: shots/02-share-sheet
+- tapOn: "Close"                          # dismiss share sheet
+- tapOn: "Your tenancies"
+
+- tapOn: "Priya Sharma.*"
+- assertVisible: "Credit \\(unapplied\\)"
+- assertVisible: "₹5,000"
+- takeScreenshot: shots/02-priya-credit
+- tapOn: "Your tenancies"
+
+- tapOn: "Dark"
+- takeScreenshot: shots/02-dark
+- tapOn: "System"
+- runFlow: signOut.yaml

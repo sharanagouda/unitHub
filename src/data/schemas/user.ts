@@ -1,5 +1,5 @@
-import { z } from 'zod';
-import { zUserId } from './primitives';
+import { z, type ZodType } from 'zod';
+import { zTimestamp, zUserId, type ExactOptional } from './primitives';
 
 /**
  * `roles` is server-controlled (see firestore.rules: a client update that
@@ -9,10 +9,27 @@ import { zUserId } from './primitives';
 export const roleSchema = z.enum(['owner', 'tenant']);
 export type Role = z.infer<typeof roleSchema>;
 
-export const userDocSchema = z.object({
+const rawUserDocSchema = z.object({
   id: zUserId,
   roles: z.array(roleSchema),
-  phone: z.string().min(1),
+  // Optional: anonymous sign-in (see useAuthBootstrap.ts) has no verified
+  // phone number to record anymore. Still written by the dormant
+  // claimTenantInvite path if phone verification is ever reactivated.
+  phone: z.string().min(1).optional(),
+  name: z.string().min(1).optional(),
+
+  // Owner-account recovery (functions/src/setRecoveryCredential.ts /
+  // recoverAccount.ts) — never written by the client directly, same
+  // server-controlled reasoning as `roles` above. A tenant-only account
+  // never has these.
+  recoveryPhone: z.string().min(1).optional(),
+  recoveryPinHash: z.string().optional(),
+  recoveryPinSalt: z.string().optional(),
+  recoveryAttempts: z.number().int().optional(),
+  recoveryLockedUntil: zTimestamp.nullable().optional(),
 });
 
-export type UserDoc = z.infer<typeof userDocSchema>;
+// See ExactOptional's doc comment: retypes the schema's output without
+// changing its runtime behaviour, so `.parse()` returns UserDoc directly.
+export type UserDoc = ExactOptional<z.infer<typeof rawUserDocSchema>>;
+export const userDocSchema = rawUserDocSchema as unknown as ZodType<UserDoc>;

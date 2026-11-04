@@ -28,20 +28,22 @@ function matches(doc: Record<string, unknown>, constraints: FakeRef['constraints
  * constraints. Call once per test (or per `describe`, via `beforeEach`) —
  * each call replaces the previous implementation.
  */
-export function installFakeFirestore(db: FakeDb): void {
-  jest.mocked(onSnapshot).mockImplementation((ref: unknown, onNext: unknown) => {
+export function installFakeFirestore(db: FakeDb, { fromCache = false }: { fromCache?: boolean } = {}): void {
+  jest.mocked(onSnapshot).mockImplementation((ref: unknown, ...rest: unknown[]) => {
     const r = ref as FakeRef;
-    const next = onNext as (snapshot: unknown) => void;
+    // The hooks pass (ref, options, onNext, onError); skip the options object.
+    const next = rest.find(a => typeof a === 'function') as (snapshot: unknown) => void;
+    const metadata = { fromCache };
 
     if (r.type === 'document') {
       const slash = r.path.lastIndexOf('/');
       const collectionPath = r.path.slice(0, slash);
       const id = r.path.slice(slash + 1);
       const doc = (db[collectionPath] ?? []).find(d => d.id === id);
-      next({ exists: () => doc !== undefined, data: () => doc });
+      next({ exists: () => doc !== undefined, data: () => doc, metadata });
     } else {
       const docs = (db[r.path] ?? []).filter(d => matches(d, r.constraints));
-      next({ docs: docs.map(d => ({ data: () => d })) });
+      next({ docs: docs.map(d => ({ data: () => d })), metadata });
     }
 
     return () => {};

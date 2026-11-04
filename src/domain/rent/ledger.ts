@@ -23,8 +23,12 @@ function statusFor(expected: Paise, paid: Paise): RentPeriodStatus {
  */
 export function computeLedger(
   periods: readonly RentPeriod[],
-  payments: readonly Payment[],
+  allPayments: readonly Payment[],
 ): Ledger {
+  // A voided payment (owner-corrected via the voidPayment Cloud Function —
+  // see docs/DECISIONS.md) stops counting everywhere at once: it must not
+  // contribute to a period's paid amount, the totals below, or credit.
+  const payments = allPayments.filter(p => !p.voided);
   const paidByPeriod = new Map<string, Paise>();
 
   for (const p of payments) {

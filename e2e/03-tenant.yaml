@@ -1,0 +1,26 @@
+# Tenant with two tenancies (one ended) → unit switcher; read-only ledger.
+appId: com.unithub.app
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true   # see 01-auth-validation.yaml
+- runFlow:
+    file: devSignIn.yaml
+    env:
+      LABEL: "tenant-demo"
+  # See 02-owner.yaml — ListRow's Pressable merges a tenancy row's text into
+  # one accessibility label, so names need a trailing wildcard here too.
+- extendedWaitUntil:
+    visible: "Ravi Kumar.*"
+    timeout: 20000
+- assertVisible: "Your tenancies"
+- assertVisible: "Ravi Kumar.*"
+- assertVisible: "Arjun Mehta.*"
+- assertNotVisible: "Priya Sharma.*"      # someone else's tenancy
+- takeScreenshot: shots/03-tenant-switcher
+- tapOn: "Arjun Mehta.*"
+- assertVisible: "₹42,000"
+- assertVisible: "Paid"
+- takeScreenshot: shots/03-tenant-ended-ledger
+- tapOn: "Your tenancies"
+- runFlow: signOut.yaml

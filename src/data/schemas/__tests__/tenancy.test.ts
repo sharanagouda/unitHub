@@ -83,4 +83,24 @@ describe('tenancyDocSchema', () => {
   it('rejects a claimedAt that is not Timestamp-like', () => {
     expect(() => tenancyDocSchema.parse(rawTenancy({ claimedAt: '2026-04-01' }))).toThrow();
   });
+
+  it('parses a tenancy with no linkCode at all — a doc that predates the field', () => {
+    const parsed = tenancyDocSchema.parse(rawTenancy());
+    expect(parsed.linkCode).toBeUndefined();
+    expect(parsed.linkCodeExpiresAt).toBeUndefined();
+  });
+
+  it('parses a tenancy with an active linkCode and expiry', () => {
+    const parsed = tenancyDocSchema.parse(
+      rawTenancy({ linkCode: 'A3F9K2', linkCodeExpiresAt: fakeTimestamp('2026-04-03') }),
+    );
+    expect(parsed.linkCode).toBe('A3F9K2');
+    expect(parsed.linkCodeExpiresAt?.toDate()).toEqual(new Date('2026-04-03'));
+  });
+
+  it('parses a redeemed tenancy with linkCode explicitly cleared to null', () => {
+    const parsed = tenancyDocSchema.parse(rawTenancy({ linkCode: null, linkCodeExpiresAt: null }));
+    expect(parsed.linkCode).toBeNull();
+    expect(parsed.linkCodeExpiresAt).toBeNull();
+  });
 });

@@ -1,31 +1,26 @@
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
-import { signOut } from '@react-native-firebase/auth';
-import { onSnapshot } from '@react-native-firebase/firestore';
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import type { AppStackParamList } from '@navigation/types';
-import { ThemeProvider } from '@ui/ThemeProvider';
+import { Alert, Image } from 'react-native';
+import { onSnapshot, updateDoc } from '@react-native-firebase/firestore';
+import { todayIST, toPeriodKey } from '@domain/dates';
+import { Badge } from '@ui/components/Badge';
 import { ThemedText } from '@ui/components/ThemedText';
 import { installFakeFirestore } from '../../testUtils/fakeFirestore';
-import { fakeTenancy } from '../../testUtils/fixtures';
+import { fakeFloor, fakeProperty, fakeRentPeriod, fakeRepair, fakeTenancy, fakeUnit } from '../../testUtils/fixtures';
+import { TestProviders } from '../../testUtils/providers';
 import { OwnerHomeScreen } from '../OwnerHomeScreen';
 
-type Props = NativeStackScreenProps<AppStackParamList, 'OwnerHome'>;
+type Nav = Parameters<typeof OwnerHomeScreen>[0]['navigation'];
 
-function renderOwnerHome(opts: { canSwitchToTenant?: boolean; onSwitchRole?: () => void } = {}) {
-  const navigation = { navigate: jest.fn() } as unknown as Props['navigation'];
-  const route = { key: 'OwnerHome', name: 'OwnerHome' as const, params: undefined };
+const THIS_MONTH = toPeriodKey(todayIST());
+
+function renderOwnerHome() {
+  const navigation = { navigate: jest.fn() } as unknown as Nav;
   let renderer!: ReactTestRenderer;
   act(() => {
     renderer = create(
-      <ThemeProvider>
-        <OwnerHomeScreen
-          navigation={navigation}
-          route={route}
-          uid="owner1"
-          canSwitchToTenant={opts.canSwitchToTenant ?? false}
-          onSwitchRole={opts.onSwitchRole ?? (() => {})}
-        />
-      </ThemeProvider>,
+      <TestProviders>
+        <OwnerHomeScreen navigation={navigation} uid="owner1" />
+      </TestProviders>,
     );
   });
   return { renderer, navigation };
@@ -38,62 +33,415 @@ function allText(renderer: ReactTestRenderer): string {
     .join(' | ');
 }
 
+function badgeLabels(renderer: ReactTestRenderer): string[] {
+  return renderer.root.findAllByType(Badge).map(b => b.props.label as string);
+}
+
+function pressByText(renderer: ReactTestRenderer, text: string) {
+  const node = renderer.root.find(
+    (n: ReactTestInstance) => typeof n.props.onPress === 'function' && n.findAllByType(ThemedText).some(t => t.props.children === text),
+  );
+  act(() => {
+    (node.props as { onPress: () => void }).onPress();
+  });
+}
+
 describe('OwnerHomeScreen', () => {
   it('shows a loading state before any snapshot arrives', () => {
     jest.mocked(onSnapshot).mockImplementation(() => () => {});
     const { renderer } = renderOwnerHome();
-    expect(allText(renderer)).toContain('Loading your tenancies');
+    expect(allText(renderer)).toContain('Loading your dashboard');
   });
 
-  it('shows an empty state with no tenancies', () => {
-    installFakeFirestore({ tenancies: [] });
-    const { renderer } = renderOwnerHome();
-    expect(allText(renderer)).toContain('No tenancies yet');
-  });
-
-  it('lists each of the owner’s tenancies, active and ended alike', () => {
-    installFakeFirestore({
-      tenancies: [
-        fakeTenancy({ id: 't1', tenantName: 'Rahul', status: 'active' }),
-        fakeTenancy({ id: 't2', tenantName: 'Priya', status: 'ended' }),
-      ],
+  describe('no properties yet', () => {
+    it('shows the empty state and an "+ Add property" action', () => {
+      installFakeFirestore({ properties: [], tenancies: [] });
+      const { renderer } = renderOwnerHome();
+      expect(allText(renderer)).toContain('No properties yet');
+      expect(allText(renderer)).toContain('+ Add property');
     });
-    const { renderer } = renderOwnerHome();
-    const text = allText(renderer);
-    expect(text).toContain('Rahul');
-    expect(text).toContain('Priya');
-  });
 
-  it('navigates to that tenancy’s ledger when a row is tapped', () => {
-    installFakeFirestore({ tenancies: [fakeTenancy({ id: 't1', tenantName: 'Rahul' })] });
-    const { renderer, navigation } = renderOwnerHome();
-    const row = renderer.root.find(
-      (node: ReactTestInstance) =>
-        typeof node.props.onPress === 'function' &&
-        node.findAllByType(ThemedText).some(t => t.props.children === 'Rahul'),
-    );
-    act(() => {
-      (row.props as { onPress: () => void }).onPress();
+    it('navigates to AddProperty from the empty-state action', () => {
+      installFakeFirestore({ properties: [], tenancies: [] });
+      const { renderer, navigation } = renderOwnerHome();
+      pressByText(renderer, '+ Add property');
+      expect(navigation.navigate).toHaveBeenCalledWith('AddProperty');
     });
-    expect(navigation.navigate).toHaveBeenCalledWith('Ledger', { tenancyId: 't1' });
   });
 
-  it('only shows "switch to tenant view" when the owner also has a tenant role', () => {
-    installFakeFirestore({ tenancies: [] });
-    const { renderer: withoutSwitch } = renderOwnerHome({ canSwitchToTenant: false });
-    expect(allText(withoutSwitch)).not.toContain('Switch to tenant view');
+  describe('more than one property', () => {
+    function seedTwoProperties() {
+      installFakeFirestore({
+        properties: [
+          fakeProperty({ id: 'prop1', name: 'Shanti Residency' }),
+          fakeProperty({ id: 'prop2', name: 'Second House' }),
+        ],
+        units: [
+          fakeUnit({ id: 'u1', propertyId: 'prop1', status: 'active' }),
+          fakeUnit({ id: 'u2', propertyId: 'prop2', status: 'active' }),
+          fakeUnit({ id: 'u3', propertyId: 'prop2', status: 'active' }),
+        ],
+        tenancies: [],
+      });
+    }
 
-    const { renderer: withSwitch } = renderOwnerHome({ canSwitchToTenant: true });
-    expect(allText(withSwitch)).toContain('Switch to tenant view');
-  });
-
-  it('signs out when "Sign out" is pressed', () => {
-    installFakeFirestore({ tenancies: [] });
-    const { renderer } = renderOwnerHome();
-    const signOutButton = renderer.root.findAllByProps({ title: 'Sign out' })[0];
-    act(() => {
-      (signOutButton?.props as { onPress: () => void }).onPress();
+    it('shows a horizontal chip for every property, plus "+ Add new property"', () => {
+      seedTwoProperties();
+      const { renderer } = renderOwnerHome();
+      const text = allText(renderer);
+      expect(text).toContain('Shanti Residency');
+      expect(text).toContain('Second House');
+      expect(text).toContain('+ Add new property');
     });
-    expect(signOut).toHaveBeenCalled();
+
+    it('defaults to the first property’s full dashboard', () => {
+      seedTwoProperties();
+      const { renderer } = renderOwnerHome();
+      const text = allText(renderer);
+      expect(text).toContain('Occupied');
+      expect(text).toContain('1 Unit'); // prop1 has 1 active unit
+    });
+
+    it('switches the whole dashboard to the tapped property’s own data', () => {
+      seedTwoProperties();
+      const { renderer } = renderOwnerHome();
+      expect(allText(renderer)).toContain('1 Unit');
+
+      pressByText(renderer, 'Second House');
+      const text = allText(renderer);
+      expect(text).toContain('2 Units'); // prop2 has 2 active units
+      expect(text).not.toContain('1 Unit');
+    });
+
+    it('"+ Add new property" navigates to AddProperty', () => {
+      seedTwoProperties();
+      const { renderer, navigation } = renderOwnerHome();
+      pressByText(renderer, '+ Add new property');
+      expect(navigation.navigate).toHaveBeenCalledWith('AddProperty');
+    });
+
+    it('does not show the single-property "+ Add property" escape hatch when there’s already a chip for it', () => {
+      seedTwoProperties();
+      const { renderer } = renderOwnerHome();
+      expect(allText(renderer)).not.toContain('+ Add property');
+    });
+
+    it('orders chips oldest-created first, so a newly added property appends to the end instead of jumping to first', () => {
+      installFakeFirestore({
+        properties: [
+          // Seeded out of creation order on purpose — Firestore's own
+          // query has no guaranteed order, so the component must sort,
+          // not just trust whatever order the query happens to return.
+          fakeProperty({ id: 'prop2', name: 'Second House', createdAt: { toDate: () => new Date('2026-02-01') } }),
+          fakeProperty({ id: 'prop1', name: 'Shanti Residency', createdAt: { toDate: () => new Date('2026-01-01') } }),
+        ],
+        tenancies: [],
+      });
+      const { renderer } = renderOwnerHome();
+      const text = allText(renderer);
+      expect(text.indexOf('Shanti Residency')).toBeLessThan(text.indexOf('Second House'));
+      // The older property is selected by default, shown as the heading.
+      expect(text.indexOf('Shanti Residency')).toBeLessThan(text.indexOf('Quick actions'));
+    });
+
+    it('treats a property with no createdAt (predates the field) as the oldest, not the newest', () => {
+      installFakeFirestore({
+        properties: [
+          fakeProperty({ id: 'prop2', name: 'Newer', createdAt: { toDate: () => new Date('2026-02-01') } }),
+          fakeProperty({ id: 'prop1', name: 'Predates createdAt' }),
+        ],
+        tenancies: [],
+      });
+      const { renderer } = renderOwnerHome();
+      const text = allText(renderer);
+      expect(text.indexOf('Predates createdAt')).toBeLessThan(text.indexOf('Newer'));
+    });
+
+    it('hides an archived property from the chip row entirely', () => {
+      installFakeFirestore({
+        properties: [
+          fakeProperty({ id: 'prop1', name: 'Shanti Residency' }),
+          fakeProperty({ id: 'prop2', name: 'Archived One', status: 'archived' }),
+        ],
+        tenancies: [],
+      });
+      const { renderer } = renderOwnerHome();
+      expect(allText(renderer)).not.toContain('Archived One');
+    });
+
+    it('long-pressing a chip prompts to remove it, and archives on confirm', () => {
+      jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
+        buttons?.find(b => b.text === 'Remove')?.onPress?.();
+      });
+      seedTwoProperties();
+      const { renderer } = renderOwnerHome();
+
+      const chip = renderer.root.find(
+        (n: ReactTestInstance) =>
+          typeof n.props.onLongPress === 'function' && n.findAllByType(ThemedText).some(t => t.props.children === 'Second House'),
+      );
+      act(() => {
+        (chip.props as { onLongPress: () => void }).onLongPress();
+      });
+
+      expect(Alert.alert).toHaveBeenCalledWith(
+        expect.stringContaining('Remove'),
+        expect.stringContaining('Second House'),
+        expect.anything(),
+      );
+      expect(updateDoc).toHaveBeenCalledWith(expect.anything(), { status: 'archived' });
+    });
+
+    it('does not archive anything when the remove prompt is cancelled', () => {
+      jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+      seedTwoProperties();
+      const { renderer } = renderOwnerHome();
+
+      const chip = renderer.root.find(
+        (n: ReactTestInstance) =>
+          typeof n.props.onLongPress === 'function' && n.findAllByType(ThemedText).some(t => t.props.children === 'Second House'),
+      );
+      act(() => {
+        (chip.props as { onLongPress: () => void }).onLongPress();
+      });
+
+      expect(updateDoc).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('exactly one property — the full dashboard', () => {
+    it('shows the property name and active unit count', () => {
+      installFakeFirestore({
+        properties: [fakeProperty({ id: 'prop1', name: 'Shanti Residency' })],
+        tenancies: [],
+        units: [
+          fakeUnit({ id: 'u1', propertyId: 'prop1', status: 'active' }),
+          fakeUnit({ id: 'u2', propertyId: 'prop1', status: 'active' }),
+          fakeUnit({ id: 'u3', propertyId: 'prop1', status: 'archived' }),
+        ],
+      });
+      const { renderer } = renderOwnerHome();
+      const text = allText(renderer);
+      expect(text).toContain('Shanti Residency');
+      expect(text).toContain('2 Units'); // archived unit excluded
+    });
+
+    it('offers "+ Add property" as an escape hatch from the single-property dashboard too', () => {
+      installFakeFirestore({ properties: [fakeProperty({ id: 'prop1' })], tenancies: [] });
+      const { renderer, navigation } = renderOwnerHome();
+      pressByText(renderer, '+ Add property');
+      expect(navigation.navigate).toHaveBeenCalledWith('AddProperty');
+    });
+
+    it('counts occupied vs vacant units from active tenancies, not from ended ones', () => {
+      installFakeFirestore({
+        properties: [fakeProperty({ id: 'prop1' })],
+        units: [
+          fakeUnit({ id: 'u1', propertyId: 'prop1', status: 'active' }),
+          fakeUnit({ id: 'u2', propertyId: 'prop1', status: 'active' }),
+          fakeUnit({ id: 'u3', propertyId: 'prop1', status: 'active' }),
+        ],
+        tenancies: [
+          fakeTenancy({ id: 't1', unitId: 'u1', status: 'active' }),
+          // u2 was occupied, but that tenancy ended — reads as vacant.
+          fakeTenancy({ id: 't2', unitId: 'u2', status: 'ended' }),
+        ],
+      });
+      const { renderer } = renderOwnerHome();
+      const text = allText(renderer);
+      expect(text).toContain('Occupied');
+      expect(text).toContain('Vacant');
+      // 1 occupied (u1), 2 vacant (u2's tenancy ended, u3 never had one).
+      const statValues = renderer.root
+        .findAllByType(ThemedText)
+        .map(n => n.props.children)
+        .filter((c): c is string => c === '1' || c === '2');
+      expect(statValues).toEqual(expect.arrayContaining(['1', '2']));
+    });
+
+    it('sums this month’s rent periods for the pending stat and progress row, ignoring other months', () => {
+      installFakeFirestore({
+        properties: [fakeProperty({ id: 'prop1' })],
+        units: [fakeUnit({ id: 'unit1', propertyId: 'prop1' })],
+        tenancies: [fakeTenancy({ id: 't1' })],
+        rentPeriods: [
+          fakeRentPeriod({ id: 'p1', key: THIS_MONTH, expectedPaise: 1_800_000, paidPaise: 1_000_000 }),
+          fakeRentPeriod({ id: 'p2', key: THIS_MONTH, expectedPaise: 1_500_000, paidPaise: 1_500_000 }),
+          // A different month — must not be counted.
+          fakeRentPeriod({ id: 'p3', key: '2020-01', expectedPaise: 9_000_000, paidPaise: 0 }),
+        ],
+      });
+      const { renderer } = renderOwnerHome();
+      const text = allText(renderer);
+      // Expected 33,000 paid 25,000 pending 8,000 — none of the ₹90,000 outlier.
+      expect(text).toContain('₹8,000');
+      expect(text).toContain('₹25,000');
+      expect(text).toContain('₹33,000');
+      expect(text).not.toContain('90,000');
+    });
+
+    it('flags cached data as offline, and drops the flag once the server answers', () => {
+      jest.useFakeTimers();
+      installFakeFirestore({ properties: [fakeProperty({ id: 'prop1' })], tenancies: [] }, { fromCache: true });
+      const { renderer: offline } = renderOwnerHome();
+      act(() => jest.advanceTimersByTime(500)); // past OfflineBanner's show-delay
+      expect(allText(offline)).toContain("You're offline");
+
+      installFakeFirestore({ properties: [fakeProperty({ id: 'prop1' })], tenancies: [] });
+      const { renderer: online } = renderOwnerHome();
+      act(() => jest.advanceTimersByTime(500));
+      expect(allText(online)).not.toContain("You're offline");
+      jest.useRealTimers();
+    });
+
+    describe('Quick actions', () => {
+      it('"+ Add Rent" crosses to the Rent tab', () => {
+        installFakeFirestore({ properties: [fakeProperty({ id: 'prop1' })], tenancies: [] });
+        const { renderer, navigation } = renderOwnerHome();
+        pressByText(renderer, '+ Add Rent');
+        expect(navigation.navigate).toHaveBeenCalledWith('Rent');
+      });
+
+      it('"+ Add Repair" opens the expenses form, pre-defaulted to the Repairs category', () => {
+        installFakeFirestore({ properties: [fakeProperty({ id: 'prop1' })], tenancies: [] });
+        const { renderer, navigation } = renderOwnerHome();
+        pressByText(renderer, '+ Add Repair');
+        expect(navigation.navigate).toHaveBeenCalledWith('AddExpense');
+      });
+
+      it('"+ Add Tenant" jumps straight to the first vacant unit', () => {
+        installFakeFirestore({
+          properties: [fakeProperty({ id: 'prop1' })],
+          units: [
+            fakeUnit({ id: 'u1', propertyId: 'prop1', status: 'active' }),
+            fakeUnit({ id: 'u2', propertyId: 'prop1', status: 'active' }),
+          ],
+          tenancies: [fakeTenancy({ id: 't1', unitId: 'u1', status: 'active' })],
+        });
+        const { renderer, navigation } = renderOwnerHome();
+        pressByText(renderer, '+ Add Tenant');
+        expect(navigation.navigate).toHaveBeenCalledWith('AddTenant', { unitId: 'u2' });
+      });
+
+      it('omits "+ Add Tenant" when there are no vacant units', () => {
+        installFakeFirestore({
+          properties: [fakeProperty({ id: 'prop1' })],
+          units: [fakeUnit({ id: 'u1', propertyId: 'prop1', status: 'active' })],
+          tenancies: [fakeTenancy({ id: 't1', unitId: 'u1', status: 'active' })],
+        });
+        const { renderer } = renderOwnerHome();
+        expect(allText(renderer)).not.toContain('+ Add Tenant');
+      });
+
+      it('"List Vacancy" expands every floor that has a vacant unit, showing which floor/unit it is', () => {
+        installFakeFirestore({
+          properties: [fakeProperty({ id: 'prop1' })],
+          floors: [
+            fakeFloor({ id: 'floor1', propertyId: 'prop1', label: 'Ground Floor' }),
+            fakeFloor({ id: 'floor2', propertyId: 'prop1', label: '1st Floor' }),
+          ],
+          units: [
+            fakeUnit({ id: 'u1', propertyId: 'prop1', floorId: 'floor1', label: 'G-01', status: 'active' }),
+            fakeUnit({ id: 'u2', propertyId: 'prop1', floorId: 'floor2', label: 'F-01', status: 'active' }),
+          ],
+          tenancies: [fakeTenancy({ id: 't1', unitId: 'u1', status: 'active' })], // u2 stays vacant
+        });
+        const { renderer } = renderOwnerHome();
+        expect(allText(renderer)).not.toContain('F-01'); // collapsed before pressing
+
+        pressByText(renderer, 'List Vacancy');
+        const text = allText(renderer);
+        expect(text).toContain('F-01'); // the vacant unit's floor is now expanded
+        expect(text).not.toContain('G-01'); // the occupied-only floor stays collapsed
+      });
+    });
+
+    describe('Units', () => {
+      it('embeds the floor-grouped unit list inline', () => {
+        installFakeFirestore({
+          properties: [fakeProperty({ id: 'prop1' })],
+          floors: [fakeFloor({ id: 'floor1', propertyId: 'prop1', label: 'Ground Floor' })],
+          units: [fakeUnit({ id: 'u1', propertyId: 'prop1', floorId: 'floor1', label: 'G-01', bhkType: '1 BHK' })],
+          tenancies: [],
+        });
+        const { renderer } = renderOwnerHome();
+        expect(allText(renderer)).toContain('Ground Floor');
+        pressByText(renderer, 'Ground Floor');
+        const text = allText(renderer);
+        expect(text).toContain('G-01');
+        expect(text).toContain('1 BHK');
+        expect(badgeLabels(renderer)).toContain('Vacant');
+      });
+    });
+
+    describe('Open issues', () => {
+      it('shows an Open issues section with open repairs, filtering out completed ones', () => {
+        installFakeFirestore({
+          properties: [fakeProperty({ id: 'prop1' })],
+          tenancies: [],
+          repairs: [
+            fakeRepair({ id: 'r1', ownerId: 'owner1', unitId: 'unit1', title: 'Leaking tap', status: 'open' }),
+            fakeRepair({ id: 'r2', ownerId: 'owner1', unitId: 'unit1', title: 'Broken fan', status: 'completed' }),
+          ],
+          units: [fakeUnit({ id: 'unit1', ownerId: 'owner1', propertyId: 'prop1', label: '101' })],
+        });
+        const { renderer } = renderOwnerHome();
+        const text = allText(renderer);
+        expect(text).toContain('Open issues');
+        expect(text).toContain('Leaking tap');
+        expect(text).toContain('Unit 101');
+        expect(text).not.toContain('Broken fan');
+      });
+
+      it('shows no Open issues section when there are none', () => {
+        installFakeFirestore({ properties: [fakeProperty({ id: 'prop1' })], tenancies: [], repairs: [] });
+        const { renderer } = renderOwnerHome();
+        expect(allText(renderer)).not.toContain('Open issues');
+      });
+
+      it('tapping an open issue navigates to RepairDetail', () => {
+        installFakeFirestore({
+          properties: [fakeProperty({ id: 'prop1' })],
+          tenancies: [],
+          repairs: [fakeRepair({ id: 'r1', ownerId: 'owner1', unitId: 'unit1', title: 'Leaking tap', status: 'open' })],
+          units: [fakeUnit({ id: 'unit1', ownerId: 'owner1', propertyId: 'prop1' })],
+        });
+        const { renderer, navigation } = renderOwnerHome();
+        pressByText(renderer, 'Leaking tap');
+        expect(navigation.navigate).toHaveBeenCalledWith('RepairDetail', { repairId: 'r1' });
+      });
+
+      it("shows a thumbnail of the issue's first photo and opens the zoom viewer on tap", () => {
+        installFakeFirestore({
+          properties: [fakeProperty({ id: 'prop1' })],
+          tenancies: [],
+          repairs: [
+            fakeRepair({
+              id: 'r1',
+              ownerId: 'owner1',
+              unitId: 'unit1',
+              title: 'Leaking tap',
+              status: 'open',
+              photoUrls: ['https://x.test/a.jpg'],
+            }),
+          ],
+          units: [fakeUnit({ id: 'unit1', ownerId: 'owner1', propertyId: 'prop1' })],
+        });
+        const { renderer } = renderOwnerHome();
+
+        const thumb = renderer.root
+          .findAll(
+            (n: ReactTestInstance) =>
+              typeof n.props.onPress === 'function' &&
+              n.findAllByType(Image).some(img => (img.props as { source: { uri: string } }).source.uri === 'https://x.test/a.jpg'),
+          )
+          .reduce((best, m) => (m.findAll(() => true).length < best.findAll(() => true).length ? m : best));
+        act(() => {
+          (thumb.props as { onPress: () => void }).onPress();
+        });
+
+        expect(allText(renderer)).toContain('✕ Close');
+      });
+    });
   });
 });

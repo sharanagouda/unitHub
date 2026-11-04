@@ -1,7 +1,7 @@
 import { calendarDate, formatCalendarDate, periodKey, periodKeyLabel } from '../dates';
 import { formatINR, rupees, ZERO } from '../money';
 import { asTenancyId, asUnitId, asUserId, asPaymentId } from '../ids';
-import { generateRentPeriods, rentOn } from '../rent/periods';
+import { generateRentPeriods, rentChangeLabel, rentOn } from '../rent/periods';
 import { computeLedger, openRows } from '../rent/ledger';
 import { allocatePayment } from '../rent/allocation';
 import type { Payment, Tenancy } from '../types';
@@ -174,6 +174,24 @@ describe('PRD §12 — payment cases', () => {
     ]);
     expect(unallocatedPaise).toBe(ZERO);
   });
+
+  it('a voided payment counts for nothing — the period reverts to pending and credit drops', () => {
+    const good = payment('a', 18000, '2026-09-05', [{ rentPeriodId: sep.id, amountPaise: rupees(18000) }]);
+    const bad = { ...payment('b', 18000, '2026-09-10', [{ rentPeriodId: sep.id, amountPaise: rupees(18000) }]), voided: true };
+
+    const ledger = computeLedger(periods, [good, bad]);
+    expect(nth(ledger.rows, 0).paidPaise).toBe(rupees(18000));
+    expect(nth(ledger.rows, 0).status).toBe('paid');
+    expect(ledger.creditPaise).toBe(ZERO);
+  });
+
+  it('a wholly-voided payment leaves the period fully pending', () => {
+    const bad = { ...payment('a', 18000, '2026-09-05', [{ rentPeriodId: sep.id, amountPaise: rupees(18000) }]), voided: true };
+    const ledger = computeLedger(periods, [bad]);
+    expect(nth(ledger.rows, 0).status).toBe('pending');
+    expect(nth(ledger.rows, 0).paidPaise).toBe(ZERO);
+    expect(nth(ledger.rows, 0).pendingPaise).toBe(rupees(18000));
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -197,6 +215,26 @@ describe('rent revisions', () => {
   it('rentOn resolves the rate in force', () => {
     expect(rentOn(t, d('2026-03-31'))).toBe(rupees(18000));
     expect(rentOn(t, d('2026-04-01'))).toBe(rupees(19800));
+  });
+
+  describe('rentChangeLabel', () => {
+    it('has nothing to compare the first revision against', () => {
+      expect(rentChangeLabel({ effectiveFrom: d('2026-01-01'), rentPaise: rupees(18000) }, undefined)).toBe(
+        '₹18,000 from 1 Jan 2026',
+      );
+    });
+
+    it('shows the percentage increase from the previous revision', () => {
+      expect(
+        rentChangeLabel({ effectiveFrom: d('2026-04-01'), rentPaise: rupees(19800) }, { rentPaise: rupees(18000) }),
+      ).toBe('₹18,000 → ₹19,800 (+10.0%) from 1 Apr 2026');
+    });
+
+    it('shows a decrease as a negative percentage', () => {
+      expect(
+        rentChangeLabel({ effectiveFrom: d('2026-06-01'), rentPaise: rupees(15000) }, { rentPaise: rupees(18000) }),
+      ).toBe('₹18,000 → ₹15,000 (-16.7%) from 1 Jun 2026');
+    });
   });
 });
 

@@ -56,6 +56,12 @@ export const tenancyDocSchema = z.object({
   inviteSentAt: zTimestamp.nullable(),
   claimedAt: zTimestamp.nullable(),
   accessExpiresAt: zTimestamp.nullable(),
+
+  // Set by the createLinkCode callable, cleared by redeemLinkCode once
+  // claimed — the free-of-cost replacement for the phone-verified invite
+  // above. Optional: every tenancy that predates this feature has neither.
+  linkCode: z.string().nullable().optional(),
+  linkCodeExpiresAt: zTimestamp.nullable().optional(),
 });
 
 export type TenancyDoc = z.infer<typeof tenancyDocSchema>;

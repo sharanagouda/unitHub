@@ -1,33 +1,39 @@
-import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
+import { Alert, Linking } from 'react-native';
 import { onSnapshot } from '@react-native-firebase/firestore';
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import type { AppStackParamList } from '@navigation/types';
-import { ThemeProvider } from '@ui/ThemeProvider';
+import { todayIST, toPeriodKey } from '@domain/dates';
+import { Badge } from '@ui/components/Badge';
 import { ThemedText } from '@ui/components/ThemedText';
 import { installFakeFirestore } from '../../testUtils/fakeFirestore';
-import { fakeTenancy } from '../../testUtils/fixtures';
+import { fakeFloor, fakePayment, fakeRentPeriod, fakeRepair, fakeTenancy, fakeUnit, fakeUser } from '../../testUtils/fixtures';
+import { TestProviders } from '../../testUtils/providers';
 import { TenantHomeScreen } from '../TenantHomeScreen';
 
-type Props = NativeStackScreenProps<AppStackParamList, 'TenantHome'>;
+type Nav = Parameters<typeof TenantHomeScreen>[0]['navigation'];
+
+const THIS_MONTH = toPeriodKey(todayIST());
 
 function renderTenantHome() {
-  const navigation = { navigate: jest.fn(), replace: jest.fn() } as unknown as Props['navigation'];
-  const route = { key: 'TenantHome', name: 'TenantHome' as const, params: undefined };
+  const navigate = jest.fn();
+  const navigation = { navigate } as unknown as Nav;
   let renderer!: ReactTestRenderer;
   act(() => {
     renderer = create(
-      <ThemeProvider>
-        <TenantHomeScreen
-          navigation={navigation}
-          route={route}
-          uid="tenant1"
-          canSwitchToOwner={false}
-          onSwitchRole={() => {}}
-        />
-      </ThemeProvider>,
+      <TestProviders>
+        <TenantHomeScreen navigation={navigation} uid="tenant1" />
+      </TestProviders>,
     );
   });
-  return { renderer, navigation };
+  return { renderer, navigate };
+}
+
+function pressByText(renderer: ReactTestRenderer, text: string) {
+  const node = renderer.root.find(
+    (n: ReactTestInstance) => typeof n.props.onPress === 'function' && n.findAllByType(ThemedText).some(t => t.props.children === text),
+  );
+  act(() => {
+    (node.props as { onPress: () => void }).onPress();
+  });
 }
 
 function allText(renderer: ReactTestRenderer): string {
@@ -37,6 +43,10 @@ function allText(renderer: ReactTestRenderer): string {
     .join(' | ');
 }
 
+function badgeLabels(renderer: ReactTestRenderer): string[] {
+  return renderer.root.findAllByType(Badge).map(b => b.props.label as string);
+}
+
 describe('TenantHomeScreen', () => {
   it('shows a loading state before any snapshot arrives', () => {
     jest.mocked(onSnapshot).mockImplementation(() => () => {});
@@ -44,30 +54,310 @@ describe('TenantHomeScreen', () => {
     expect(allText(renderer)).toContain('Loading your tenancies');
   });
 
-  it('shows docs/tenant-claim.md’s exact empty-state copy when there is no tenancy at all', () => {
+  it('shows an "I have a code" action when there is no tenancy at all', () => {
     installFakeFirestore({ tenancies: [] });
     const { renderer } = renderTenantHome();
-    expect(allText(renderer)).toContain('No rental linked yet');
-    expect(allText(renderer)).toContain('Ask your owner to invite you from UnitHub.');
+    expect(allText(renderer)).toContain('No rental linked yet.');
+    expect(allText(renderer)).toContain('I have a code');
   });
 
-  it('auto-navigates straight to the ledger when there is exactly one tenancy', () => {
-    installFakeFirestore({ tenancies: [fakeTenancy({ id: 't1' })] });
-    const { navigation } = renderTenantHome();
-    expect(navigation.replace).toHaveBeenCalledWith('Ledger', { tenancyId: 't1' });
+  it('navigates to RedeemCode when "I have a code" is pressed', () => {
+    installFakeFirestore({ tenancies: [] });
+    const { renderer, navigate } = renderTenantHome();
+    pressByText(renderer, 'I have a code');
+    expect(navigate).toHaveBeenCalledWith('RedeemCode');
   });
 
-  it('shows a unit switcher when the same phone claimed two tenancies', () => {
+  it('offers "Link another property" even when a tenancy already exists', () => {
+    installFakeFirestore({ tenancies: [fakeTenancy({ id: 't1', tenantName: 'Rahul' })] });
+    const { renderer, navigate } = renderTenantHome();
+    pressByText(renderer, 'Link another property');
+    expect(navigate).toHaveBeenCalledWith('RedeemCode');
+  });
+
+  it('shows a summary card — name, rent and move-in date — for a single tenancy', () => {
+    installFakeFirestore({
+      tenancies: [fakeTenancy({ id: 't1', tenantName: 'Rahul', rentRevisions: [{ effectiveFrom: '2026-03-12', rentPaise: 1_800_000 }] })],
+    });
+    const { renderer } = renderTenantHome();
+    const text = allText(renderer);
+    expect(text).toContain('Rahul');
+    expect(text).toContain('₹18,000/month');
+    expect(text).toContain('Moved in 12 Mar 2026');
+  });
+
+  it('shows one summary card per tenancy when the same phone claimed two units', () => {
     installFakeFirestore({
       tenancies: [
         fakeTenancy({ id: 't1', tenantName: 'Rahul (Flat 2B)' }),
         fakeTenancy({ id: 't2', tenantName: 'Rahul (Flat 3A)' }),
       ],
     });
-    const { renderer, navigation } = renderTenantHome();
+    const { renderer } = renderTenantHome();
     const text = allText(renderer);
     expect(text).toContain('Rahul (Flat 2B)');
     expect(text).toContain('Rahul (Flat 3A)');
-    expect(navigation.replace).not.toHaveBeenCalled();
+  });
+
+  it("only ever shows this signed-in tenant's own tenancies — current or previous, never another tenant's", () => {
+    installFakeFirestore({
+      tenancies: [
+        fakeTenancy({ id: 't-own-active', tenantUserId: 'tenant1', tenantName: 'Rahul', status: 'active' }),
+        fakeTenancy({ id: 't-own-ended', tenantUserId: 'tenant1', tenantName: 'Rahul', status: 'ended' }),
+        // A different tenant entirely — tenanciesByTenant's own `where('tenantUserId', '==', uid)`
+        // equality, mirrored by firestore.rules' isTenantOf(), means this can
+        // never reach tenant1's screen even if it were somehow in the same fake db.
+        fakeTenancy({ id: 't-other', tenantUserId: 'tenant2', tenantName: 'Someone Else', status: 'active' }),
+      ],
+    });
+    const { renderer } = renderTenantHome();
+    expect(allText(renderer)).not.toContain('Someone Else');
+  });
+
+  it('shows the active tenancy before an ended one, regardless of query order', () => {
+    installFakeFirestore({
+      tenancies: [
+        fakeTenancy({ id: 't-ended', tenantName: 'Rahul', status: 'ended', moveInDate: '2026-01-01' }),
+        fakeTenancy({ id: 't-active', tenantName: 'Rahul', status: 'active', moveInDate: '2026-06-12' }),
+      ],
+    });
+    const { renderer } = renderTenantHome();
+    const text = allText(renderer);
+    expect(text.indexOf('Moved in 12 Jun 2026')).toBeLessThan(text.indexOf('Moved in 1 Jan 2026'));
+  });
+
+  it('"Receipts" and "Rent History" both jump to that tenancy’s ledger (this stack’s own route)', () => {
+    installFakeFirestore({ tenancies: [fakeTenancy({ id: 't1', tenantName: 'Rahul' })] });
+    const { renderer, navigate } = renderTenantHome();
+
+    pressByText(renderer, 'Receipts');
+    expect(navigate).toHaveBeenCalledWith('Ledger', { tenancyId: 't1' });
+
+    navigate.mockClear();
+    pressByText(renderer, 'Rent History');
+    expect(navigate).toHaveBeenCalledWith('Ledger', { tenancyId: 't1' });
+  });
+
+  describe('owner contact', () => {
+    function pressPhone(renderer: ReactTestRenderer, text: string) {
+      const node = renderer.root.find(
+        (n: ReactTestInstance) => typeof n.props.onPress === 'function' && n.findAllByType(ThemedText).some(t => t.props.children === text),
+      );
+      act(() => {
+        (node.props as { onPress: () => void }).onPress();
+      });
+    }
+
+    it("shows the owner's name and phone, labeled \"Owner\", on an active tenancy", () => {
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ id: 't1', ownerId: 'owner1', status: 'active' })],
+        users: [fakeUser({ id: 'owner1', name: 'Suresh Kumar', phone: '+919000000001' })],
+      });
+      const { renderer } = renderTenantHome();
+      const text = allText(renderer);
+      expect(text).toContain('Owner');
+      expect(text).toContain('Suresh Kumar · +919000000001');
+    });
+
+    it('labels it "Previous owner" once the tenancy has ended', () => {
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ id: 't1', ownerId: 'owner1', status: 'ended' })],
+        users: [fakeUser({ id: 'owner1', name: 'Suresh Kumar' })],
+      });
+      const { renderer } = renderTenantHome();
+      expect(allText(renderer)).toContain('Previous owner');
+    });
+
+    it('offers Call and Share when the owner\'s contact line is tapped', () => {
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ id: 't1', ownerId: 'owner1' })],
+        users: [fakeUser({ id: 'owner1', name: 'Suresh Kumar', phone: '+919000000001' })],
+      });
+      const { renderer } = renderTenantHome();
+
+      const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+      const alert = jest.spyOn(Alert, 'alert').mockImplementation((_title, _msg, buttons) => {
+        buttons?.find(b => b.text === 'Call')?.onPress?.();
+      });
+      pressPhone(renderer, 'Suresh Kumar · +919000000001');
+      expect(alert).toHaveBeenCalled();
+      expect(openURL).toHaveBeenCalledWith('tel:+919000000001');
+    });
+
+    it('omits the owner-contact line until the owner\'s user doc has loaded', () => {
+      installFakeFirestore({ tenancies: [fakeTenancy({ id: 't1', ownerId: 'owner1' })], users: [] });
+      const { renderer } = renderTenantHome();
+      expect(allText(renderer)).not.toContain('Owner');
+    });
+  });
+
+  describe('floor + BHK', () => {
+    it("shows the unit's floor and BHK type once both load", () => {
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ id: 't1', unitId: 'unit1' })],
+        units: [fakeUnit({ id: 'unit1', floorId: 'floor1', bhkType: '2 BHK' })],
+        floors: [fakeFloor({ id: 'floor1', label: 'First Floor' })],
+      });
+      const { renderer } = renderTenantHome();
+      expect(allText(renderer)).toContain('First Floor • 2 BHK');
+    });
+
+    it('omits the line gracefully when the unit has no BHK type recorded', () => {
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ id: 't1', unitId: 'unit1' })],
+        units: [fakeUnit({ id: 'unit1', floorId: 'floor1' })],
+        floors: [fakeFloor({ id: 'floor1', label: 'First Floor' })],
+      });
+      const { renderer } = renderTenantHome();
+      expect(allText(renderer)).toContain('First Floor');
+      expect(allText(renderer)).not.toContain('First Floor •');
+    });
+
+    it('omits the line entirely when the unit/floor docs haven’t loaded', () => {
+      installFakeFirestore({ tenancies: [fakeTenancy({ id: 't1', unitId: 'unit1' })] });
+      const { renderer } = renderTenantHome();
+      expect(allText(renderer)).not.toContain('•');
+    });
+  });
+
+  describe('Maintenance', () => {
+    it('shows the most recent repair for that tenancy, with its status badge', () => {
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ id: 't1', tenantUserId: 'tenant1', status: 'active' })],
+        repairs: [
+          fakeRepair({
+            id: 'r1',
+            tenancyId: 't1',
+            tenantUserId: 'tenant1',
+            title: 'Old issue',
+            status: 'completed',
+            reportedAt: { toDate: () => new Date('2026-09-01') },
+          }),
+          fakeRepair({
+            id: 'r2',
+            tenancyId: 't1',
+            tenantUserId: 'tenant1',
+            title: 'Bathroom Tap',
+            status: 'open',
+            reportedAt: { toDate: () => new Date('2026-10-20') },
+          }),
+        ],
+      });
+      const { renderer } = renderTenantHome();
+      const text = allText(renderer);
+      expect(text).toContain('Bathroom Tap');
+      expect(text).not.toContain('Old issue');
+      expect(badgeLabels(renderer)).toContain('Open');
+    });
+
+    it('shows the Maintenance heading with no repair line and no status badge when none have been reported', () => {
+      installFakeFirestore({ tenancies: [fakeTenancy({ id: 't1', status: 'active' })], repairs: [] });
+      const { renderer } = renderTenantHome();
+      expect(allText(renderer)).toContain('Maintenance');
+      expect(badgeLabels(renderer)).not.toContain('Open');
+      expect(badgeLabels(renderer)).not.toContain('Completed');
+    });
+
+    it('"Report New Issue" crosses to the Issues tab’s ReportIssue route with this tenancy’s id', () => {
+      installFakeFirestore({ tenancies: [fakeTenancy({ id: 't1', status: 'active' })] });
+      const { renderer, navigate } = renderTenantHome();
+      pressByText(renderer, 'Report New Issue');
+      expect(navigate).toHaveBeenCalledWith('Issues', { screen: 'ReportIssue', params: { tenancyId: 't1' } });
+    });
+
+    it('offers no Maintenance section at all on an ended tenancy', () => {
+      installFakeFirestore({ tenancies: [fakeTenancy({ id: 't1', status: 'ended' })] });
+      const { renderer } = renderTenantHome();
+      expect(allText(renderer)).not.toContain('Maintenance');
+      expect(allText(renderer)).not.toContain('Report New Issue');
+    });
+  });
+
+  // Same fix as the owner's RentListScreen: status is computed live from
+  // actual payments (@domain/rent/status.ts), not trusted off the period
+  // doc's own stored `status` field, so the tenant's home screen can never
+  // disagree with what the Ledger itself shows.
+  describe('this month’s status', () => {
+    it('shows a Pending badge, the full amount owed, and the next due date when nothing has been paid yet', () => {
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ id: 't1', tenantUserId: 'tenant1', tenantName: 'Rahul' })],
+        rentPeriods: [
+          fakeRentPeriod({
+            id: 'p1',
+            tenancyId: 't1',
+            tenantUserId: 'tenant1',
+            key: THIS_MONTH,
+            expectedPaise: 1_800_000,
+            dueDate: '2026-10-05',
+          }),
+        ],
+      });
+      const { renderer } = renderTenantHome();
+      expect(badgeLabels(renderer)).toContain('Pending');
+      expect(allText(renderer)).toContain('₹18,000 pending');
+      expect(allText(renderer)).toContain('Next due 5 Oct 2026');
+    });
+
+    it('shows a "Paid ✓" badge, no pending amount, and no next-due line once fully paid', () => {
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ id: 't1', tenantUserId: 'tenant1', tenantName: 'Rahul' })],
+        rentPeriods: [
+          fakeRentPeriod({ id: 'p1', tenancyId: 't1', tenantUserId: 'tenant1', key: THIS_MONTH, expectedPaise: 1_800_000 }),
+        ],
+        rentPayments: [
+          fakePayment({
+            id: 'pay1',
+            tenancyId: 't1',
+            tenantUserId: 'tenant1',
+            amountPaise: 1_800_000,
+            paidOn: '2026-10-05',
+            allocations: [{ rentPeriodId: 'p1', amountPaise: 1_800_000 }],
+          }),
+        ],
+      });
+      const { renderer } = renderTenantHome();
+      expect(badgeLabels(renderer)).toContain('Paid ✓');
+      expect(allText(renderer)).not.toContain('pending');
+      expect(allText(renderer)).not.toContain('Next due');
+      expect(allText(renderer)).toContain('Last paid 5 Oct 2026');
+    });
+
+    it('reflects a payment recorded after the period document was created, never a stale stored status', () => {
+      // The period fixture's own stored status/paidPaise fields say
+      // "pending" — a payment covering it must still show Paid.
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ id: 't1', tenantUserId: 'tenant1', tenantName: 'Rahul' })],
+        rentPeriods: [
+          fakeRentPeriod({
+            id: 'p1',
+            tenancyId: 't1',
+            tenantUserId: 'tenant1',
+            key: THIS_MONTH,
+            expectedPaise: 1_800_000,
+            status: 'pending',
+            paidPaise: 0,
+          }),
+        ],
+        rentPayments: [
+          fakePayment({
+            id: 'pay1',
+            tenancyId: 't1',
+            tenantUserId: 'tenant1',
+            amountPaise: 1_800_000,
+            allocations: [{ rentPeriodId: 'p1', amountPaise: 1_800_000 }],
+          }),
+        ],
+      });
+      const { renderer } = renderTenantHome();
+      expect(badgeLabels(renderer)).toContain('Paid ✓');
+      expect(badgeLabels(renderer)).not.toContain('Pending');
+    });
+
+    it('shows no status badge or pending amount when there is no current-month period yet', () => {
+      installFakeFirestore({ tenancies: [fakeTenancy({ id: 't1', tenantUserId: 'tenant1', tenantName: 'Rahul' })] });
+      const { renderer } = renderTenantHome();
+      expect(badgeLabels(renderer)).toEqual([]);
+      expect(allText(renderer)).not.toContain('pending');
+    });
   });
 });

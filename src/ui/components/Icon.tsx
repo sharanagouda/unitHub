@@ -1,0 +1,47 @@
+import { MaterialIcons } from '@react-native-vector-icons/material-icons/static';
+
+/**
+ * The app's one icon entry point — every screen asks for a semantic name
+ * ("home", not "home-filled" or whatever MaterialIcons calls it), so a
+ * future icon-set swap (the mockup's spec was "Material Symbols Rounded",
+ * which isn't an installable package — see
+ * .claude/plans/expressive-napping-candy.md) only touches this file.
+ */
+export type IconName =
+  | 'home'
+  | 'units'
+  | 'rent'
+  | 'expenses'
+  | 'issues'
+  | 'more'
+  | 'add'
+  | 'expandMore'
+  | 'expandLess'
+  | 'share'
+  | 'edit'
+  | 'check';
+
+const GLYPH: Record<IconName, Parameters<typeof MaterialIcons>[0]['name']> = {
+  home: 'home',
+  units: 'apartment',
+  rent: 'receipt-long',
+  expenses: 'account-balance-wallet',
+  issues: 'build',
+  more: 'more-horiz',
+  add: 'add',
+  expandMore: 'expand-more',
+  expandLess: 'expand-less',
+  share: 'share',
+  edit: 'edit',
+  check: 'check',
+};
+
+interface Props {
+  name: IconName;
+  size?: number;
+  color?: string;
+}
+
+export function Icon({ name, size = 24, color }: Props) {
+  return <MaterialIcons name={GLYPH[name]} size={size} {...(color !== undefined ? { color } : {})} />;
+}

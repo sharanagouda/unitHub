@@ -8,6 +8,11 @@ export interface PendingInvite {
 interface PendingInviteState {
   invite: PendingInvite | null;
   setInvite: (invite: PendingInvite | null) => void;
+  /** Set by useAuthBootstrap once an invite is claimed, so AppNavigator
+   *  opens the tenant view first — even for someone who already had the
+   *  owner role (e.g. signed in once before ever tapping the link). */
+  justClaimed: boolean;
+  setJustClaimed: (justClaimed: boolean) => void;
 }
 
 /**
@@ -19,4 +24,6 @@ interface PendingInviteState {
 export const usePendingInviteStore = create<PendingInviteState>(set => ({
   invite: null,
   setInvite: invite => set({ invite }),
+  justClaimed: false,
+  setJustClaimed: justClaimed => set({ justClaimed }),
 }));

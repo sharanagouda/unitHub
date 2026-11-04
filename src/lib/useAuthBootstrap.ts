@@ -1,13 +1,16 @@
-import { useEffect, useState } from 'react';
-import { getDoc, setDoc } from '@react-native-firebase/firestore';
+import { useEffect, useMemo, useState } from 'react';
+import { setDoc } from '@react-native-firebase/firestore';
 import type { User } from '@react-native-firebase/auth';
 import { asUserId } from '@domain/ids';
 import { userDocRef } from '@data/refs';
+import { useDoc } from '@data/hooks/useDoc';
 import { claimTenantInvite } from './functions';
 import { usePendingInviteStore } from './pendingInvite';
 
 export type BootstrapStatus =
   | { phase: 'idle' | 'running' }
+  | { phase: 'needsRole' }
+  | { phase: 'needsRecovery' }
   | { phase: 'ready' }
   | { phase: 'error'; message: string };
 
@@ -17,53 +20,61 @@ export type BootstrapStatus =
  *  - a captured invite link (usePendingInviteStore) always wins — it calls
  *    claimTenantInvite, which grants the tenant role regardless of whether
  *    the caller already has a user doc (docs/tenant-claim.md's "owner is
- *    also a tenant" case falls out of this for free, via arrayUnion).
- *  - otherwise, a brand new user self-serves into the owner role (see
- *    docs/DECISIONS.md — the only way to become a tenant is via an invite;
- *    a bare sign-in with no invite always becomes an owner).
+ *    also a tenant" case falls out of this for free, via arrayUnion). This
+ *    only fires for the dormant phone-invite path (see AuthNavigator.tsx) —
+ *    not reachable from the current anonymous+role-choice flow, but left
+ *    wired for when phone verification is reactivated.
+ *  - otherwise, a brand-new anonymous sign-in has no role yet: `needsRole`,
+ *    until RoleSelectScreen calls `chooseRole()` below. There's no more
+ *    "self-serve into owner" default — that was only safe because phone
+ *    verification meant a bare sign-in could only ever be a real person
+ *    (docs/DECISIONS.md #9); an anonymous sign-in no longer guarantees that.
  *  - an existing user with a doc already and no pending invite needs no
- *    write at all.
+ *    write at all; `userDocRef`'s own live listener is what actually
+ *    decides `needsRole`/`needsRecovery`/`ready`, so a role chosen
+ *    elsewhere (or an invite claimed by another device) is picked up
+ *    without a reload.
+ *  - any owner (role chosen just now, or granted later via `becomeOwner`)
+ *    with no recovery credential yet stops at `needsRecovery` —
+ *    SetRecoveryScreen, mandatory — before `ready`; see
+ *    functions/src/setRecoveryCredential.ts.
  */
 export function useAuthBootstrap(user: User | null): BootstrapStatus {
-  const [status, setStatus] = useState<BootstrapStatus>({ phase: 'idle' });
   const invite = usePendingInviteStore(s => s.invite);
   const setInvite = usePendingInviteStore(s => s.setInvite);
+  const setJustClaimed = usePendingInviteStore(s => s.setJustClaimed);
+  const [claimError, setClaimError] = useState<string | null>(null);
+
+  const uid = user ? asUserId(user.uid) : null;
+  const userRef = useMemo(() => (uid ? userDocRef(uid) : null), [uid]);
+  const { data: userDoc, loading: userDocLoading } = useDoc(userRef);
 
   useEffect(() => {
     if (!user) {
-      setStatus({ phase: 'idle' });
+      setJustClaimed(false);
+      setClaimError(null);
       return;
     }
+    if (!invite) return;
 
     let cancelled = false;
-    setStatus({ phase: 'running' });
-
     (async () => {
       try {
-        if (invite) {
-          // Spread conditionally rather than `inviteToken: invite.inviteToken`
-          // — under exactOptionalPropertyTypes, assigning a possibly-undefined
-          // value still types as "key present with value undefined", not
-          // "key absent", which ClaimTenantInviteRequest's optional field
-          // rejects.
-          await claimTenantInvite({
-            tenancyId: invite.tenancyId,
-            ...(invite.inviteToken !== undefined ? { inviteToken: invite.inviteToken } : {}),
-          });
-          if (!cancelled) setInvite(null);
-        } else {
-          const uid = asUserId(user.uid);
-          const ref = userDocRef(uid);
-          const snap = await getDoc(ref);
-          if (!snap.exists()) {
-            await setDoc(ref, { id: uid, roles: ['owner'], phone: user.phoneNumber ?? '' });
-          }
-        }
-        if (!cancelled) setStatus({ phase: 'ready' });
-      } catch (err) {
+        // Spread conditionally rather than `inviteToken: invite.inviteToken`
+        // — under exactOptionalPropertyTypes, assigning a possibly-undefined
+        // value still types as "key present with value undefined", not
+        // "key absent", which ClaimTenantInviteRequest's optional field
+        // rejects.
+        await claimTenantInvite({
+          tenancyId: invite.tenancyId,
+          ...(invite.inviteToken !== undefined ? { inviteToken: invite.inviteToken } : {}),
+        });
         if (!cancelled) {
-          setStatus({ phase: 'error', message: err instanceof Error ? err.message : 'Something went wrong.' });
+          setJustClaimed(true);
+          setInvite(null);
         }
+      } catch (err) {
+        if (!cancelled) setClaimError(err instanceof Error ? err.message : 'Something went wrong.');
       }
     })();
 
@@ -72,12 +83,27 @@ export function useAuthBootstrap(user: User | null): BootstrapStatus {
     };
     // Depend on user?.uid, not `user` itself — onAuthStateChanged isn't
     // guaranteed to hand back the same object reference for an unchanged
-    // signed-in user, and that would re-run this on every emission. invite
-    // is read once per sign-in; re-running after setInvite(null) clears it
-    // is a harmless no-op (the else branch's getDoc short-circuits on the
-    // doc claimTenantInvite just wrote).
+    // signed-in user, and that would re-run this on every emission.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.uid, invite]);
 
-  return status;
+  if (!user) return { phase: 'idle' };
+  if (claimError) return { phase: 'error', message: claimError };
+  if (invite) return { phase: 'running' }; // claim in flight, or about to start
+  if (userDocLoading) return { phase: 'running' };
+  if (!userDoc) return { phase: 'needsRole' };
+  // Every owner must have a recovery credential — evaluated live off the
+  // same listener, so this also fires immediately if a tenant-only account
+  // later calls becomeOwner() mid-session, interrupting whatever screen
+  // they're on. That's intended: no owner, new or upgraded, skips this.
+  if (userDoc.roles.includes('owner') && !userDoc.recoveryPhone) return { phase: 'needsRecovery' };
+  return { phase: 'ready' };
+}
+
+/** Called once by RoleSelectScreen — the only write a brand-new anonymous
+ *  sign-in needs before anything else works. No `phone` field: there's
+ *  nothing verified to record anymore. */
+export async function chooseRole(uid: string, role: 'owner' | 'tenant'): Promise<void> {
+  const id = asUserId(uid);
+  await setDoc(userDocRef(id), { id, roles: [role] });
 }

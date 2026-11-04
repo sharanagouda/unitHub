@@ -5,6 +5,7 @@ const PHONE = '+919876543210';
 
 function tenancy(over: Partial<TenancySnapshot> = {}): TenancySnapshot {
   return {
+    ownerId: 'owner1',
     status: 'active',
     tenantUserId: null,
     tenantPhone: PHONE,
@@ -97,5 +98,40 @@ describe('evaluateClaim', () => {
       tenancy({ inviteToken: 'tok123', inviteSentAt: new Date('2026-09-10T00:00:00Z') }),
     );
     expect(decision).toEqual({ ok: false, error: { code: 'permission-denied', message: expect.any(String) } });
+  });
+
+  describe('one active owner at a time', () => {
+    it('rejects a claim when the caller is already active under a different owner', () => {
+      const decision = evaluateClaim(
+        { callerPhone: PHONE, inviteToken: undefined, now: NOW, existingActiveOwnerIds: ['owner2'] },
+        tenancy({ ownerId: 'owner1' }),
+      );
+      expect(decision).toEqual({ ok: false, error: { code: 'failed-precondition', message: expect.any(String) } });
+    });
+
+    it('accepts a second active unit under the SAME owner', () => {
+      const decision = evaluateClaim(
+        { callerPhone: PHONE, inviteToken: undefined, now: NOW, existingActiveOwnerIds: ['owner1'] },
+        tenancy({ ownerId: 'owner1' }),
+      );
+      expect(decision.ok).toBe(true);
+    });
+
+    it('does not block on an ended tenancy with a past, different owner', () => {
+      // The handler only queries status == 'active', so an ended tenancy's
+      // owner never reaches existingActiveOwnerIds in the first place — this
+      // just documents that evaluateClaim itself places no special case on
+      // "ended": an empty list is an empty list.
+      const decision = evaluateClaim(
+        { callerPhone: PHONE, inviteToken: undefined, now: NOW, existingActiveOwnerIds: [] },
+        tenancy({ ownerId: 'owner1' }),
+      );
+      expect(decision.ok).toBe(true);
+    });
+
+    it('is unaffected when existingActiveOwnerIds is omitted entirely', () => {
+      const decision = evaluateClaim({ callerPhone: PHONE, inviteToken: undefined, now: NOW }, tenancy());
+      expect(decision.ok).toBe(true);
+    });
   });
 });

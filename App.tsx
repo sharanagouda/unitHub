@@ -7,6 +7,7 @@ import { connectEmulatorsInDev } from '@lib/firebaseEmulators';
 import { useDeepLinkInvite } from '@lib/useDeepLinkInvite';
 import { RootNavigator } from '@navigation/RootNavigator';
 import { ThemeProvider } from '@ui/ThemeProvider';
+import { NetworkStatusBanner } from '@ui/components/NetworkStatusBanner';
 
 // Module scope, not inside a component: must run before any Firebase call a
 // hook below might make — there's no ordering guarantee between effects.
@@ -19,6 +20,7 @@ function App() {
     <SafeAreaProvider>
       <ThemeProvider>
         <RootNavigator />
+        <NetworkStatusBanner />
       </ThemeProvider>
     </SafeAreaProvider>
   );

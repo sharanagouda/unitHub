@@ -10,6 +10,11 @@ interface Props {
   variant?: TextVariant;
   style?: TextStyle;
   numberOfLines?: number;
+  /** Shrinks the font (down to `minimumFontScale`, default 0.6) rather than
+   *  truncating — for a value whose length isn't bounded in advance, like a
+   *  currency amount in a fixed-width stat card. */
+  adjustsFontSizeToFit?: boolean;
+  minimumFontScale?: number;
 }
 
 function variantStyles(theme: Theme): Record<TextVariant, TextStyle> {
@@ -23,10 +28,22 @@ function variantStyles(theme: Theme): Record<TextVariant, TextStyle> {
   };
 }
 
-export function ThemedText({ children, variant = 'body', style, numberOfLines }: Props) {
+export function ThemedText({
+  children,
+  variant = 'body',
+  style,
+  numberOfLines,
+  adjustsFontSizeToFit,
+  minimumFontScale,
+}: Props) {
   const theme = useTheme();
   return (
-    <Text style={[variantStyles(theme)[variant], style]} {...(numberOfLines !== undefined ? { numberOfLines } : {})}>
+    <Text
+      style={[variantStyles(theme)[variant], style]}
+      {...(numberOfLines !== undefined ? { numberOfLines } : {})}
+      {...(adjustsFontSizeToFit !== undefined ? { adjustsFontSizeToFit } : {})}
+      {...(minimumFontScale !== undefined ? { minimumFontScale } : {})}
+    >
       {children}
     </Text>
   );

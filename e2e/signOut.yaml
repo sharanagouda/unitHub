@@ -1,0 +1,22 @@
+appId: com.unithub.app
+---
+# Dev builds only: React Native's "Open debugger to view warnings" toast
+# (raised after a Fast Refresh) sits on top of the Sign out button. Close it
+# with its ✕ if it's there.
+- runFlow:
+    when:
+      visible: ".*Open debugger.*"
+    commands:
+      - tapOn:
+          point: "93%,93.5%"
+- scrollUntilVisible:
+    element: "Sign out"
+    direction: DOWN
+- tapOn: "Sign out"
+# Sign-out immediately re-signs-in anonymously (useAuthUser.ts) — there's
+# no sign-in screen anymore, just a brand-new, roleless account landing on
+# RoleSelectScreen. That old account's data isn't gone, just unreachable —
+# an anonymous session has no credential to prove it back (docs/DECISIONS.md #14).
+- extendedWaitUntil:
+    visible: "Welcome to UnitHub"
+    timeout: 20000

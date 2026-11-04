@@ -12,6 +12,34 @@ service firebase.storage {
                    && request.resource.size < 5 * 1024 * 1024
                    && request.resource.contentType.matches('image/.*');
     }
+
+    // --- repair photos -------------------------------------------------
+    // A tenant's optional photos on a reported issue — never public, only
+    // the repair's owner or tenant. One per-file firestore.get() lookup,
+    // not a list-query fan-out, so this doesn't conflict with
+    // firestore.rules' own "never use get()" principle (that one's about
+    // avoiding N+1 costs on *list* queries). accessExpiresAt mirrors
+    // firestore.rules' isTenantOf(), so a moved-out tenant's photo access
+    // lapses the same way their Firestore read access does.
+    match /repairs/{repairId}/{imageId} {
+      function repair() {
+        return firestore.get(/databases/(default)/documents/repairs/$(repairId)).data;
+      }
+      function isOwnerOrTenant() {
+        return request.auth != null
+               && (repair().ownerId == request.auth.uid
+                   || (repair().tenantUserId == request.auth.uid
+                       && (repair().get('accessExpiresAt', null) == null
+                           || request.time < repair().get('accessExpiresAt', null))));
+      }
+
+      allow read: if isOwnerOrTenant();
+      allow create, update: if isOwnerOrTenant()
+                   && request.resource.size < 5 * 1024 * 1024
+                   && request.resource.contentType.matches('image/.*');
+      allow delete: if false; // archive, never delete — same as repairs/expenses/payments
+    }
+
     match /{allPaths=**} {
       allow read, write: if false;
     }

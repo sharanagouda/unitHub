@@ -1,0 +1,11 @@
+# Subflow: dev-only sign-in as one of scripts/seed-emulator.mjs's seeded
+# accounts (RoleSelectScreen's "Dev: sign in as a seeded account" buttons —
+# __DEV__ only, and devSignInAsSeed itself refuses to run outside the
+# Functions emulator). Replaces the old phone+OTP login.yaml subflow —
+# anonymous sign-in has no number to type and no stable way to "become" a
+# specific seeded uid otherwise.
+# Params: LABEL (exact button title — "owner-demo" / "tenant-demo" / "dual-demo")
+appId: com.unithub.app
+---
+- assertVisible: "Dev: sign in as a seeded account"
+- tapOn: ${LABEL}

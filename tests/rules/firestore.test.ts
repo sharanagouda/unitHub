@@ -5,7 +5,7 @@ import {
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'fs';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, query, setDoc, updateDoc, deleteDoc, where } from 'firebase/firestore';
 
 let env: RulesTestEnvironment;
 
@@ -50,6 +50,12 @@ async function seed() {
     });
     await setDoc(doc(db, 'listings/l1'), { ownerId: OWNER_A, status: 'published' });
     await setDoc(doc(db, 'listings/l2'), { ownerId: OWNER_A, status: 'draft' });
+    await setDoc(doc(db, 'expenses/e1'), {
+      ownerId: OWNER_A,
+      category: 'repairs',
+      amountPaise: 45000,
+      date: '2026-08-12',
+    });
   });
 }
 
@@ -75,6 +81,47 @@ describe('owner isolation', () => {
   });
 });
 
+// The endTenancy Cloud Function (functions/src/endTenancy.ts) relies on
+// this precondition already holding — these are the client-side half of
+// that guarantee: the owner's own tenancy update rule was never specific to
+// status/moveOutDate/accessExpiresAt, so no rules change was needed for the
+// move-out feature itself. tenantUserId is the one field it still can't
+// touch, same as before.
+describe('ending a tenancy — owner can set status/moveOutDate/accessExpiresAt directly', () => {
+  beforeEach(seed);
+
+  it('owner can end their own tenancy in one update', async () => {
+    await assertSucceeds(
+      updateDoc(doc(asOwnerA(), 'tenancies/t1'), {
+        status: 'ended',
+        moveOutDate: '2026-10-15',
+        accessExpiresAt: new Date('2027-10-15'),
+      }),
+    );
+  });
+
+  it('a different owner cannot end a tenancy that is not theirs', async () => {
+    await assertFails(
+      updateDoc(doc(asOwnerB(), 'tenancies/t1'), {
+        status: 'ended',
+        moveOutDate: '2026-10-15',
+        accessExpiresAt: new Date('2027-10-15'),
+      }),
+    );
+  });
+
+  it('cannot smuggle a tenantUserId change in alongside ending the tenancy', async () => {
+    await assertFails(
+      updateDoc(doc(asOwnerA(), 'tenancies/t1'), {
+        status: 'ended',
+        moveOutDate: '2026-10-15',
+        accessExpiresAt: new Date('2027-10-15'),
+        tenantUserId: 'someone-else',
+      }),
+    );
+  });
+});
+
 describe('payment immutability (Rules 3 & 5)', () => {
   beforeEach(seed);
 
@@ -95,6 +142,46 @@ describe('payment immutability (Rules 3 & 5)', () => {
   });
 });
 
+describe('expense immutability — owner-only, no tenant visibility', () => {
+  beforeEach(seed);
+
+  it('owner reads their own expense', async () => {
+    await assertSucceeds(getDoc(doc(asOwnerA(), 'expenses/e1')));
+  });
+
+  it("another owner cannot read owner A's expense", async () => {
+    await assertFails(getDoc(doc(asOwnerB(), 'expenses/e1')));
+  });
+
+  it('the tenant on the matching tenancy still cannot read an expense — expenses have no isTenantOf path', async () => {
+    await assertFails(getDoc(doc(asTenant(), 'expenses/e1')));
+  });
+
+  it('owner may create an expense', async () => {
+    await assertSucceeds(
+      setDoc(doc(asOwnerA(), 'expenses/e2'), {
+        ownerId: OWNER_A, category: 'utilities', amountPaise: 200000, date: '2026-09-01',
+      }),
+    );
+  });
+
+  it("a user cannot create an expense claiming a different owner", async () => {
+    await assertFails(
+      setDoc(doc(asOwnerB(), 'expenses/e3'), {
+        ownerId: OWNER_A, category: 'utilities', amountPaise: 200000, date: '2026-09-01',
+      }),
+    );
+  });
+
+  it('nobody may edit a recorded expense', async () => {
+    await assertFails(updateDoc(doc(asOwnerA(), 'expenses/e1'), { amountPaise: 1 }));
+  });
+
+  it('nobody may delete a recorded expense', async () => {
+    await assertFails(deleteDoc(doc(asOwnerA(), 'expenses/e1')));
+  });
+});
+
 describe('public exposure (Rule 8)', () => {
   beforeEach(seed);
 
@@ -109,6 +196,10 @@ describe('public exposure (Rule 8)', () => {
   it('the public cannot reach tenancies, payments or repairs', async () => {
     await assertFails(getDoc(doc(asPublic(), 'tenancies/t1')));
     await assertFails(getDoc(doc(asPublic(), 'rentPayments/p1')));
+  });
+
+  it('the public cannot reach expenses', async () => {
+    await assertFails(getDoc(doc(asPublic(), 'expenses/e1')));
   });
 });
 
@@ -220,11 +311,308 @@ describe('tenant access expiry (docs/tenant-claim.md HRA retention)', () => {
   });
 });
 
+describe('property / floor / unit / meter isolation', () => {
+  async function seedPropertyGraph() {
+    await env.withSecurityRulesDisabled(async ctx => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'properties/pr1'), {
+        ownerId: OWNER_A, name: 'Sunrise', addressLine: '12 MG Road', city: 'Bengaluru', status: 'active',
+      });
+      await setDoc(doc(db, 'floors/fl1'), {
+        ownerId: OWNER_A, propertyId: 'pr1', label: 'Floor 1', status: 'active',
+      });
+      await setDoc(doc(db, 'units/u1'), {
+        ownerId: OWNER_A, propertyId: 'pr1', floorId: 'fl1', label: 'Room 101',
+        meterId: null, status: 'active',
+      });
+      await setDoc(doc(db, 'meters/m1'), {
+        ownerId: OWNER_A, propertyId: 'pr1', rrNumber: 'RR-12345', status: 'active',
+      });
+    });
+  }
+
+  beforeEach(seedPropertyGraph);
+
+  it.each([
+    ['properties', 'pr1'], ['floors', 'fl1'], ['units', 'u1'], ['meters', 'm1'],
+  ])('owner reads their own %s doc', async (col, id) => {
+    await assertSucceeds(getDoc(doc(asOwnerA(), `${col}/${id}`)));
+  });
+
+  it.each([
+    ['properties', 'pr1'], ['floors', 'fl1'], ['units', 'u1'], ['meters', 'm1'],
+  ])("owner cannot read another owner's %s doc", async (col, id) => {
+    await assertFails(getDoc(doc(asOwnerB(), `${col}/${id}`)));
+  });
+
+  it.each([
+    ['properties', 'pr1'], ['floors', 'fl1'], ['units', 'u1'], ['meters', 'm1'],
+  ])("owner cannot write into another owner's %s doc", async (col, id) => {
+    await assertFails(updateDoc(doc(asOwnerB(), `${col}/${id}`), { status: 'archived' }));
+  });
+
+  it.each([
+    ['properties', 'pr1'], ['floors', 'fl1'], ['units', 'u1'], ['meters', 'm1'],
+  ])('nobody may hard-delete a %s doc — archive via status instead', async (col, id) => {
+    await assertFails(deleteDoc(doc(asOwnerA(), `${col}/${id}`)));
+  });
+
+  it('owner can archive a unit by updating its status, not deleting it', async () => {
+    await assertSucceeds(updateDoc(doc(asOwnerA(), 'units/u1'), { status: 'archived' }));
+  });
+
+  it('owner can create a floor, unit and meter under their own property', async () => {
+    await assertSucceeds(setDoc(doc(asOwnerA(), 'floors/fl2'), {
+      ownerId: OWNER_A, propertyId: 'pr1', label: 'Floor 2', status: 'active',
+    }));
+    await assertSucceeds(setDoc(doc(asOwnerA(), 'units/u2'), {
+      ownerId: OWNER_A, propertyId: 'pr1', floorId: 'fl2', label: 'Room 201',
+      meterId: null, status: 'active',
+    }));
+    await assertSucceeds(setDoc(doc(asOwnerA(), 'meters/m2'), {
+      ownerId: OWNER_A, propertyId: 'pr1', rrNumber: 'RR-67890', status: 'active',
+    }));
+  });
+
+  it('a user cannot create a doc claiming a different owner', async () => {
+    await assertFails(setDoc(doc(asOwnerB(), 'floors/fl3'), {
+      ownerId: OWNER_A, propertyId: 'pr1', label: 'Sneaky', status: 'active',
+    }));
+  });
+
+  it('the public cannot reach properties, floors, units or meters', async () => {
+    await assertFails(getDoc(doc(asPublic(), 'properties/pr1')));
+    await assertFails(getDoc(doc(asPublic(), 'floors/fl1')));
+    await assertFails(getDoc(doc(asPublic(), 'units/u1')));
+    await assertFails(getDoc(doc(asPublic(), 'meters/m1')));
+  });
+
+  // Rules aren't filters: a *list* query is only allowed if the rules can
+  // prove every possible result is readable, which means the query itself
+  // must constrain the field the rule checks (ownerId) — not just a field
+  // that happens to narrow the results to the same thing in practice (here,
+  // propertyId/meterId). @data/refs's floorsByProperty/unitsByProperty/
+  // unitsByMeter/metersByProperty all learned this the hard way; this is the
+  // regression test for that class of bug, at the rules layer where it's
+  // cheapest to catch.
+  it('a query on propertyId alone is denied, even though every matching doc belongs to the caller', async () => {
+    await assertFails(getDocs(query(collection(asOwnerA(), 'units'), where('propertyId', '==', 'pr1'))));
+  });
+
+  it('adding the ownerId filter the rule actually checks makes the same query succeed', async () => {
+    const snap = await assertSucceeds(
+      getDocs(
+        query(collection(asOwnerA(), 'units'), where('propertyId', '==', 'pr1'), where('ownerId', '==', OWNER_A)),
+      ),
+    );
+    expect(snap.size).toBe(1);
+  });
+});
+
+describe('repairs', () => {
+  const OTHER_TENANT = 'tenantOther';
+  const asOtherTenant = () => env.authenticatedContext(OTHER_TENANT).firestore();
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  async function seedRepairs() {
+    await env.withSecurityRulesDisabled(async ctx => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'repairs/r1'), {
+        ownerId: OWNER_A, tenancyId: 't1', unitId: 'u1', tenantUserId: TENANT,
+        accessExpiresAt: null, reportedByUid: TENANT, title: 'Leaking tap', photoUrls: [],
+        status: 'open', reportedAt: new Date(), completedAt: null, completedBy: null, expenseId: null,
+      });
+      await setDoc(doc(db, 'repairs/r-completed'), {
+        ownerId: OWNER_A, tenancyId: 't1', unitId: 'u1', tenantUserId: TENANT,
+        accessExpiresAt: null, reportedByUid: TENANT, title: 'Already fixed', photoUrls: [],
+        status: 'completed', reportedAt: new Date(), completedAt: new Date(), completedBy: 'owner', expenseId: null,
+      });
+      await setDoc(doc(db, 'repairs/r-expired'), {
+        ownerId: OWNER_A, tenancyId: 't1', unitId: 'u1', tenantUserId: TENANT,
+        accessExpiresAt: new Date(Date.now() - 30 * DAY_MS), reportedByUid: TENANT, title: 'Old issue', photoUrls: [],
+        status: 'completed', reportedAt: new Date(), completedAt: new Date(), completedBy: 'owner', expenseId: null,
+      });
+    });
+  }
+
+  beforeEach(seedRepairs);
+
+  it('owner reads their own repair', async () => {
+    await assertSucceeds(getDoc(doc(asOwnerA(), 'repairs/r1')));
+  });
+
+  it("another owner cannot read owner A's repair", async () => {
+    await assertFails(getDoc(doc(asOwnerB(), 'repairs/r1')));
+  });
+
+  it('the reporting tenant reads their own repair', async () => {
+    await assertSucceeds(getDoc(doc(asTenant(), 'repairs/r1')));
+  });
+
+  it('a different tenant cannot read it', async () => {
+    await assertFails(getDoc(doc(asOtherTenant(), 'repairs/r1')));
+  });
+
+  it('the public cannot reach repairs', async () => {
+    await assertFails(getDoc(doc(asPublic(), 'repairs/r1')));
+  });
+
+  it('a tenant can create a repair reporting themselves', async () => {
+    await assertSucceeds(
+      setDoc(doc(asTenant(), 'repairs/r-new'), {
+        ownerId: OWNER_A, tenancyId: 't1', unitId: 'u1', tenantUserId: TENANT,
+        accessExpiresAt: null, reportedByUid: TENANT, title: 'New issue', photoUrls: [],
+        status: 'open', reportedAt: new Date(), completedAt: null, completedBy: null, expenseId: null,
+      }),
+    );
+  });
+
+  it('a tenant cannot create a repair claiming a different reportedByUid', async () => {
+    await assertFails(
+      setDoc(doc(asTenant(), 'repairs/r-sneaky'), {
+        ownerId: OWNER_A, tenancyId: 't1', unitId: 'u1', tenantUserId: TENANT,
+        accessExpiresAt: null, reportedByUid: OTHER_TENANT, title: 'Sneaky', photoUrls: [],
+        status: 'open', reportedAt: new Date(), completedAt: null, completedBy: null, expenseId: null,
+      }),
+    );
+  });
+
+  it('owner can mark a repair completed with an expenseId link', async () => {
+    await assertSucceeds(
+      updateDoc(doc(asOwnerA(), 'repairs/r1'), {
+        status: 'completed', completedAt: new Date(), completedBy: 'owner', expenseId: 'exp1',
+      }),
+    );
+  });
+
+  it('the reporting tenant can mark their own open repair completed', async () => {
+    await assertSucceeds(
+      updateDoc(doc(asTenant(), 'repairs/r1'), {
+        status: 'completed', completedAt: new Date(), completedBy: 'tenant',
+      }),
+    );
+  });
+
+  it('a different tenant cannot mark it completed', async () => {
+    await assertFails(
+      updateDoc(doc(asOtherTenant(), 'repairs/r1'), {
+        status: 'completed', completedAt: new Date(), completedBy: 'tenant',
+      }),
+    );
+  });
+
+  it('a tenant completion cannot smuggle in expenseId or any other field', async () => {
+    await assertFails(
+      updateDoc(doc(asTenant(), 'repairs/r1'), {
+        status: 'completed', completedAt: new Date(), completedBy: 'tenant', expenseId: 'sneaky',
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(asTenant(), 'repairs/r1'), {
+        status: 'completed', completedAt: new Date(), completedBy: 'tenant', title: 'hijacked',
+      }),
+    );
+  });
+
+  it('a tenant cannot reopen an already-completed repair', async () => {
+    await assertFails(
+      updateDoc(doc(asTenant(), 'repairs/r-completed'), {
+        status: 'open', completedAt: null, completedBy: null,
+      }),
+    );
+  });
+
+  it('nobody may hard-delete a repair', async () => {
+    await assertFails(deleteDoc(doc(asOwnerA(), 'repairs/r1')));
+  });
+
+  it('a tenant past the retention window loses read access, same as tenancies', async () => {
+    await assertFails(getDoc(doc(asTenant(), 'repairs/r-expired')));
+  });
+});
+
+describe('personal expenses — tenant-owned, no owner visibility', () => {
+  const OTHER_TENANT = 'tenantOther';
+  const asOtherTenant = () => env.authenticatedContext(OTHER_TENANT).firestore();
+
+  async function seedPersonalExpenses() {
+    await env.withSecurityRulesDisabled(async ctx => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'personalExpenses/pe1'), {
+        tenantUserId: TENANT, category: 'food', amountPaise: 45000, date: '2026-08-12',
+      });
+    });
+  }
+
+  beforeEach(seedPersonalExpenses);
+
+  it('the tenant reads their own personal expense', async () => {
+    await assertSucceeds(getDoc(doc(asTenant(), 'personalExpenses/pe1')));
+  });
+
+  it('a different tenant cannot read it', async () => {
+    await assertFails(getDoc(doc(asOtherTenant(), 'personalExpenses/pe1')));
+  });
+
+  it("the owner on the tenant's own tenancy still cannot read it — personal expenses have no owner-read path", async () => {
+    await assertFails(getDoc(doc(asOwnerA(), 'personalExpenses/pe1')));
+  });
+
+  it('the public cannot reach personal expenses', async () => {
+    await assertFails(getDoc(doc(asPublic(), 'personalExpenses/pe1')));
+  });
+
+  it('a tenant can create their own personal expense', async () => {
+    await assertSucceeds(
+      setDoc(doc(asTenant(), 'personalExpenses/pe2'), {
+        tenantUserId: TENANT, category: 'transport', amountPaise: 20000, date: '2026-09-01',
+      }),
+    );
+  });
+
+  it('a tenant cannot create a personal expense claiming a different tenantUserId', async () => {
+    await assertFails(
+      setDoc(doc(asTenant(), 'personalExpenses/pe3'), {
+        tenantUserId: OTHER_TENANT, category: 'transport', amountPaise: 20000, date: '2026-09-01',
+      }),
+    );
+  });
+
+  it('the tenant can update their own personal expense — unlike expenses/rentPayments, this is not immutable', async () => {
+    await assertSucceeds(updateDoc(doc(asTenant(), 'personalExpenses/pe1'), { amountPaise: 50000 }));
+  });
+
+  it('a different tenant cannot update it', async () => {
+    await assertFails(updateDoc(doc(asOtherTenant(), 'personalExpenses/pe1'), { amountPaise: 1 }));
+  });
+
+  it('the tenant can delete their own personal expense', async () => {
+    await assertSucceeds(deleteDoc(doc(asTenant(), 'personalExpenses/pe1')));
+  });
+
+  it('a different tenant cannot delete it', async () => {
+    await assertFails(deleteDoc(doc(asOtherTenant(), 'personalExpenses/pe1')));
+  });
+});
+
 describe('role escalation', () => {
   it('a user cannot grant themselves roles', async () => {
     await env.withSecurityRulesDisabled(async ctx => {
       await setDoc(doc(ctx.firestore(), `users/${TENANT}`), { roles: [], phone: TENANT_PHONE });
     });
     await assertFails(updateDoc(doc(asTenant(), `users/${TENANT}`), { roles: ['owner'] }));
+  });
+
+  it('a user cannot set their own recovery credential directly — only a callable (Admin SDK) may', async () => {
+    await env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(), `users/${TENANT}`), { roles: ['owner'], phone: TENANT_PHONE });
+    });
+    await assertFails(
+      updateDoc(doc(asTenant(), `users/${TENANT}`), {
+        recoveryPhone: TENANT_PHONE,
+        recoveryPinHash: 'abc123',
+        recoveryPinSalt: 'def456',
+      }),
+    );
   });
 });

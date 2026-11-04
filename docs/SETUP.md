@@ -18,10 +18,12 @@ Bare React Native 0.87.1 / React 19.2.3 / TypeScript 6, `@react-native-firebase`
   see its `exclude` in the root `tsconfig.json`) implementing
   `createTenantInvite` and `claimTenantInvite` — see docs/tenant-claim.md and
   the "tenant invite" decisions in docs/DECISIONS.md
-- Navigation + auth shell: phone OTP sign-in, a role-based router (owner /
-  tenant / dual-role switcher) in `src/navigation`, and the bootstrap logic in
-  `src/lib/useAuthBootstrap.ts` that decides owner self-serve vs. invite claim
-  — see DECISIONS.md #9. `App.tsx` now renders this instead of the RN
+- Navigation + auth shell: anonymous sign-in + an explicit role choice
+  (RoleSelectScreen), a role-based router (owner / tenant / dual-role
+  switcher) in `src/navigation`, and the bootstrap logic in
+  `src/lib/useAuthBootstrap.ts`. Phone OTP sign-in (`PhoneSignInScreen`/
+  `AuthNavigator`) and the deep-link invite claim are dormant, not deleted —
+  see docs/DECISIONS.md. `App.tsx` now renders this instead of the RN
   boilerplate screen. Deep-link *parsing* is unit-tested
   (`src/lib/inviteLink.ts`); the native URL-scheme registration that lets the
   OS hand a `unithub://` link to the app is not — see DECISIONS.md #9.
@@ -38,8 +40,8 @@ Bare React Native 0.87.1 / React 19.2.3 / TypeScript 6, `@react-native-firebase`
   screens actually use (`Screen`, `ThemedText`, `ThemedButton`, `Card`,
   `ListRow`, `EmptyState`, `Badge`, `ThemeToggle`)
 - Real owner/tenant screens: a tenancy list (`OwnerHomeScreen`,
-  `TenantHomeScreen` — the latter auto-opens the ledger when there's exactly
-  one tenancy, else shows the switcher tenant-claim.md describes) and a
+  `TenantHomeScreen` — the latter shows the ledger inline when there's
+  exactly one tenancy, else the switcher tenant-claim.md describes) and a
   `LedgerScreen` that subscribes to a tenancy's rent periods + payments,
   runs the existing `computeLedger` on them, and offers "export history" /
   "share statement" through the OS share sheet — see DECISIONS.md #11 for
@@ -47,7 +49,7 @@ Bare React Native 0.87.1 / React 19.2.3 / TypeScript 6, `@react-native-firebase`
   this screen's read access now depends on
 - `src/domain/export/{csv,statement}.ts`: pure formatters backing the export
   above — CSV escaping, plain-decimal amounts for spreadsheet import, and a
-  deliberately unnumbered per-period statement (DECISIONS.md #12)
+  deliberately unnumbered per-period statement (DECISIONS.md #13)
 - Component tests for the three new screens
   (`src/features/{owner,tenant,tenancy}/**/__tests__`) against a small fake
   Firestore (`src/features/testUtils/fakeFirestore.ts`) — covering loading/
@@ -57,6 +59,40 @@ Bare React Native 0.87.1 / React 19.2.3 / TypeScript 6, `@react-native-firebase`
   installed) — a predicate-based `root.find(...)` turned out to be the
   reliable way to locate a `Pressable` here; `findAllByType(Pressable)`
   came up empty under this RN/test-renderer combination
+- `Property`/`Floor`/`Unit`/`Meter` data model (`src/data/schemas/`,
+  `@data/refs`, `firestore.rules`) — a `Unit` (room) optionally links to one
+  `Meter`, identified by its electricity-board RR number; shared vs.
+  separate is derived by counting `unitsByMeter(meterId)`, never cached (see
+  DECISIONS.md #12). `@domain/meter.ts`'s `splitMeterBillAcrossUnits` is the
+  pure math for dividing a shared meter's bill. Data layer + rules only — no
+  owner-facing screen creates one of these yet, and nothing wires a split
+  bill into `RentPeriod.lineItems[]` (DECISIONS.md #13's "Non-rent charges")
+- Phone entry and OTP verification live on one screen
+  (`PhoneSignInScreen.tsx`): the number locks once a code is sent, with a
+  "Change number" link to edit it, so the code and the number it's for are
+  visible together instead of a two-screen hop
+- `AddTenantScreen.tsx`: the owner's first real create flow — name, phone,
+  move-in date, due day, rent, deposit, straight into a new `tenancies/{id}`
+  doc (`unitId` is a synthetic placeholder; a tenancy doesn't require a real
+  Property/Unit anywhere in rules or schema yet). Deliberately excludes
+  sending an invite and any Property/Floor/Unit creation UI
+- `ProfileScreen.tsx` for both roles: phone and roles read-only (from
+  Firebase Auth / the user doc), display name editable via `updateDoc`
+  (`UserDoc.name`, newly optional). Reached from a header-right button on
+  both home screens — kept out of each screen's own body on purpose, so
+  neither screen's in-body layout (and the footer e2e taps by position) moves
+- Account recovery (phone + 6-digit PIN) for anonymous accounts —
+  mandatory for a new owner (`SetRecoveryScreen`, `useAuthBootstrap`'s
+  `needsRecovery` phase), optional for a tenant, both reachable afterward
+  as "Account recovery" in More (`ChangeRecovery` route). Losing the device
+  recovers the original uid via `RecoverAccountScreen` →
+  `recoverAccount` → `signInWithCustomToken`, no SMS. See DECISIONS.md #15
+  — including the `redeemLinkCode` re-link/backfill fix (rent history,
+  receipts, and `personalExpenses`) bundled into the same pass
+- A global `NetworkStatusBanner` (`@react-native-community/netinfo`) for
+  real device connectivity, an Android hardware-back-button confirm
+  (`BackExitHandler.tsx`), the app version in `MoreScreen`'s footer, and
+  non-white native launch screens on both platforms — see DECISIONS.md #15
 
 ## Scripts
 
@@ -113,7 +149,26 @@ useful error.
 
 **Android** — `google-services.json` into `android/app/`.
 
+> **Status**: Android's `google-services.json` is now the real one, for the
+> `unithub-a4b55` project — present locally (gitignored, not in this repo),
+> the `google-services` Gradle plugin is applied (`android/build.gradle` +
+> `android/app/build.gradle`, §3 below), and `./gradlew assembleDebug`
+> confirms it's actually processed: `processDebugGoogleServices` generates
+> `unithub-a4b55`-stamped resources, not just a successful build with the
+> file sitting unused. iOS's `GoogleService-Info.plist` is still the
+> `demo-unithub` placeholder; it needs its own real plist from the same
+> project, added through Xcode as above, plus the matching phone-auth URL
+> scheme in `Info.plist` (see §4 below), before an iOS build can point at the
+> real project. Neither change affects local dev or tests:
+> `connectEmulatorsInDev()` redirects every Auth/Firestore/Functions call to
+> localhost whenever `__DEV__` is true, regardless of which project the
+> native config names.
+
 ### 3. Native wiring
+
+Done already on both platforms — `AppDelegate.swift` calls
+`FirebaseApp.configure()`, and both `android/*.gradle` files below apply the
+`google-services` plugin. Left here as reference, not a pending step.
 
 **`ios/UnitHub/AppDelegate.swift`** — configure Firebase before RN boots:
 
@@ -144,7 +199,31 @@ android { defaultConfig { multiDexEnabled true } }   // Firestore pushes past 64
 
 Then `npm run pods`.
 
-### 4. Phone auth (do this now, not at release)
+### 4. Anonymous sign-in + linking codes (do this now — this is the active auth path)
+
+Phone verification is dormant (see docs/DECISIONS.md) — every sign-in is
+anonymous, and a tenant links to a unit with a short code instead of a
+verified phone number. For a real build to work against the real project
+(not just the emulator, where none of this is required):
+
+- **Enable Anonymous** as a sign-in method: Firebase console →
+  Authentication → Sign-in method → Anonymous → Enable. Without this,
+  `signInAnonymously()` fails with `auth/operation-not-allowed` and the app
+  never gets past the splash screen in a release build.
+- **Deploy the new Cloud Functions** — `createLinkCode`, `redeemLinkCode`,
+  `becomeOwner`, `setRecoveryCredential`, `recoverAccount` (and the
+  already-existing ones). See step 7 below; nothing calls them until
+  they're live on whichever project a build points at.
+- `devSignInAsSeed` is safe to deploy alongside the rest even though it's a
+  dev-only "sign in as a seeded account" tool — it refuses to run outside
+  the Functions emulator (checks `FUNCTIONS_EMULATOR`, which a caller can't
+  forge), so it's a no-op in production regardless of what ships client-side.
+
+### 5. Phone auth (dormant — only needed if/when this is reactivated)
+
+Not required for the current anonymous + linking-code flow. Left here for
+whenever real SMS verification comes back (e.g. an opt-in "secure my
+account" step once the project is on Blaze):
 
 - **iOS**: upload an APNs auth key to Firebase. Phone auth uses a silent push to
   verify the device; without it every sign-in falls back to a reCAPTCHA webview.
@@ -155,20 +234,20 @@ Then `npm run pods`.
 - Add **test phone numbers with fixed OTPs** in the Firebase console. Apple's
   reviewers cannot receive an Indian SMS; this is a common rejection cause.
 
-### 5. Deploy rules before writing any data
+### 6. Deploy rules before writing any data
 
 ```bash
 firebase deploy --only firestore:rules,firestore:indexes,storage --project unithub-dev
 ```
 
-### 6. Cloud Functions dependencies
+### 7. Cloud Functions dependencies
 
 ```bash
 cd functions && npm install
 ```
 
-Needed before `npm run emulators` will actually serve `createTenantInvite` /
-`claimTenantInvite`, and before `firebase deploy --only functions` will work.
+Needed before `npm run emulators` will actually serve any of the callables,
+and before `firebase deploy --only functions` will work.
 
 ---
 
@@ -177,8 +256,10 @@ Needed before `npm run emulators` will actually serve `createTenantInvite` /
 ```
 src/
   domain/      pure TS. money, dates, ids, types, rent/, export/ (CSV + statement
-               formatters). No Firebase, no React.
-  data/        firestore refs, zod schemas, converters, useDoc/useCollection
+               formatters), meter.ts (shared-meter bill splitting). No Firebase,
+               no React.
+  data/        firestore refs, zod schemas (tenancy/rentPeriod/payment/user plus
+               property/floor/unit/meter), converters, useDoc/useCollection
   features/    auth/ owner/ tenant/ tenancy/ (TenancyListView, LedgerScreen) —
                public/ and any create/edit form (add tenant, record a payment)
                not started; testUtils/ (fakeFirestore, fixtures) is test-only
@@ -196,3 +277,58 @@ docs/
 The one hard boundary: **`domain/` may not import `data/`**, enforced by ESLint.
 It is what keeps the money logic testable without an emulator, and stops a
 Firestore schema change from quietly altering a rent calculation.
+
+---
+
+## Local testing with dummy data
+
+Everything below runs against the emulator suite only (`demo-unithub`).
+
+```bash
+npm run emulators   # terminal 1
+npm run seed        # wipes the Auth + Firestore emulators, then loads demo data
+npm start           # Metro
+```
+
+`npm run seed` (`scripts/seed-emulator.mjs`) creates these fixed-uid accounts
+and a rich Firestore fixture for each. Sign-in itself is anonymous now (no
+phone/OTP), so there's no number to type — a fresh launch is always a new,
+empty account. Two ways to actually reach this seed data from the app:
+
+| account | role | what's there | how to sign in as it |
+|---|---|---|---|
+| owner-demo | owner | 5 tenancies: paid / partial / pending months, a ₹5,000 credit, an ended tenancy, an unclaimed tenant | RoleSelectScreen's dev-only "owner-demo" button (`__DEV__` + emulator only) |
+| tenant-demo | tenant | 2 tenancies (one ended), so the unit switcher shows | RoleSelectScreen's dev-only "tenant-demo" button |
+| dual-demo | owner + tenant | role switcher | RoleSelectScreen's dev-only "dual-demo" button |
+| (none seeded) | tenant | claims the unclaimed "Neha Gupta" tenancy | pick Tenant → Redeem Code → type `DEMO01` (the one seeded linkCode, valid 48h from the last `npm run seed`) |
+
+The dev-only buttons call `devSignInAsSeed` (mints a custom token for that
+exact uid) — they only render when `__DEV__` is true, and the function
+itself refuses to run outside the Functions emulator regardless, so neither
+side of this can reach a real build.
+
+### E2E (Maestro)
+
+`e2e/` has been rewritten for the anonymous + linking-code flow:
+`01-auth-validation.yaml` through `05-invite-claim.yaml`, plus
+`devSignIn.yaml` and `signOut.yaml`. The old phone-OTP flows (`login.yaml`,
+`fetchOtp.js`, `06-phone-otp-same-screen.yaml`) are gone.
+
+Run them against a Metro that isn't hot-reloading: Fast Refresh resets
+in-memory state such as the role switch, and raises a dev-only warning
+toast over the Sign out button.
+
+### iOS pod install on a slow connection
+
+`pod install` downloads three large prebuilt archives (React Native core,
+its dependencies, Hermes) from Maven Central, and resets on a flaky
+connection abort the whole install. Download them with `curl -C -` (resume)
+and point CocoaPods at the local files:
+
+```bash
+RCT_USE_LOCAL_RN_DEP=/path/rndeps-debug.tar.gz \
+RCT_TESTONLY_RNCORE_TARBALL_PATH=/path/rncore-debug.tar.gz \
+HERMES_ENGINE_TARBALL_PATH=/path/hermes-debug.tar.gz \
+pod install
+```
+

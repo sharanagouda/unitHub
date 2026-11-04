@@ -45,4 +45,17 @@ function useMMKVString(key) {
   return [store.get(key), setValue];
 }
 
-module.exports = { useMMKVString };
+// Same backing store as useMMKVString, so a test can see both.
+function createMMKV() {
+  return {
+    getBoolean: key => store.get(key),
+    getString: key => store.get(key),
+    set: (key, value) => {
+      store.set(key, value);
+      notify(key);
+    },
+    remove: key => store.delete(key),
+  };
+}
+
+module.exports = { useMMKVString, createMMKV };

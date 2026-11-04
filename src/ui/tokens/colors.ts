@@ -28,43 +28,46 @@ export interface ColorTokens {
   onCredit: string;
 }
 
+// Brand palette (light mode is the source of truth — dark mode derives its
+// accents from the same hue family, lightened for contrast on a dark
+// background, the way this file already did before the rebrand).
 export const lightColors: ColorTokens = {
-  background: '#F7F7FA',
+  background: '#F7FAF9',
   surface: '#FFFFFF',
-  border: '#E2E2E8',
+  border: '#E2EAE7',
 
-  text: '#1A1A1F',
-  textMuted: '#6B6B76',
+  text: '#172B2A',
+  textMuted: '#5E726F',
 
-  primary: '#2F6FED',
+  primary: '#079568',
   onPrimary: '#FFFFFF',
 
-  success: '#1E8E5A',
+  success: '#16A34A',
   onSuccess: '#FFFFFF',
-  warning: '#C77700',
+  warning: '#F59E0B',
   onWarning: '#FFFFFF',
-  danger: '#D64545',
+  danger: '#EF4444',
   onDanger: '#FFFFFF',
   credit: '#7C4FE0',
   onCredit: '#FFFFFF',
 };
 
 export const darkColors: ColorTokens = {
-  background: '#121214',
-  surface: '#1C1C20',
-  border: '#2E2E34',
+  background: '#0A1F1C',
+  surface: '#073B36',
+  border: '#15433D',
 
-  text: '#F2F2F5',
-  textMuted: '#A0A0AC',
+  text: '#EAF9F1',
+  textMuted: '#9FBFB8',
 
-  primary: '#6E9FFF',
-  onPrimary: '#0B1220',
+  primary: '#22C55E',
+  onPrimary: '#07301D',
 
-  success: '#4CC38A',
-  onSuccess: '#06281A',
-  warning: '#E3A008',
+  success: '#4ADE80',
+  onSuccess: '#052E12',
+  warning: '#FBBF24',
   onWarning: '#2B1D00',
-  danger: '#F07373',
+  danger: '#F87171',
   onDanger: '#330A0A',
   credit: '#B18CF2',
   onCredit: '#241539',

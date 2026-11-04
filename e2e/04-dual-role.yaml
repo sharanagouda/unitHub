@@ -1,0 +1,34 @@
+# Owner who is also a tenant (of exactly one unit): switch both ways, and
+# sign-out stays reachable from the single-tenancy ledger.
+appId: com.unithub.app
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true   # see 01-auth-validation.yaml
+- runFlow:
+    file: devSignIn.yaml
+    env:
+      LABEL: "dual-demo"
+  # See 02-owner.yaml — "Karan Singh" is a tenancy-list row (Pressable-merged
+  # label); "Sana Iyer" below is the single-tenancy ledger's Card header
+  # instead (not in a Pressable), so it stays an exact match.
+- extendedWaitUntil:
+    visible: "Karan Singh.*"
+    timeout: 20000
+- assertVisible: "Karan Singh.*"
+# Maestro's text-matched tap on this button lands but never fires onPress
+# (verified: an Alert in the handler never showed); a point tap does.
+- tapOn:
+    point: "50%,91.7%"
+- extendedWaitUntil:
+    visible: ".*Sana Iyer.*"
+    timeout: 15000
+- assertVisible: "Sana Iyer"
+- assertVisible: "₹24,000"
+- takeScreenshot: shots/04-dual-tenant-ledger
+- scrollUntilVisible:
+    element: "Switch to owner view"
+    direction: DOWN
+- tapOn: "Switch to owner view"
+- assertVisible: "Karan Singh.*"
+- runFlow: signOut.yaml

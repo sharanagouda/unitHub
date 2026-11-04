@@ -5,6 +5,10 @@ export interface CollectionState<T> {
   data: T[];
   loading: boolean;
   error: Error | null;
+  /** True when the latest snapshot came from the local cache, not the
+   *  server — i.e. the device is offline (or hasn't reached the server yet)
+   *  and `data` may be stale. */
+  fromCache: boolean;
 }
 
 /**
@@ -20,20 +24,30 @@ export function useCollection<T extends DocumentData>(query: Query<T> | null): C
     data: [],
     loading: query != null,
     error: null,
+    fromCache: false,
   });
 
   useEffect(() => {
     if (!query) {
-      setState({ data: [], loading: false, error: null });
+      setState({ data: [], loading: false, error: null, fromCache: false });
       return;
     }
 
-    setState({ data: [], loading: true, error: null });
+    setState({ data: [], loading: true, error: null, fromCache: false });
 
+    // includeMetadataChanges: re-emit when only `fromCache` flips (going
+    // offline / coming back), not just when the data itself changes.
     return onSnapshot(
       query,
-      snapshot => setState({ data: snapshot.docs.map(d => d.data()), loading: false, error: null }),
-      error => setState({ data: [], loading: false, error }),
+      { includeMetadataChanges: true },
+      snapshot =>
+        setState({
+          data: snapshot.docs.map(d => d.data()),
+          loading: false,
+          error: null,
+          fromCache: snapshot.metadata.fromCache,
+        }),
+      error => setState({ data: [], loading: false, error, fromCache: false }),
     );
   }, [query]);
 

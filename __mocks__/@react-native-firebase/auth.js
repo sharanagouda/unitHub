@@ -6,12 +6,14 @@
  * jest.config.js's `app` project.
  */
 module.exports = {
-  getAuth: jest.fn(() => ({})),
+  getAuth: jest.fn(() => ({ currentUser: null })),
   onAuthStateChanged: jest.fn((_auth, callback) => {
     callback(null);
     return () => {};
   }),
   signInWithPhoneNumber: jest.fn(() => Promise.resolve({ confirm: jest.fn() })),
+  signInAnonymously: jest.fn(() => Promise.resolve({ user: { uid: 'anon-user' } })),
+  signInWithCustomToken: jest.fn(() => Promise.resolve({ user: { uid: 'custom-token-user' } })),
   signOut: jest.fn(() => Promise.resolve()),
   connectAuthEmulator: jest.fn(),
 };

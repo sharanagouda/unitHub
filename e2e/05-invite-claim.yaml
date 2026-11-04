@@ -1,0 +1,27 @@
+# A fresh anonymous sign-in picks Tenant, redeems the seeded DEMO01 code
+# (scripts/seed-emulator.mjs), and lands on their (linked) tenancy —
+# exercises the redeemLinkCode callable. Replaces the old deep-link
+# phone-invite claim test, which is dormant along with claimTenantInvite —
+# see docs/DECISIONS.md #14.
+appId: com.unithub.app
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true   # see 01-auth-validation.yaml
+- assertVisible: "Welcome to UnitHub"
+- tapOn: "I'm a Tenant"
+- extendedWaitUntil:
+    visible: "No rental linked yet."
+    timeout: 20000
+- tapOn: "I have a code"
+- tapOn:
+    text: "A3F9K2"
+- inputText: "DEMO01"
+- tapOn: "Link"
+- extendedWaitUntil:
+    visible: "Neha Gupta"
+    timeout: 20000
+- assertVisible: "Neha Gupta"
+- assertVisible: "No rent periods yet"
+- takeScreenshot: shots/05-code-claimed
+- runFlow: signOut.yaml

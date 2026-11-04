@@ -69,14 +69,21 @@ module.exports = {
         '<rootDir>/__tests__/**/*.test.tsx',
         '<rootDir>/src/features/**/*.test.tsx',
         '<rootDir>/src/ui/**/*.test.tsx',
+        '<rootDir>/src/navigation/**/*.test.tsx',
       ],
-      moduleNameMapper,
+      moduleNameMapper: {
+        ...moduleNameMapper,
+        // @react-native-vector-icons loads its .ttf as a require() — stub it
+        // out rather than have Jest try to parse a binary font file.
+        '\\.ttf$': '<rootDir>/__mocks__/fileMock.js',
+      },
       // The RN preset's default pattern only transforms react-native and
       // @react-native(-community) packages; @react-native-firebase,
-      // @react-navigation and react-native-mmkv ship ESM dist builds too and
-      // need the same treatment or Jest chokes on their `import` statements.
+      // @react-navigation, react-native-mmkv and @react-native-vector-icons
+      // ship ESM dist builds too and need the same treatment or Jest chokes
+      // on their `import` statements.
       transformIgnorePatterns: [
-        'node_modules/(?!((jest-)?react-native(-mmkv)?|@react-native(-community|-firebase)?|@react-navigation)/)',
+        'node_modules/(?!((jest-)?react-native(-mmkv)?|@react-native(-community|-firebase|-vector-icons)?|@react-navigation)/)',
       ],
     },
   ],

@@ -44,3 +44,101 @@ export function createTenantInvite(data: CreateTenantInviteRequest) {
     'createTenantInvite',
   )(data);
 }
+
+export interface EndTenancyRequest {
+  tenancyId: string;
+  moveOutDate: string;
+}
+export interface EndTenancyResponse {
+  tenancyId: string;
+}
+
+export function endTenancy(data: EndTenancyRequest) {
+  return httpsCallable<EndTenancyRequest, EndTenancyResponse>(functionsInstance(), 'endTenancy')(data);
+}
+
+export interface VoidPaymentRequest {
+  paymentId: string;
+  reason: string;
+}
+export interface VoidPaymentResponse {
+  paymentId: string;
+}
+
+export function voidPayment(data: VoidPaymentRequest) {
+  return httpsCallable<VoidPaymentRequest, VoidPaymentResponse>(functionsInstance(), 'voidPayment')(data);
+}
+
+export interface CreateLinkCodeRequest {
+  tenancyId: string;
+}
+export interface CreateLinkCodeResponse {
+  tenancyId: string;
+  code: string;
+  expiresAtMillis: number;
+}
+
+export function createLinkCode(data: CreateLinkCodeRequest) {
+  return httpsCallable<CreateLinkCodeRequest, CreateLinkCodeResponse>(functionsInstance(), 'createLinkCode')(data);
+}
+
+export interface RedeemLinkCodeRequest {
+  code: string;
+}
+export interface RedeemLinkCodeResponse {
+  tenancyId: string;
+  unitId: string;
+}
+
+export function redeemLinkCode(data: RedeemLinkCodeRequest) {
+  return httpsCallable<RedeemLinkCodeRequest, RedeemLinkCodeResponse>(functionsInstance(), 'redeemLinkCode')(data);
+}
+
+export interface BecomeOwnerResponse {
+  uid: string;
+}
+
+/** Adds the owner role to the caller's own account — see
+ *  functions/src/becomeOwner.ts's doc comment. */
+export function becomeOwner() {
+  return httpsCallable<Record<string, never>, BecomeOwnerResponse>(functionsInstance(), 'becomeOwner')({});
+}
+
+export interface DevSignInAsSeedRequest {
+  uid: string;
+}
+export interface DevSignInAsSeedResponse {
+  customToken: string;
+}
+
+/** Emulator-only — see functions/src/devSignInAsSeed.ts's doc comment. */
+export function devSignInAsSeed(data: DevSignInAsSeedRequest) {
+  return httpsCallable<DevSignInAsSeedRequest, DevSignInAsSeedResponse>(functionsInstance(), 'devSignInAsSeed')(data);
+}
+
+export interface SetRecoveryCredentialRequest {
+  phone: string;
+  pin: string;
+}
+export interface SetRecoveryCredentialResponse {
+  uid: string;
+}
+
+export function setRecoveryCredential(data: SetRecoveryCredentialRequest) {
+  return httpsCallable<SetRecoveryCredentialRequest, SetRecoveryCredentialResponse>(
+    functionsInstance(),
+    'setRecoveryCredential',
+  )(data);
+}
+
+export interface RecoverAccountRequest {
+  phone: string;
+  pin: string;
+}
+export interface RecoverAccountResponse {
+  customToken: string;
+}
+
+export function recoverAccount(data: RecoverAccountRequest) {
+  return httpsCallable<RecoverAccountRequest, RecoverAccountResponse>(functionsInstance(), 'recoverAccount')(data);
+}

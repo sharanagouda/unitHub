@@ -8,11 +8,12 @@ require Pod::Executable.execute_command('node', ['-p',
 platform :ios, min_ios_version_supported
 prepare_react_native_project!
 
-linkage = ENV['USE_FRAMEWORKS']
-if linkage != nil
-  Pod::UI.puts "Configuring Pod with #{linkage}ally linked Frameworks".green
-  use_frameworks! :linkage => linkage.to_sym
-end
+# react-native-firebase: resolve Firebase through CocoaPods, not SPM, and link
+# it as static frameworks — RNFB's SPM mode refuses static linkage (duplicate
+# symbols), and Firebase's Swift pods need frameworks. See docs/SETUP.md §3.
+$RNFirebaseDisableSPM = true
+$RNFirebaseAsStaticFramework = true
+use_frameworks! :linkage => :static
 
 target 'UnitHub' do
   config = use_native_modules!

@@ -5,6 +5,10 @@ export interface DocState<T> {
   data: T | null;
   loading: boolean;
   error: Error | null;
+  /** True when the latest snapshot came from the local cache, not the
+   *  server — i.e. the device is offline (or hasn't reached the server yet)
+   *  and `data` may be stale. */
+  fromCache: boolean;
 }
 
 /**
@@ -21,20 +25,29 @@ export function useDoc<T extends DocumentData>(ref: DocumentReference<T> | null)
     data: null,
     loading: ref != null,
     error: null,
+    fromCache: false,
   });
 
   useEffect(() => {
     if (!ref) {
-      setState({ data: null, loading: false, error: null });
+      setState({ data: null, loading: false, error: null, fromCache: false });
       return;
     }
 
-    setState({ data: null, loading: true, error: null });
+    setState({ data: null, loading: true, error: null, fromCache: false });
 
+    // includeMetadataChanges: see useCollection.
     return onSnapshot(
       ref,
-      snapshot => setState({ data: snapshot.exists() ? snapshot.data() : null, loading: false, error: null }),
-      error => setState({ data: null, loading: false, error }),
+      { includeMetadataChanges: true },
+      snapshot =>
+        setState({
+          data: snapshot.exists() ? snapshot.data() : null,
+          loading: false,
+          error: null,
+          fromCache: snapshot.metadata.fromCache,
+        }),
+      error => setState({ data: null, loading: false, error, fromCache: false }),
     );
   }, [ref]);
 

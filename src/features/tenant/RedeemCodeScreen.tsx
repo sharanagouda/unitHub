@@ -1,0 +1,71 @@
+import { useState } from 'react';
+import { ScrollView } from 'react-native';
+import { redeemLinkCode } from '@lib/functions';
+import { useTheme } from '@ui/ThemeProvider';
+import { Screen } from '@ui/components/Screen';
+import { TextField } from '@ui/components/TextField';
+import { ThemedButton } from '@ui/components/ThemedButton';
+import { ThemedText } from '@ui/components/ThemedText';
+
+interface Props {
+  navigation: { goBack: () => void };
+}
+
+const CODE_LENGTH = 6;
+
+/**
+ * Redeems a code an owner generated (TenantLinksScreen) for one of their
+ * unclaimed tenancies — the free-of-cost replacement for the phone-invite
+ * claim flow. Reachable both from TenantHomeScreen's empty state (first
+ * link) and its persistent "Link another property" action (every link
+ * after the first — docs/tenant-claim.md's "one phone, two units" case,
+ * now reached by code instead of a second invite link).
+ */
+export function RedeemCodeScreen({ navigation }: Props) {
+  const theme = useTheme();
+  const [code, setCode] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const canSubmit = code.length === CODE_LENGTH && !saving;
+
+  async function handleRedeem() {
+    setSaving(true);
+    setError(null);
+    try {
+      await redeemLinkCode({ code });
+      navigation.goBack();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not redeem that code. Try again.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Screen>
+      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <ThemedText variant="muted" style={{ marginBottom: theme.spacing.md }}>
+          Enter the code your owner shared with you.
+        </ThemedText>
+
+        <TextField
+          label="Code"
+          value={code}
+          onChangeText={text => setCode(text.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, CODE_LENGTH))}
+          placeholder="A3F9K2"
+          maxLength={CODE_LENGTH}
+          autoFocus
+        />
+
+        {error ? (
+          <ThemedText variant="error" style={{ marginTop: theme.spacing.md }}>
+            {error}
+          </ThemedText>
+        ) : null}
+
+        <ThemedButton title={saving ? 'Linking…' : 'Link'} onPress={handleRedeem} disabled={!canSubmit} />
+      </ScrollView>
+    </Screen>
+  );
+}

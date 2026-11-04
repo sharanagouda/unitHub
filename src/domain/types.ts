@@ -111,6 +111,14 @@ export interface Payment {
    * `rentMonth` field on the payment cannot represent them.
    */
   allocations: Allocation[];
+  /**
+   * Set by the `voidPayment` Cloud Function when the owner corrects a
+   * wrongly-entered payment. A voided payment is never edited or deleted
+   * (payments are immutable from the client — see firestore.rules) — it's
+   * excluded from computeLedger's totals instead, and stays visible,
+   * marked, as an audit trail.
+   */
+  voided?: boolean;
 }
 
 export interface PeriodLedgerRow {

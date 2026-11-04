@@ -1,0 +1,192 @@
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { View } from 'react-native';
+import { SetRecoveryScreen } from '@features/auth/SetRecoveryScreen';
+import { AddExpenseScreen } from '@features/expenses/AddExpenseScreen';
+import { ExpenseListScreen } from '@features/expenses/ExpenseListScreen';
+import { OwnerHomeScreen } from '@features/owner/OwnerHomeScreen';
+import { RecordPaymentScreen } from '@features/owner/RecordPaymentScreen';
+import { RentListScreen } from '@features/owner/RentListScreen';
+import { MoreScreen } from '@features/more/MoreScreen';
+import { AddFloorScreen } from '@features/units/AddFloorScreen';
+import { AddPropertyScreen } from '@features/units/AddPropertyScreen';
+import { AddTenantScreen } from '@features/units/AddTenantScreen';
+import { AddUnitScreen } from '@features/units/AddUnitScreen';
+import { RepairDetailScreen } from '@features/repairs/RepairDetailScreen';
+import { AddRentChangeScreen } from '@features/tenancy/AddRentChangeScreen';
+import { LedgerView } from '@features/tenancy/LedgerScreen';
+import { MoveOutScreen } from '@features/tenancy/MoveOutScreen';
+import { TenantLinksScreen } from '@features/tenancy/TenantLinksScreen';
+import { VoidPaymentScreen } from '@features/tenancy/VoidPaymentScreen';
+import { EditTenantScreen } from '@features/units/EditTenantScreen';
+import { useTheme } from '@ui/ThemeProvider';
+import { Icon, type IconName } from '@ui/components/Icon';
+import { ThemedButton } from '@ui/components/ThemedButton';
+import type {
+  OwnerExpensesStackParamList,
+  OwnerHomeStackParamList,
+  OwnerMoreStackParamList,
+  OwnerRentStackParamList,
+  OwnerTabParamList,
+} from './types';
+
+// Built once per icon at module scope, not inline in options — a fresh
+// arrow function there on every render trips
+// react/no-unstable-nested-components.
+function tabIcon(name: IconName) {
+  return ({ color, size }: { color: string; size: number }) => <Icon name={name} size={size} color={color} />;
+}
+const HOME_ICON = tabIcon('home');
+const RENT_ICON = tabIcon('rent');
+const EXPENSES_ICON = tabIcon('expenses');
+const MORE_ICON = tabIcon('more');
+
+const Tab = createBottomTabNavigator<OwnerTabParamList>();
+const HomeStack = createNativeStackNavigator<OwnerHomeStackParamList>();
+const RentStack = createNativeStackNavigator<OwnerRentStackParamList>();
+const ExpensesStack = createNativeStackNavigator<OwnerExpensesStackParamList>();
+const MoreStack = createNativeStackNavigator<OwnerMoreStackParamList>();
+
+// Home and Units are one tab/stack now — the Dashboard itself handles
+// zero/one/many-property branching (see OwnerHomeScreen), so every route
+// the old, now-deleted Units tab had lives here too.
+function HomeStackNavigator({ uid }: { uid: string }) {
+  return (
+    <HomeStack.Navigator>
+      <HomeStack.Screen name="Dashboard" options={{ title: 'Dashboard' }}>
+        {props => <OwnerHomeScreen {...props} uid={uid} />}
+      </HomeStack.Screen>
+      <HomeStack.Screen name="RepairDetail" options={{ title: 'Issue' }}>
+        {props => <RepairDetailScreen {...props} uid={uid} />}
+      </HomeStack.Screen>
+      <HomeStack.Screen name="AddProperty" component={AddPropertyScreen} options={{ title: 'Add property' }} />
+      <HomeStack.Screen name="AddFloor" component={AddFloorScreen} options={{ title: 'Add floor' }} />
+      <HomeStack.Screen name="AddUnit" component={AddUnitScreen} options={{ title: 'Add unit' }} />
+      <HomeStack.Screen name="AddTenant" component={AddTenantScreen} options={{ title: 'Add tenant' }} />
+      <HomeStack.Screen name="Ledger" options={{ title: 'Rent ledger' }}>
+        {props => (
+          <LedgerView
+            tenancyId={props.route.params.tenancyId}
+            onRecordPayment={() => props.navigation.navigate('RecordPayment', { tenancyId: props.route.params.tenancyId })}
+            onMoveOut={() => props.navigation.navigate('MoveOut', { tenancyId: props.route.params.tenancyId })}
+            onEditTenant={() => props.navigation.navigate('EditTenant', { tenancyId: props.route.params.tenancyId })}
+            onAddRentChange={() => props.navigation.navigate('AddRentChange', { tenancyId: props.route.params.tenancyId })}
+            onVoidPayment={paymentId => props.navigation.navigate('VoidPayment', { paymentId })}
+          />
+        )}
+      </HomeStack.Screen>
+      <HomeStack.Screen name="RecordPayment" component={RecordPaymentScreen} options={{ title: 'Record payment' }} />
+      <HomeStack.Screen name="MoveOut" component={MoveOutScreen} options={{ title: 'Move out tenant' }} />
+      <HomeStack.Screen name="EditTenant" component={EditTenantScreen} options={{ title: 'Edit tenant' }} />
+      <HomeStack.Screen name="AddRentChange" component={AddRentChangeScreen} options={{ title: 'Change rent' }} />
+      <HomeStack.Screen name="VoidPayment" component={VoidPaymentScreen} options={{ title: 'Void payment' }} />
+      {/* Also registered on the Expenses tab — reached from here too via
+          the Dashboard's "Add Repair" quick action, same precedent as
+          Ledger/RecordPayment/MoveOut already living on more than one
+          stack. */}
+      <HomeStack.Screen name="AddExpense" component={AddExpenseScreen} options={{ title: 'Add expense' }} />
+    </HomeStack.Navigator>
+  );
+}
+
+function RentStackNavigator({ uid }: { uid: string }) {
+  return (
+    <RentStack.Navigator>
+      <RentStack.Screen name="RentList" options={{ title: 'Rent' }}>
+        {props => <RentListScreen {...props} uid={uid} />}
+      </RentStack.Screen>
+      <RentStack.Screen name="Ledger" options={{ title: 'Rent ledger' }}>
+        {props => (
+          <LedgerView
+            tenancyId={props.route.params.tenancyId}
+            onRecordPayment={() => props.navigation.navigate('RecordPayment', { tenancyId: props.route.params.tenancyId })}
+            onMoveOut={() => props.navigation.navigate('MoveOut', { tenancyId: props.route.params.tenancyId })}
+            onEditTenant={() => props.navigation.navigate('EditTenant', { tenancyId: props.route.params.tenancyId })}
+            onAddRentChange={() => props.navigation.navigate('AddRentChange', { tenancyId: props.route.params.tenancyId })}
+            onVoidPayment={paymentId => props.navigation.navigate('VoidPayment', { paymentId })}
+          />
+        )}
+      </RentStack.Screen>
+      <RentStack.Screen name="RecordPayment" component={RecordPaymentScreen} options={{ title: 'Record payment' }} />
+      <RentStack.Screen name="MoveOut" component={MoveOutScreen} options={{ title: 'Move out tenant' }} />
+      <RentStack.Screen name="EditTenant" component={EditTenantScreen} options={{ title: 'Edit tenant' }} />
+      <RentStack.Screen name="AddRentChange" component={AddRentChangeScreen} options={{ title: 'Change rent' }} />
+      <RentStack.Screen name="VoidPayment" component={VoidPaymentScreen} options={{ title: 'Void payment' }} />
+    </RentStack.Navigator>
+  );
+}
+
+function ExpensesStackNavigator({ uid }: { uid: string }) {
+  return (
+    <ExpensesStack.Navigator>
+      <ExpensesStack.Screen name="ExpenseList" options={{ title: 'Expenses' }}>
+        {props => <ExpenseListScreen {...props} uid={uid} />}
+      </ExpensesStack.Screen>
+      <ExpensesStack.Screen name="AddExpense" component={AddExpenseScreen} options={{ title: 'Add expense' }} />
+    </ExpensesStack.Navigator>
+  );
+}
+
+function MoreStackNavigator({ uid, canSwitch, onSwitchRole }: { uid: string; canSwitch: boolean; onSwitchRole: () => void }) {
+  const theme = useTheme();
+  return (
+    <MoreStack.Navigator>
+      <MoreStack.Screen name="More" options={{ title: 'More' }}>
+        {props => (
+          <MoreScreen
+            canSwitchRole={canSwitch}
+            switchRoleLabel="Switch to tenant view"
+            onSwitchRole={onSwitchRole}
+            extraSettingsRow={
+              <View style={{ gap: theme.spacing.sm }}>
+                <ThemedButton
+                  title="Tenant invite codes"
+                  onPress={() => props.navigation.navigate('TenantLinks')}
+                  variant="secondary"
+                />
+                <ThemedButton
+                  title="Account recovery"
+                  onPress={() => props.navigation.navigate('ChangeRecovery')}
+                  variant="secondary"
+                />
+              </View>
+            }
+          />
+        )}
+      </MoreStack.Screen>
+      <MoreStack.Screen name="TenantLinks" options={{ title: 'Tenant invite codes' }}>
+        {() => <TenantLinksScreen uid={uid} />}
+      </MoreStack.Screen>
+      <MoreStack.Screen name="ChangeRecovery" component={SetRecoveryScreen} options={{ title: 'Account recovery' }} />
+    </MoreStack.Navigator>
+  );
+}
+
+interface Props {
+  uid: string;
+  canSwitch: boolean;
+  onSwitchRole: () => void;
+}
+
+export function OwnerTabs({ uid, canSwitch, onSwitchRole }: Props) {
+  // backBehavior="initialRoute": the Android hardware back button always
+  // returns to Home first from any other tab, then exits on a second
+  // press — the default "history" behavior instead jumps to whichever tab
+  // was last visited, which reads as random rather than "back".
+  return (
+    <Tab.Navigator screenOptions={{ headerShown: false }} backBehavior="initialRoute">
+      <Tab.Screen name="Home" options={{ title: 'Home', tabBarIcon: HOME_ICON }}>
+        {() => <HomeStackNavigator uid={uid} />}
+      </Tab.Screen>
+      <Tab.Screen name="Rent" options={{ title: 'Rent', tabBarIcon: RENT_ICON }}>
+        {() => <RentStackNavigator uid={uid} />}
+      </Tab.Screen>
+      <Tab.Screen name="Expenses" options={{ title: 'Expenses', tabBarIcon: EXPENSES_ICON }}>
+        {() => <ExpensesStackNavigator uid={uid} />}
+      </Tab.Screen>
+      <Tab.Screen name="More" options={{ title: 'More', tabBarIcon: MORE_ICON }}>
+        {() => <MoreStackNavigator uid={uid} canSwitch={canSwitch} onSwitchRole={onSwitchRole} />}
+      </Tab.Screen>
+    </Tab.Navigator>
+  );
+}

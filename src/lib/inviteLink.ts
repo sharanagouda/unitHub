@@ -24,11 +24,9 @@ function parseQuery(query: string): Record<string, string> {
  * `token` is optional on the link itself: a tenancy under 30 days old can be
  * claimed by phone match alone (functions/src/logic/claimTenantInvite.ts).
  *
- * Note: this only parses the URL once the OS hands it to the app. Routing a
- * real `unithub://` link into the app still needs the native registration
- * (iOS Info.plist CFBundleURLTypes / Android AndroidManifest.xml
- * intent-filter) — not yet wired, since there is no buildable native config
- * to verify it against until docs/SETUP.md's Firebase steps are done.
+ * Note: this only parses the URL once the OS hands it to the app. iOS
+ * registers the scheme in Info.plist (CFBundleURLTypes); Android's
+ * AndroidManifest.xml intent-filter is not wired yet (docs/DECISIONS.md #9).
  */
 export function parseInviteUrl(url: string): PendingInvite | null {
   const match = url.match(INVITE_URL_RE);

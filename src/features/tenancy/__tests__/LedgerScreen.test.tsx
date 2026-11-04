@@ -1,26 +1,51 @@
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
-import { Share } from 'react-native';
-import { onSnapshot } from '@react-native-firebase/firestore';
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import type { AppStackParamList } from '@navigation/types';
-import { ThemeProvider } from '@ui/ThemeProvider';
+import { Alert, Linking, Share } from 'react-native';
+import { getAuth } from '@react-native-firebase/auth';
+import { onSnapshot, where, writeBatch } from '@react-native-firebase/firestore';
+import { generatePDF } from 'react-native-html-to-pdf';
+import RNShare from 'react-native-share';
 import { Badge } from '@ui/components/Badge';
+import { Icon } from '@ui/components/Icon';
 import { ThemedText } from '@ui/components/ThemedText';
 import { installFakeFirestore } from '../../testUtils/fakeFirestore';
-import { fakePayment, fakeRentPeriod, fakeTenancy } from '../../testUtils/fixtures';
-import { LedgerScreen } from '../LedgerScreen';
-
-type Props = NativeStackScreenProps<AppStackParamList, 'Ledger'>;
+import { fakeMeter, fakePayment, fakeProperty, fakeRentPeriod, fakeTenancy, fakeUnit, fakeUser } from '../../testUtils/fixtures';
+import { TestProviders } from '../../testUtils/providers';
+import { dueSummary, LedgerScreen, LedgerView } from '../LedgerScreen';
+import type { PeriodLedgerRow } from '@domain/types';
+import type { CalendarDate } from '@domain/dates';
 
 function renderLedger(tenancyId: string): ReactTestRenderer {
-  const route = { key: 'Ledger', name: 'Ledger' as const, params: { tenancyId } };
-  const navigation = {} as Props['navigation'];
+  const route = { params: { tenancyId } };
   let renderer!: ReactTestRenderer;
   act(() => {
     renderer = create(
-      <ThemeProvider>
-        <LedgerScreen navigation={navigation} route={route} />
-      </ThemeProvider>,
+      <TestProviders>
+        <LedgerScreen route={route} />
+      </TestProviders>,
+    );
+  });
+  return renderer;
+}
+
+function renderLedgerView(
+  tenancyId: string,
+  onMoveOut?: () => void,
+  onEditTenant?: () => void,
+  onAddRentChange?: () => void,
+  onVoidPayment?: (paymentId: string) => void,
+): ReactTestRenderer {
+  let renderer!: ReactTestRenderer;
+  act(() => {
+    renderer = create(
+      <TestProviders>
+        <LedgerView
+          tenancyId={tenancyId}
+          {...(onMoveOut ? { onMoveOut } : {})}
+          {...(onEditTenant ? { onEditTenant } : {})}
+          {...(onAddRentChange ? { onAddRentChange } : {})}
+          {...(onVoidPayment ? { onVoidPayment } : {})}
+        />
+      </TestProviders>,
     );
   });
   return renderer;
@@ -37,10 +62,31 @@ function badgeLabels(renderer: ReactTestRenderer): string[] {
   return renderer.root.findAllByType(Badge).map(b => b.props.label as string);
 }
 
+// One shared object: authInstance() caches the first getAuth() result, so
+// tests switch the signed-in user by mutating it rather than re-mocking.
+const fakeAuth = { currentUser: { uid: 'owner1' } as { uid: string } | null };
+jest.mocked(getAuth).mockReturnValue(fakeAuth as unknown as ReturnType<typeof getAuth>);
+
 describe('LedgerScreen', () => {
   beforeEach(() => {
-    jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction', activityType: undefined });
+    fakeAuth.currentUser = { uid: 'owner1' };
   });
+
+  function findShareReceiptButton(renderer: ReactTestRenderer): ReactTestInstance {
+    return renderer.root.find(
+      (node: ReactTestInstance) =>
+        typeof node.props.onPress === 'function' && node.findAllByType(Icon).some(i => i.props.name === 'share'),
+    );
+  }
+
+  function pressPhone(renderer: ReactTestRenderer, phone: string): void {
+    const node = renderer.root.find(
+      (n: ReactTestInstance) => typeof n.props.onPress === 'function' && n.findAllByType(ThemedText).some(t => t.props.children === phone),
+    );
+    act(() => {
+      (node.props as { onPress: () => void }).onPress();
+    });
+  }
 
   it('shows a loading state before any snapshot arrives', () => {
     jest.mocked(onSnapshot).mockImplementation(() => () => {});
@@ -68,6 +114,52 @@ describe('LedgerScreen', () => {
     });
     const renderer = renderLedger('t1');
     expect(badgeLabels(renderer)).toContain('Paid');
+  });
+
+  it('shows when the tenant paid on a fully paid period', () => {
+    installFakeFirestore({
+      tenancies: [fakeTenancy()],
+      rentPeriods: [fakeRentPeriod()],
+      rentPayments: [fakePayment({ paidOn: '2026-03-05' })],
+    });
+    const renderer = renderLedger('t1');
+    expect(allText(renderer)).toContain('Paid 5 Mar 2026');
+  });
+
+  it('shows the most recent paid date when a period has multiple payments', () => {
+    installFakeFirestore({
+      tenancies: [fakeTenancy()],
+      rentPeriods: [fakeRentPeriod()],
+      rentPayments: [
+        fakePayment({
+          id: 'p1',
+          paidOn: '2026-03-05',
+          amountPaise: 900_000,
+          allocations: [{ rentPeriodId: 't1_2026-03', amountPaise: 900_000 }],
+        }),
+        fakePayment({
+          id: 'p2',
+          paidOn: '2026-03-20',
+          amountPaise: 900_000,
+          allocations: [{ rentPeriodId: 't1_2026-03', amountPaise: 900_000 }],
+        }),
+      ],
+    });
+    const renderer = renderLedger('t1');
+    expect(allText(renderer)).toContain('Paid 20 Mar 2026');
+    expect(allText(renderer)).not.toContain('Paid 5 Mar 2026');
+  });
+
+  it('shows no paid date on a fully pending period', () => {
+    installFakeFirestore({ tenancies: [fakeTenancy()], rentPeriods: [fakeRentPeriod()], rentPayments: [] });
+    const renderer = renderLedger('t1');
+    // Not a plain `.not.toContain('Paid ')` on the joined allText() string —
+    // the info card's own "Paid" totals-row label sits right before the
+    // ' | ' join separator, which would false-positive on that substring.
+    const texts = renderer.root
+      .findAllByType(ThemedText)
+      .map(n => (typeof n.props.children === 'string' ? n.props.children : ''));
+    expect(texts.some(t => /^Paid \d/.test(t))).toBe(false);
   });
 
   it('badges a partially paid period and shows the pending remainder', () => {
@@ -118,7 +210,37 @@ describe('LedgerScreen', () => {
     expect(allText(renderer)).toContain('Cash + UPI');
   });
 
-  it('exports history as CSV through the share sheet', () => {
+  it('orders the method summary by payment date, not by Firestore’s unordered query result order', () => {
+    // rentPaymentsByTenancy has no orderBy, so a plain equality query's result
+    // order isn't guaranteed — seed the later (UPI) payment FIRST to prove the
+    // summary still reads "Cash + UPI" (paid-first) rather than whatever
+    // order the fake query happens to return.
+    installFakeFirestore({
+      tenancies: [fakeTenancy()],
+      rentPeriods: [fakeRentPeriod()],
+      rentPayments: [
+        fakePayment({
+          id: 'p-upi',
+          method: 'upi',
+          paidOn: '2026-03-20',
+          amountPaise: 800_000,
+          allocations: [{ rentPeriodId: 't1_2026-03', amountPaise: 800_000 }],
+        }),
+        fakePayment({
+          id: 'p-cash',
+          method: 'cash',
+          paidOn: '2026-03-05',
+          amountPaise: 1_000_000,
+          allocations: [{ rentPeriodId: 't1_2026-03', amountPaise: 1_000_000 }],
+        }),
+      ],
+    });
+    const renderer = renderLedger('t1');
+    expect(allText(renderer)).toContain('Cash + UPI');
+    expect(allText(renderer)).not.toContain('UPI + Cash');
+  });
+
+  it('exports history as a real, openable CSV file through the share sheet', () => {
     installFakeFirestore({ tenancies: [fakeTenancy()], rentPeriods: [fakeRentPeriod()], rentPayments: [] });
     const renderer = renderLedger('t1');
     const exportButton = renderer.root.findAllByProps({ title: 'Export history' })[0];
@@ -126,32 +248,538 @@ describe('LedgerScreen', () => {
     act(() => {
       (exportButton?.props as { onPress: () => void }).onPress();
     });
-    expect(Share.share).toHaveBeenCalledWith(
-      expect.objectContaining({ message: expect.stringContaining('Rent history') }),
+    expect(RNShare.open).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'text/csv',
+        filename: expect.stringContaining('rent-history'),
+        url: expect.stringContaining('data:text/csv;base64,'),
+      }),
     );
   });
 
-  it('shares a per-period statement that lists each payment individually', () => {
+  it('shares a per-period statement as a PDF that lists each payment individually', async () => {
     installFakeFirestore({
       tenancies: [fakeTenancy()],
       rentPeriods: [fakeRentPeriod()],
       rentPayments: [fakePayment()],
     });
     const renderer = renderLedger('t1');
-    // findAllByType(Pressable) comes up empty under this RN/test-renderer
-    // combo (Pressable doesn't survive as a type-matchable node) — match by
-    // props instead, which traverses composite instances reliably.
-    const pressable = renderer.root.find(
-      (node: ReactTestInstance) =>
-        typeof node.props.onPress === 'function' &&
-        node.findAllByType(ThemedText).some(t => t.props.children === 'Share'),
-    );
+    const pressable = findShareReceiptButton(renderer);
     expect(pressable).toBeDefined();
-    act(() => {
-      (pressable.props as { onPress: () => void }).onPress();
+    await act(async () => {
+      await (pressable.props as { onPress: () => Promise<void> }).onPress();
     });
-    expect(Share.share).toHaveBeenCalledWith(
-      expect.objectContaining({ message: expect.stringContaining('via UPI') }),
+    expect(generatePDF).toHaveBeenCalledWith(expect.objectContaining({ html: expect.stringContaining('UPI') }));
+    expect(RNShare.open).toHaveBeenCalledWith(
+      expect.objectContaining({ url: expect.stringContaining('file://'), type: 'application/pdf' }),
     );
+  });
+
+  it('falls back to "Property owner" in the shared PDF when the owner has no name set', async () => {
+    installFakeFirestore({
+      tenancies: [fakeTenancy({ ownerId: 'owner1' })],
+      rentPeriods: [fakeRentPeriod()],
+      rentPayments: [],
+      users: [fakeUser({ id: 'owner1', name: undefined })],
+    });
+    const renderer = renderLedger('t1');
+    const pressable = findShareReceiptButton(renderer);
+    await act(async () => {
+      await (pressable.props as { onPress: () => Promise<void> }).onPress();
+    });
+    expect(generatePDF).toHaveBeenCalledWith(expect.objectContaining({ html: expect.stringContaining('Property owner') }));
+  });
+
+  it("includes the owner's name and the property's address in the shared PDF once both load", async () => {
+    installFakeFirestore({
+      tenancies: [fakeTenancy({ ownerId: 'owner1', unitId: 'unit1' })],
+      rentPeriods: [fakeRentPeriod()],
+      rentPayments: [],
+      units: [fakeUnit({ id: 'unit1', propertyId: 'prop1' })],
+      properties: [fakeProperty({ id: 'prop1', addressLine: '12 MG Road', city: 'Bengaluru' })],
+      users: [fakeUser({ id: 'owner1', name: 'Suresh Kumar' })],
+    });
+    const renderer = renderLedger('t1');
+    const pressable = findShareReceiptButton(renderer);
+    await act(async () => {
+      await (pressable.props as { onPress: () => Promise<void> }).onPress();
+    });
+    const html = jest.mocked(generatePDF).mock.calls.at(-1)?.[0]?.html ?? '';
+    expect(html).toContain('Suresh Kumar');
+    expect(html).toContain('12 MG Road, Bengaluru');
+  });
+
+  // Firestore rules aren't filters: a bare `tenancyId ==` query is denied for
+  // everyone, so the ledger must also constrain on the field the rule checks.
+  it("constrains the owner's period/payment queries by ownerId", () => {
+    installFakeFirestore({ tenancies: [fakeTenancy()], rentPeriods: [fakeRentPeriod()], rentPayments: [] });
+    jest.mocked(where).mockClear();
+    renderLedger('t1');
+    expect(where).toHaveBeenCalledWith('ownerId', '==', 'owner1');
+    expect(where).not.toHaveBeenCalledWith('tenantUserId', '==', expect.anything());
+  });
+
+  it("constrains the tenant's period/payment queries by tenantUserId", () => {
+    fakeAuth.currentUser = { uid: 'tenant1' };
+    installFakeFirestore({ tenancies: [fakeTenancy()], rentPeriods: [fakeRentPeriod()], rentPayments: [] });
+    jest.mocked(where).mockClear();
+    const renderer = renderLedger('t1');
+    expect(where).toHaveBeenCalledWith('tenantUserId', '==', 'tenant1');
+    expect(where).not.toHaveBeenCalledWith('ownerId', '==', expect.anything());
+    expect(allText(renderer)).toContain('Rahul');
+  });
+
+  describe('info card', () => {
+    it("shows the tenant's phone, move-in date and deposit paid", () => {
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ tenantPhone: '+919876543210', moveInDate: '2026-03-12', depositPaise: 6_000_00 })],
+        rentPeriods: [fakeRentPeriod()],
+        rentPayments: [],
+      });
+      const renderer = renderLedger('t1');
+      const text = allText(renderer);
+      expect(text).toContain('+919876543210');
+      expect(text).toContain('12 Mar 2026');
+      expect(text).toContain('₹6,000');
+    });
+
+    it('tapping the tenant\'s phone number offers Call and Share, wired to the right actions', () => {
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ tenantPhone: '+919876543210' })],
+        rentPeriods: [fakeRentPeriod()],
+        rentPayments: [],
+      });
+      const renderer = renderLedger('t1');
+
+      const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+      const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction', activityType: undefined });
+      const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+
+      pressPhone(renderer, '+919876543210');
+      expect(alert).toHaveBeenCalledWith(
+        '+919876543210',
+        undefined,
+        expect.arrayContaining([
+          expect.objectContaining({ text: 'Call' }),
+          expect.objectContaining({ text: 'Share' }),
+          expect.objectContaining({ text: 'Cancel' }),
+        ]),
+      );
+
+      const buttons = alert.mock.calls[0]?.[2] ?? [];
+      buttons.find(b => b.text === 'Call')?.onPress?.();
+      expect(openURL).toHaveBeenCalledWith('tel:+919876543210');
+
+      buttons.find(b => b.text === 'Share')?.onPress?.();
+      expect(share).toHaveBeenCalledWith({ message: '+919876543210' });
+    });
+
+    it("shows the unit's meter number once linked", () => {
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ unitId: 'unit1' })],
+        rentPeriods: [fakeRentPeriod()],
+        rentPayments: [],
+        units: [fakeUnit({ id: 'unit1', meterId: 'meter1' })],
+        meters: [fakeMeter({ id: 'meter1', rrNumber: 'RR-999' })],
+      });
+      const renderer = renderLedger('t1');
+      expect(allText(renderer)).toContain('RR-999');
+    });
+
+    it('omits the meter-number line when the unit has no meter', () => {
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ unitId: 'unit1' })],
+        rentPeriods: [fakeRentPeriod()],
+        rentPayments: [],
+        units: [fakeUnit({ id: 'unit1', meterId: null })],
+      });
+      const renderer = renderLedger('t1');
+      expect(allText(renderer)).not.toContain('Meter no.');
+    });
+
+    it('shows the current owner\'s name, phone and property address to the tenant on an active tenancy', () => {
+      fakeAuth.currentUser = { uid: 'tenant1' };
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ ownerId: 'owner1', unitId: 'unit1', tenantUserId: 'tenant1', status: 'active' })],
+        rentPeriods: [fakeRentPeriod()],
+        rentPayments: [],
+        units: [fakeUnit({ id: 'unit1', propertyId: 'prop1' })],
+        properties: [fakeProperty({ id: 'prop1', addressLine: '12 MG Road', city: 'Bengaluru' })],
+        users: [fakeUser({ id: 'owner1', name: 'Suresh Kumar', phone: '+919000000001' })],
+      });
+      const renderer = renderLedger('t1');
+      const text = allText(renderer);
+      expect(text).toContain('Owner');
+      expect(text).toContain('Suresh Kumar');
+      expect(text).toContain('+919000000001');
+      expect(text).toContain('12 MG Road, Bengaluru');
+
+      const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+      jest.spyOn(Alert, 'alert').mockImplementation((_title, _msg, buttons) => {
+        buttons?.find(b => b.text === 'Call')?.onPress?.();
+      });
+      pressPhone(renderer, '+919000000001');
+      expect(openURL).toHaveBeenCalledWith('tel:+919000000001');
+    });
+
+    it('labels it "Previous owner" once the tenancy has ended', () => {
+      fakeAuth.currentUser = { uid: 'tenant1' };
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ ownerId: 'owner1', tenantUserId: 'tenant1', status: 'ended' })],
+        rentPeriods: [fakeRentPeriod()],
+        rentPayments: [],
+        users: [fakeUser({ id: 'owner1', name: 'Suresh Kumar' })],
+      });
+      const renderer = renderLedger('t1');
+      expect(allText(renderer)).toContain('Previous owner');
+    });
+
+    it('does not show the owner-details section to the owner viewing their own ledger', () => {
+      fakeAuth.currentUser = { uid: 'owner1' };
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ ownerId: 'owner1', tenantUserId: 'tenant1' })],
+        rentPeriods: [fakeRentPeriod()],
+        rentPayments: [],
+        users: [fakeUser({ id: 'owner1', name: 'Suresh Kumar' })],
+      });
+      const renderer = renderLedger('t1');
+      expect(allText(renderer)).not.toContain('Suresh Kumar');
+    });
+  });
+
+  describe('Move out tenant', () => {
+    it('shows "Move out tenant" only for the owner on an active tenancy, when onMoveOut is given', () => {
+      fakeAuth.currentUser = { uid: 'owner1' };
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ ownerId: 'owner1', status: 'active' })],
+        rentPeriods: [fakeRentPeriod()],
+        rentPayments: [],
+      });
+      const renderer = renderLedgerView('t1', jest.fn());
+      expect(allText(renderer)).toContain('Move out tenant');
+    });
+
+    it('hides "Move out tenant" when no onMoveOut callback is given', () => {
+      fakeAuth.currentUser = { uid: 'owner1' };
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ ownerId: 'owner1', status: 'active' })],
+        rentPeriods: [fakeRentPeriod()],
+        rentPayments: [],
+      });
+      const renderer = renderLedgerView('t1');
+      expect(allText(renderer)).not.toContain('Move out tenant');
+    });
+
+    it('hides "Move out tenant" for a tenant viewer, even with onMoveOut given', () => {
+      fakeAuth.currentUser = { uid: 'tenant1' };
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ ownerId: 'owner1', tenantUserId: 'tenant1', status: 'active' })],
+        rentPeriods: [fakeRentPeriod()],
+        rentPayments: [],
+      });
+      const renderer = renderLedgerView('t1', jest.fn());
+      expect(allText(renderer)).not.toContain('Move out tenant');
+    });
+
+    it('hides "Move out tenant" once the tenancy has already ended', () => {
+      fakeAuth.currentUser = { uid: 'owner1' };
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ ownerId: 'owner1', status: 'ended' })],
+        rentPeriods: [fakeRentPeriod()],
+        rentPayments: [],
+      });
+      const renderer = renderLedgerView('t1', jest.fn());
+      expect(allText(renderer)).not.toContain('Move out tenant');
+    });
+
+    it('calls onMoveOut when pressed', () => {
+      fakeAuth.currentUser = { uid: 'owner1' };
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ ownerId: 'owner1', status: 'active' })],
+        rentPeriods: [fakeRentPeriod()],
+        rentPayments: [],
+      });
+      const onMoveOut = jest.fn();
+      const renderer = renderLedgerView('t1', onMoveOut);
+
+      const button = renderer.root.find(
+        (n: ReactTestInstance) =>
+          typeof n.props.onPress === 'function' && n.findAllByType(ThemedText).some(t => t.props.children === 'Move out tenant'),
+      );
+      act(() => {
+        (button.props as { onPress: () => void }).onPress();
+      });
+      expect(onMoveOut).toHaveBeenCalled();
+    });
+  });
+
+  describe('edit tenant', () => {
+    function findEditIcon(renderer: ReactTestRenderer): ReactTestInstance | undefined {
+      return renderer.root.findAll(
+        (n: ReactTestInstance) => typeof n.props.onPress === 'function' && n.findAllByType(Icon).some(i => i.props.name === 'edit'),
+      )[0];
+    }
+
+    it('shows an edit icon for the owner, when onEditTenant is given', () => {
+      fakeAuth.currentUser = { uid: 'owner1' };
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ ownerId: 'owner1' })],
+        rentPeriods: [fakeRentPeriod()],
+        rentPayments: [],
+      });
+      const renderer = renderLedgerView('t1', undefined, jest.fn());
+      expect(findEditIcon(renderer)).toBeDefined();
+    });
+
+    it('hides the edit icon when no onEditTenant callback is given', () => {
+      fakeAuth.currentUser = { uid: 'owner1' };
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ ownerId: 'owner1' })],
+        rentPeriods: [fakeRentPeriod()],
+        rentPayments: [],
+      });
+      const renderer = renderLedgerView('t1');
+      expect(findEditIcon(renderer)).toBeUndefined();
+    });
+
+    it('hides the edit icon for a tenant viewer, even with onEditTenant given', () => {
+      fakeAuth.currentUser = { uid: 'tenant1' };
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ ownerId: 'owner1', tenantUserId: 'tenant1' })],
+        rentPeriods: [fakeRentPeriod()],
+        rentPayments: [],
+      });
+      const renderer = renderLedgerView('t1', undefined, jest.fn());
+      expect(findEditIcon(renderer)).toBeUndefined();
+    });
+
+    it('calls onEditTenant when pressed', () => {
+      fakeAuth.currentUser = { uid: 'owner1' };
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ ownerId: 'owner1' })],
+        rentPeriods: [fakeRentPeriod()],
+        rentPayments: [],
+      });
+      const onEditTenant = jest.fn();
+      const renderer = renderLedgerView('t1', undefined, onEditTenant);
+      act(() => {
+        (findEditIcon(renderer)?.props as { onPress: () => void }).onPress();
+      });
+      expect(onEditTenant).toHaveBeenCalled();
+    });
+  });
+
+  describe('rent history', () => {
+    it('shows just the amount and date for a tenancy with a single revision', () => {
+      installFakeFirestore({
+        tenancies: [
+          fakeTenancy({
+            ownerId: 'owner1',
+            moveInDate: '2026-03-12',
+            rentRevisions: [{ effectiveFrom: '2026-03-12', rentPaise: 1_800_000 }],
+          }),
+        ],
+        rentPeriods: [fakeRentPeriod()],
+        rentPayments: [],
+      });
+      const renderer = renderLedgerView('t1');
+      expect(allText(renderer)).toContain('₹18,000 from 12 Mar 2026');
+    });
+
+    it('shows the percentage change and effective date for a later revision', () => {
+      installFakeFirestore({
+        tenancies: [
+          fakeTenancy({
+            ownerId: 'owner1',
+            moveInDate: '2026-01-01',
+            rentRevisions: [
+              { effectiveFrom: '2026-01-01', rentPaise: 1_800_000 },
+              { effectiveFrom: '2027-04-01', rentPaise: 1_900_000 },
+            ],
+          }),
+        ],
+        rentPeriods: [fakeRentPeriod()],
+        rentPayments: [],
+      });
+      const renderer = renderLedgerView('t1');
+      expect(allText(renderer)).toContain('₹18,000 → ₹19,000 (+5.6%) from 1 Apr 2027');
+    });
+
+    it('shows "Change rent" only for the owner on an active tenancy, when onAddRentChange is given', () => {
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ ownerId: 'owner1', status: 'active' })],
+        rentPeriods: [fakeRentPeriod()],
+        rentPayments: [],
+      });
+      const renderer = renderLedgerView('t1', undefined, undefined, jest.fn());
+      expect(allText(renderer)).toContain('Change rent');
+    });
+
+    it('hides "Change rent" once the tenancy has ended', () => {
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ ownerId: 'owner1', status: 'ended' })],
+        rentPeriods: [fakeRentPeriod()],
+        rentPayments: [],
+      });
+      const renderer = renderLedgerView('t1', undefined, undefined, jest.fn());
+      expect(allText(renderer)).not.toContain('Change rent');
+    });
+
+    it('calls onAddRentChange when pressed', () => {
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ ownerId: 'owner1', status: 'active' })],
+        rentPeriods: [fakeRentPeriod()],
+        rentPayments: [],
+      });
+      const onAddRentChange = jest.fn();
+      const renderer = renderLedgerView('t1', undefined, undefined, onAddRentChange);
+      const button = renderer.root.find(
+        (n: ReactTestInstance) =>
+          typeof n.props.onPress === 'function' && n.findAllByType(ThemedText).some(t => t.props.children === 'Change rent'),
+      );
+      act(() => {
+        (button.props as { onPress: () => void }).onPress();
+      });
+      expect(onAddRentChange).toHaveBeenCalled();
+    });
+  });
+
+  describe('voiding a payment', () => {
+    function pressPaymentsLink(renderer: ReactTestRenderer) {
+      const node = renderer.root.find(
+        (n: ReactTestInstance) => typeof n.props.onPress === 'function' && n.findAllByType(ThemedText).some(t => t.props.children === 'Payments'),
+      );
+      act(() => {
+        (node.props as { onPress: () => void }).onPress();
+      });
+    }
+
+    it('hides the "Payments" link on a period with no payments at all', () => {
+      fakeAuth.currentUser = { uid: 'owner1' };
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ ownerId: 'owner1' })],
+        rentPeriods: [fakeRentPeriod({ id: 'p1' })],
+        rentPayments: [],
+      });
+      const renderer = renderLedgerView('t1');
+      expect(allText(renderer)).not.toContain('Payments');
+    });
+
+    it('hides the "Payments" link for a tenant viewer, even with payments present', () => {
+      fakeAuth.currentUser = { uid: 'tenant1' };
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ ownerId: 'owner1', tenantUserId: 'tenant1' })],
+        rentPeriods: [fakeRentPeriod({ id: 'p1' })],
+        rentPayments: [fakePayment({ id: 'pay1', tenancyId: 't1', allocations: [{ rentPeriodId: 'p1', amountPaise: 1_800_000 }] })],
+      });
+      const renderer = renderLedgerView('t1');
+      expect(allText(renderer)).not.toContain('Payments');
+    });
+
+    it('lists a period\'s payments, calling onVoidPayment with the picked one', () => {
+      fakeAuth.currentUser = { uid: 'owner1' };
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ ownerId: 'owner1' })],
+        rentPeriods: [fakeRentPeriod({ id: 'p1' })],
+        rentPayments: [
+          fakePayment({
+            id: 'pay1',
+            tenancyId: 't1',
+            amountPaise: 1_800_000,
+            paidOn: '2026-10-05',
+            method: 'cash',
+            allocations: [{ rentPeriodId: 'p1', amountPaise: 1_800_000 }],
+          }),
+        ],
+      });
+      const onVoidPayment = jest.fn();
+      const renderer = renderLedgerView('t1', undefined, undefined, undefined, onVoidPayment);
+      expect(allText(renderer)).toContain('Payments');
+
+      const alert = jest.spyOn(Alert, 'alert').mockImplementation((_title, _msg, buttons) => {
+        buttons?.find(b => b.text === '₹18,000 · Cash · 5 Oct 2026')?.onPress?.();
+      });
+      pressPaymentsLink(renderer);
+      expect(alert).toHaveBeenCalled();
+      expect(onVoidPayment).toHaveBeenCalledWith('pay1');
+    });
+
+    it('shows a voided payment as non-actionable, marked "(Voided)"', () => {
+      fakeAuth.currentUser = { uid: 'owner1' };
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ ownerId: 'owner1' })],
+        rentPeriods: [fakeRentPeriod({ id: 'p1' })],
+        rentPayments: [
+          fakePayment({
+            id: 'pay1',
+            tenancyId: 't1',
+            amountPaise: 1_800_000,
+            paidOn: '2026-10-05',
+            method: 'cash',
+            allocations: [{ rentPeriodId: 'p1', amountPaise: 1_800_000 }],
+            voided: true,
+          }),
+        ],
+      });
+      const onVoidPayment = jest.fn();
+      const renderer = renderLedgerView('t1', undefined, undefined, undefined, onVoidPayment);
+
+      const alert = jest.spyOn(Alert, 'alert').mockImplementation((_title, _msg, buttons) => {
+        const button = buttons?.find(b => b.text === '(Voided) ₹18,000 · Cash · 5 Oct 2026');
+        expect(button?.onPress).toBeUndefined();
+      });
+      pressPaymentsLink(renderer);
+      expect(alert).toHaveBeenCalled();
+      expect(onVoidPayment).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('lazily materializing rent periods (ensureRentPeriods)', () => {
+    it('writes missing periods for an owner viewer', async () => {
+      fakeAuth.currentUser = { uid: 'owner1' };
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ ownerId: 'owner1', status: 'active' })],
+        rentPeriods: [],
+        rentPayments: [],
+      });
+      await act(async () => {
+        renderLedger('t1');
+        await Promise.resolve();
+      });
+      expect(writeBatch).toHaveBeenCalled();
+    });
+
+    it('never writes for a tenant viewer', async () => {
+      fakeAuth.currentUser = { uid: 'tenant1' };
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ ownerId: 'owner1', tenantUserId: 'tenant1', status: 'active' })],
+        rentPeriods: [],
+        rentPayments: [],
+      });
+      await act(async () => {
+        renderLedger('t1');
+        await Promise.resolve();
+      });
+      expect(writeBatch).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe('dueSummary', () => {
+  const row = (pendingPaise: number, dueDate: string) =>
+    ({ pendingPaise, period: { dueDate } }) as unknown as PeriodLedgerRow;
+  const today = '2026-10-20' as CalendarDate;
+
+  it('says how much is owed and since when, once the due date has passed', () => {
+    expect(dueSummary(row(600_000, '2026-09-05'), today)).toBe('₹6,000 due · overdue since 5 Sep 2026');
+  });
+  it('says "due by" before the due date', () => {
+    expect(dueSummary(row(1_800_000, '2026-11-05'), today)).toBe('₹18,000 due by 5 Nov 2026');
+  });
+  it('is not overdue on the due date itself', () => {
+    expect(dueSummary(row(100, '2026-10-20'), today)).toContain('due by');
+  });
+  it('says nothing for a paid month', () => {
+    expect(dueSummary(row(0, '2026-09-05'), today)).toBeUndefined();
   });
 });

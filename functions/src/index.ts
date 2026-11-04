@@ -1,2 +1,10 @@
+export { becomeOwner } from './becomeOwner';
 export { claimTenantInvite } from './claimTenantInvite';
 export { createTenantInvite } from './createTenantInvite';
+export { createLinkCode } from './createLinkCode';
+export { devSignInAsSeed } from './devSignInAsSeed';
+export { endTenancy } from './endTenancy';
+export { recoverAccount } from './recoverAccount';
+export { redeemLinkCode } from './redeemLinkCode';
+export { setRecoveryCredential } from './setRecoveryCredential';
+export { voidPayment } from './voidPayment';

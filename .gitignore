@@ -86,3 +86,6 @@ functions/lib/
 # Firebase config — never commit; each dev pulls their own
 ios/GoogleService-Info.plist
 android/app/google-services.json
+
+# Maestro screenshots
+e2e/shots/

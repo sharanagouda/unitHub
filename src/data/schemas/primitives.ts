@@ -3,8 +3,14 @@ import type { Timestamp } from '@react-native-firebase/firestore';
 import { calendarDate, periodKey } from '@domain/dates';
 import { paise } from '@domain/money';
 import {
+  asExpenseId,
+  asFloorId,
+  asMeterId,
   asPaymentId,
+  asPersonalExpenseId,
+  asPropertyId,
   asRentPeriodId,
+  asRepairId,
   asTenancyId,
   asUnitId,
   asUserId,
@@ -22,10 +28,16 @@ export const zPeriodKey = z.string().transform(periodKey);
 export const zPaise = z.number().int().transform(paise);
 
 export const zUserId = z.string().transform(asUserId);
+export const zPropertyId = z.string().transform(asPropertyId);
+export const zFloorId = z.string().transform(asFloorId);
 export const zUnitId = z.string().transform(asUnitId);
+export const zMeterId = z.string().transform(asMeterId);
 export const zTenancyId = z.string().transform(asTenancyId);
 export const zRentPeriodId = z.string().transform(asRentPeriodId);
 export const zPaymentId = z.string().transform(asPaymentId);
+export const zExpenseId = z.string().transform(asExpenseId);
+export const zPersonalExpenseId = z.string().transform(asPersonalExpenseId);
+export const zRepairId = z.string().transform(asRepairId);
 
 /**
  * Duck-typed rather than `instanceof Timestamp`: importing the real class

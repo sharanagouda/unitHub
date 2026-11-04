@@ -1,0 +1,36 @@
+# Redeem-code screen guards: "Link" stays disabled until a full 6-character
+# code is entered; a code that doesn't match anything shows an error and
+# stays on the form. Phone OTP's own screen guards are dormant along with
+# PhoneSignInScreen/AuthNavigator — see docs/DECISIONS.md #14.
+appId: com.unithub.app
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- assertVisible: "Welcome to UnitHub"
+- tapOn: "I'm a Tenant"
+- extendedWaitUntil:
+    visible: "No rental linked yet."
+    timeout: 20000
+- tapOn: "I have a code"
+- assertVisible:
+    text: "Link"
+    enabled: false
+- tapOn:
+    text: "A3F9K2"
+- inputText: "A3F9K"
+- assertVisible:
+    text: "Link"
+    enabled: false
+- inputText: "2"
+- assertVisible:
+    text: "Link"
+    enabled: true
+- eraseText: 6
+- inputText: "ZZZZZZ"
+- tapOn: "Link"
+- extendedWaitUntil:
+    visible: "doesn.t match any tenancy.*"
+    timeout: 20000
+- assertVisible: "Code"
+- takeScreenshot: shots/01-wrong-code

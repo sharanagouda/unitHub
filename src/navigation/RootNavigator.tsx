@@ -1,11 +1,19 @@
 import { StatusBar } from 'react-native';
-import { DarkTheme, DefaultTheme, NavigationContainer, type Theme as NavTheme } from '@react-navigation/native';
+import {
+  createNavigationContainerRef,
+  DarkTheme,
+  DefaultTheme,
+  NavigationContainer,
+  type Theme as NavTheme,
+} from '@react-navigation/native';
+import { RoleSelectScreen } from '@features/auth/RoleSelectScreen';
+import { SetRecoveryScreen } from '@features/auth/SetRecoveryScreen';
 import { useAuthBootstrap } from '@lib/useAuthBootstrap';
 import { useAuthUser } from '@lib/useAuthUser';
 import { useTheme } from '@ui/ThemeProvider';
 import { AppNavigator } from './AppNavigator';
-import { AuthNavigator } from './AuthNavigator';
 import { CenteredMessage } from './CenteredMessage';
+import { SplashScreen } from './SplashScreen';
 
 /** Reuses React Navigation's own font metrics (platform-correct) and swaps
  *  in our color tokens, so native-stack header chrome matches dark mode
@@ -26,16 +34,31 @@ function toNavigationTheme(theme: ReturnType<typeof useTheme>): NavTheme {
   };
 }
 
+// Module scope, not inside the component — BackExitHandler.tsx (mounted
+// inside AppNavigator, once the actual tab navigator exists) reads this
+// same ref to inspect navigation state on the hardware back button.
+// Untyped on purpose: it needs to work across both OwnerTabParamList and
+// TenantTabParamList, and only ever reads route names/nested state, never
+// navigates with a param shape that would need the real union type.
+export const navigationRef = createNavigationContainerRef();
+
 export function RootNavigator() {
   const theme = useTheme();
-  const { user, initializing } = useAuthUser();
+  const { user, initializing, signInError } = useAuthUser();
   const bootstrap = useAuthBootstrap(user);
 
   let content;
   if (initializing) {
-    content = <CenteredMessage text="Loading…" />;
+    content = <SplashScreen />;
   } else if (!user) {
-    content = <AuthNavigator />;
+    // Anonymous sign-in is near-instant and automatic (useAuthUser) — there
+    // is no sign-in screen to show while it resolves. Phone verification
+    // (AuthNavigator/PhoneSignInScreen) stays dormant, unwired, for later.
+    content = signInError ? <CenteredMessage text={signInError} /> : <SplashScreen />;
+  } else if (bootstrap.phase === 'needsRole') {
+    content = <RoleSelectScreen />;
+  } else if (bootstrap.phase === 'needsRecovery') {
+    content = <SetRecoveryScreen />;
   } else if (bootstrap.phase === 'error') {
     content = <CenteredMessage text={bootstrap.message} />;
   } else if (bootstrap.phase !== 'ready') {
@@ -45,7 +68,7 @@ export function RootNavigator() {
   }
 
   return (
-    <NavigationContainer theme={toNavigationTheme(theme)}>
+    <NavigationContainer ref={navigationRef} theme={toNavigationTheme(theme)}>
       <StatusBar barStyle={theme.mode === 'dark' ? 'light-content' : 'dark-content'} />
       {content}
     </NavigationContainer>

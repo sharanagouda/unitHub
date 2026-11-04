@@ -3,22 +3,51 @@ import {
   doc,
   query,
   where,
+  writeBatch,
   type CollectionReference,
   type DocumentReference,
   type Query,
 } from '@react-native-firebase/firestore';
-import type { PaymentId, RentPeriodId, TenancyId, UserId } from '@domain/ids';
+import { ref, type StorageReference } from '@react-native-firebase/storage';
+import type {
+  ExpenseId,
+  FloorId,
+  MeterId,
+  PaymentId,
+  PersonalExpenseId,
+  PropertyId,
+  RentPeriodId,
+  RepairId,
+  TenancyId,
+  UnitId,
+  UserId,
+} from '@domain/ids';
 import { docConverter } from './converter';
 import { firestoreDb } from './firestore';
+import { storageInstance } from '@lib/storage';
+import { expenseDocSchema, type ExpenseDoc } from './schemas/expense';
+import { floorDocSchema, type FloorDoc } from './schemas/floor';
+import { meterDocSchema, type MeterDoc } from './schemas/meter';
 import { paymentDocSchema, type PaymentDoc } from './schemas/payment';
+import { personalExpenseDocSchema, type PersonalExpenseDoc } from './schemas/personalExpense';
+import { propertyDocSchema, type PropertyDoc } from './schemas/property';
+import { repairDocSchema, type RepairDoc } from './schemas/repair';
 import { rentPeriodDocSchema, type RentPeriodDoc } from './schemas/rentPeriod';
 import { tenancyDocSchema, type TenancyDoc } from './schemas/tenancy';
+import { unitDocSchema, type UnitDoc } from './schemas/unit';
 import { userDocSchema, type UserDoc } from './schemas/user';
 
 const usersConverter = docConverter(userDocSchema);
+const expensesConverter = docConverter(expenseDocSchema);
+const personalExpensesConverter = docConverter(personalExpenseDocSchema);
 const tenanciesConverter = docConverter(tenancyDocSchema);
 const rentPeriodsConverter = docConverter(rentPeriodDocSchema);
 const rentPaymentsConverter = docConverter(paymentDocSchema);
+const propertiesConverter = docConverter(propertyDocSchema);
+const floorsConverter = docConverter(floorDocSchema);
+const unitsConverter = docConverter(unitDocSchema);
+const metersConverter = docConverter(meterDocSchema);
+const repairsConverter = docConverter(repairDocSchema);
 
 // --- users -------------------------------------------------------------
 
@@ -48,14 +77,38 @@ export const tenanciesByTenant = (tenantUserId: UserId): Query<TenancyDoc> =>
 
 // --- rent periods --------------------------------------------------------
 
+/**
+ * Who is reading a tenancy's ledger. Firestore rules are not filters: a
+ * query is only allowed if the rules can prove *every* doc it could return
+ * is readable, so a bare `tenancyId ==` query is denied outright — the
+ * caller has to add the same field the rule checks (`ownerId` for the
+ * owner, `tenantUserId` for the tenant; see firestore.rules).
+ */
+export type LedgerViewer = { role: 'owner' | 'tenant'; uid: UserId };
+
+const viewerField = (viewer: LedgerViewer) => (viewer.role === 'owner' ? 'ownerId' : 'tenantUserId');
+
 export const rentPeriodsCol = (): CollectionReference<RentPeriodDoc> =>
   collection(firestoreDb(), 'rentPeriods').withConverter(rentPeriodsConverter);
 
 export const rentPeriodDocRef = (id: RentPeriodId): DocumentReference<RentPeriodDoc> =>
   doc(rentPeriodsCol(), id);
 
-export const rentPeriodsByTenancy = (tenancyId: TenancyId): Query<RentPeriodDoc> =>
-  query(rentPeriodsCol(), where('tenancyId', '==', tenancyId));
+export const rentPeriodsByTenancy = (tenancyId: TenancyId, viewer: LedgerViewer): Query<RentPeriodDoc> =>
+  query(rentPeriodsCol(), where('tenancyId', '==', tenancyId), where(viewerField(viewer), '==', viewer.uid));
+
+/** Every rent period across all of an owner's tenancies — symmetric with
+ *  `tenanciesByOwner`. Used by the owner dashboard to aggregate rent
+ *  collected/pending for the current period without a per-tenancy fetch. */
+export const rentPeriodsByOwner = (ownerId: UserId): Query<RentPeriodDoc> =>
+  query(rentPeriodsCol(), where('ownerId', '==', ownerId));
+
+/** Every rent period across all of a tenant's tenancies — symmetric with
+ *  `rentPeriodsByOwner`/`tenanciesByTenant`. Used by TenantHomeScreen to
+ *  show each tenancy's current-month status without a per-tenancy fetch
+ *  (the "one phone, two units" case — docs/tenant-claim.md). */
+export const rentPeriodsByTenant = (tenantUserId: UserId): Query<RentPeriodDoc> =>
+  query(rentPeriodsCol(), where('tenantUserId', '==', tenantUserId));
 
 // --- rent payments ---------------------------------------------------------
 
@@ -65,5 +118,141 @@ export const rentPaymentsCol = (): CollectionReference<PaymentDoc> =>
 export const paymentDocRef = (id: PaymentId): DocumentReference<PaymentDoc> =>
   doc(rentPaymentsCol(), id);
 
-export const rentPaymentsByTenancy = (tenancyId: TenancyId): Query<PaymentDoc> =>
-  query(rentPaymentsCol(), where('tenancyId', '==', tenancyId));
+export const rentPaymentsByTenancy = (tenancyId: TenancyId, viewer: LedgerViewer): Query<PaymentDoc> =>
+  query(rentPaymentsCol(), where('tenancyId', '==', tenancyId), where(viewerField(viewer), '==', viewer.uid));
+
+/** Every payment across all of an owner's tenancies — symmetric with
+ *  rentPeriodsByOwner. Used by RentListScreen to show each tenancy's last
+ *  paid-on date without a per-tenancy fetch. */
+export const rentPaymentsByOwner = (ownerId: UserId): Query<PaymentDoc> =>
+  query(rentPaymentsCol(), where('ownerId', '==', ownerId));
+
+/** Every payment across all of a tenant's tenancies — symmetric with
+ *  rentPaymentsByOwner/rentPeriodsByTenant. Used by TenantHomeScreen to
+ *  show each tenancy's current-month status and last paid-on date without
+ *  a per-tenancy fetch. */
+export const rentPaymentsByTenant = (tenantUserId: UserId): Query<PaymentDoc> =>
+  query(rentPaymentsCol(), where('tenantUserId', '==', tenantUserId));
+
+// --- properties ------------------------------------------------------------
+
+export const propertiesCol = (): CollectionReference<PropertyDoc> =>
+  collection(firestoreDb(), 'properties').withConverter(propertiesConverter);
+
+export const propertyDocRef = (id: PropertyId): DocumentReference<PropertyDoc> =>
+  doc(propertiesCol(), id);
+
+export const propertiesByOwner = (ownerId: UserId): Query<PropertyDoc> =>
+  query(propertiesCol(), where('ownerId', '==', ownerId));
+
+// --- floors ------------------------------------------------------------
+
+export const floorsCol = (): CollectionReference<FloorDoc> =>
+  collection(firestoreDb(), 'floors').withConverter(floorsConverter);
+
+export const floorDocRef = (id: FloorId): DocumentReference<FloorDoc> => doc(floorsCol(), id);
+
+/** `ownerId` is required, not just `propertyId` — see `LedgerViewer`'s doc
+ *  comment above: a query the rules can't prove safe is denied outright, and
+ *  `floors`' rule checks `ownerId`, not `propertyId`. */
+export const floorsByProperty = (propertyId: PropertyId, ownerId: UserId): Query<FloorDoc> =>
+  query(floorsCol(), where('propertyId', '==', propertyId), where('ownerId', '==', ownerId));
+
+// --- units -------------------------------------------------------------
+
+export const unitsCol = (): CollectionReference<UnitDoc> =>
+  collection(firestoreDb(), 'units').withConverter(unitsConverter);
+
+export const unitDocRef = (id: UnitId): DocumentReference<UnitDoc> => doc(unitsCol(), id);
+
+export const unitsByOwner = (ownerId: UserId): Query<UnitDoc> =>
+  query(unitsCol(), where('ownerId', '==', ownerId));
+
+/** `ownerId` required — see `floorsByProperty`'s doc comment. */
+export const unitsByProperty = (propertyId: PropertyId, ownerId: UserId): Query<UnitDoc> =>
+  query(unitsCol(), where('propertyId', '==', propertyId), where('ownerId', '==', ownerId));
+
+/**
+ * Which units are currently on a given meter. "Shared" (2+ results) vs
+ * "separate" (1 result) is derived by counting this query's results — never
+ * a cached boolean on the meter doc. See docs/DECISIONS.md #12.
+ *
+ * `ownerId` required — see `floorsByProperty`'s doc comment.
+ */
+export const unitsByMeter = (meterId: MeterId, ownerId: UserId): Query<UnitDoc> =>
+  query(unitsCol(), where('meterId', '==', meterId), where('ownerId', '==', ownerId));
+
+// --- meters --------------------------------------------------------------
+
+export const metersCol = (): CollectionReference<MeterDoc> =>
+  collection(firestoreDb(), 'meters').withConverter(metersConverter);
+
+export const meterDocRef = (id: MeterId): DocumentReference<MeterDoc> => doc(metersCol(), id);
+
+export const metersByOwner = (ownerId: UserId): Query<MeterDoc> =>
+  query(metersCol(), where('ownerId', '==', ownerId));
+
+/** `ownerId` required — see `floorsByProperty`'s doc comment. */
+export const metersByProperty = (propertyId: PropertyId, ownerId: UserId): Query<MeterDoc> =>
+  query(metersCol(), where('propertyId', '==', propertyId), where('ownerId', '==', ownerId));
+
+// --- expenses --------------------------------------------------------------
+
+export const expensesCol = (): CollectionReference<ExpenseDoc> =>
+  collection(firestoreDb(), 'expenses').withConverter(expensesConverter);
+
+export const expenseDocRef = (id: ExpenseId): DocumentReference<ExpenseDoc> => doc(expensesCol(), id);
+
+/** Every expense an owner has logged. Single-field equality, same as
+ *  `tenanciesByOwner` — date-range and category filtering happen
+ *  client-side (same convention `OwnerHomeScreen` already uses to narrow
+ *  `rentPeriodsByOwner` down to "this month"), so no composite index or
+ *  `orderBy` is needed for this query itself. */
+export const expensesByOwner = (ownerId: UserId): Query<ExpenseDoc> =>
+  query(expensesCol(), where('ownerId', '==', ownerId));
+
+// --- personal expenses (tenant's own, never owner-visible) ---------------
+
+export const personalExpensesCol = (): CollectionReference<PersonalExpenseDoc> =>
+  collection(firestoreDb(), 'personalExpenses').withConverter(personalExpensesConverter);
+
+export const personalExpenseDocRef = (id: PersonalExpenseId): DocumentReference<PersonalExpenseDoc> =>
+  doc(personalExpensesCol(), id);
+
+/** A tenant's own personal expenses — single-field equality, same
+ *  client-side-filtering convention as expensesByOwner. */
+export const personalExpensesByTenant = (tenantUserId: UserId): Query<PersonalExpenseDoc> =>
+  query(personalExpensesCol(), where('tenantUserId', '==', tenantUserId));
+
+// --- repairs -----------------------------------------------------------
+
+export const repairsCol = (): CollectionReference<RepairDoc> =>
+  collection(firestoreDb(), 'repairs').withConverter(repairsConverter);
+
+export const repairDocRef = (id: RepairId): DocumentReference<RepairDoc> => doc(repairsCol(), id);
+
+/** Owner's Home-tab "Open issues" list — filtered client-side to
+ *  status === 'open', same convention as expensesByOwner. */
+export const repairsByOwner = (ownerId: UserId): Query<RepairDoc> =>
+  query(repairsCol(), where('ownerId', '==', ownerId));
+
+/** A tenant's own reported issues — mirrors tenanciesByTenant's shape. */
+export const repairsByTenant = (tenantUserId: UserId): Query<RepairDoc> =>
+  query(repairsCol(), where('tenantUserId', '==', tenantUserId));
+
+// --- repair photos -------------------------------------------------------
+// Storage, not Firestore — `ref()` takes a path directly (no collection()/
+// doc() split), so this is flatter than the helpers above. `imageId` is
+// caller-supplied (ReportIssueScreen generates one per picked asset), not
+// an auto-id — Storage refs have no doc()-style id generator. Mirrored by
+// storage.rules' firestore.get() ownership check on this same path shape.
+export const repairPhotoRef = (repairId: RepairId, imageId: string): StorageReference =>
+  ref(storageInstance(), `repairs/${repairId}/${imageId}`);
+
+// --- batch writes --------------------------------------------------------
+
+/** A fresh write batch over the app's one Firestore instance — the one
+ *  place a screen needing an atomic multi-doc write (AddUnitScreen's
+ *  unit+meter, RepairDetailScreen's repair+expense) reaches for it, same
+ *  @data/refs boundary every other screen already respects. */
+export const newBatch = () => writeBatch(firestoreDb());

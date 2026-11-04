@@ -42,7 +42,8 @@ freely. That is a "read any tenancy you like" bug.
 |---|---|
 | Tenant's real number ≠ what owner typed | Claim fails cleanly; owner gets "edit phone & resend". Expect this often. |
 | Tenant never joins | Owner mode works fully. **The tenant portal must never be load-bearing.** |
-| One phone, two units | Both tenancies claim; tenant home gets a unit switcher. |
+| One phone, two units, same owner | Both tenancies claim; tenant home gets a unit switcher. |
+| One phone, two units, different owners | Second claim is rejected — a tenant may be active under only one owner at a time. Claiming a new owner's invite while already active elsewhere fails with a clear error; an **ended** tenancy with a past owner never blocks a new one. |
 | Tenant moves out | Read-only access retained ~12 months — they need old receipts for HRA claims. |
 | Owner is also a tenant | `roles: ['owner','tenant']` + switcher. Never infer. |
 | **Recycled phone number** | Common in India. Only `status == 'active'` tenancies are claimable; invites expire in 7 days; a claim on a tenancy older than 30 days requires the invite token, not just a phone match. |

@@ -1,0 +1,157 @@
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import { getAuth } from '@react-native-firebase/auth';
+import { httpsCallable } from '@react-native-firebase/functions';
+import { TextField } from '@ui/components/TextField';
+import { ThemedButton } from '@ui/components/ThemedButton';
+import { ThemedText } from '@ui/components/ThemedText';
+import { installFakeFirestore } from '../../testUtils/fakeFirestore';
+import { fakeUser } from '../../testUtils/fixtures';
+import { TestProviders } from '../../testUtils/providers';
+import { SetRecoveryScreen } from '../SetRecoveryScreen';
+
+const fakeAuth = { currentUser: null as { uid: string } | null };
+jest.mocked(getAuth).mockReturnValue(fakeAuth as unknown as ReturnType<typeof getAuth>);
+
+function renderScreen(navigation?: { goBack: () => void }): ReactTestRenderer {
+  let renderer!: ReactTestRenderer;
+  act(() => {
+    renderer = create(
+      <TestProviders>
+        <SetRecoveryScreen {...(navigation ? { navigation } : {})} />
+      </TestProviders>,
+    );
+  });
+  return renderer;
+}
+
+function fieldLabeled(renderer: ReactTestRenderer, label: string) {
+  const field = renderer.root.findAllByType(TextField).find(f => f.props.label === label);
+  if (!field) throw new Error(`No TextField labeled "${label}"`);
+  return field;
+}
+
+function saveButton(renderer: ReactTestRenderer) {
+  const button = renderer.root.findAllByType(ThemedButton)[0];
+  if (!button) throw new Error('Save button not found');
+  return button;
+}
+
+function allText(renderer: ReactTestRenderer): string {
+  return renderer.root
+    .findAllByType(ThemedText)
+    .map(n => (typeof n.props.children === 'string' ? n.props.children : ''))
+    .join(' | ');
+}
+
+describe('SetRecoveryScreen', () => {
+  beforeEach(() => {
+    fakeAuth.currentUser = null;
+    installFakeFirestore({ users: [] });
+  });
+
+  it('disables "Save" until phone, PIN and confirm PIN are all valid and matching', () => {
+    const renderer = renderScreen();
+    expect(saveButton(renderer).props.disabled).toBe(true);
+
+    act(() => fieldLabeled(renderer, 'Phone number').props.onChangeText('9876543210'));
+    expect(saveButton(renderer).props.disabled).toBe(true);
+
+    act(() => fieldLabeled(renderer, '6-digit PIN').props.onChangeText('123456'));
+    expect(saveButton(renderer).props.disabled).toBe(true); // confirm not entered yet
+
+    act(() => fieldLabeled(renderer, 'Confirm PIN').props.onChangeText('654321'));
+    expect(saveButton(renderer).props.disabled).toBe(true); // mismatched
+
+    act(() => fieldLabeled(renderer, 'Confirm PIN').props.onChangeText('123456'));
+    expect(saveButton(renderer).props.disabled).toBe(false);
+  });
+
+  it('calls setRecoveryCredential with the full +91 phone and PIN', async () => {
+    const mockCallable = jest.fn(() => Promise.resolve({ data: { uid: 'owner1' } }));
+    jest.mocked(httpsCallable).mockReturnValue(mockCallable as unknown as ReturnType<typeof httpsCallable>);
+    const renderer = renderScreen();
+
+    act(() => fieldLabeled(renderer, 'Phone number').props.onChangeText('9876543210'));
+    act(() => fieldLabeled(renderer, '6-digit PIN').props.onChangeText('123456'));
+    act(() => fieldLabeled(renderer, 'Confirm PIN').props.onChangeText('123456'));
+
+    await act(async () => {
+      await saveButton(renderer).props.onPress();
+    });
+
+    expect(httpsCallable).toHaveBeenCalledWith(expect.anything(), 'setRecoveryCredential');
+    expect(mockCallable).toHaveBeenCalledWith({ phone: '+919876543210', pin: '123456' });
+  });
+
+  it('shows the server\'s error message and stays on the form when the write fails', async () => {
+    const mockCallable = jest.fn(() => Promise.reject(new Error('This phone number is already used for another account’s recovery.')));
+    jest.mocked(httpsCallable).mockReturnValue(mockCallable as unknown as ReturnType<typeof httpsCallable>);
+    const renderer = renderScreen();
+
+    act(() => fieldLabeled(renderer, 'Phone number').props.onChangeText('9876543210'));
+    act(() => fieldLabeled(renderer, '6-digit PIN').props.onChangeText('123456'));
+    act(() => fieldLabeled(renderer, 'Confirm PIN').props.onChangeText('123456'));
+
+    await act(async () => {
+      await saveButton(renderer).props.onPress();
+    });
+
+    expect(allText(renderer)).toContain('This phone number is already used for another account’s recovery.');
+  });
+
+  describe('changing an already-set credential', () => {
+    beforeEach(() => {
+      fakeAuth.currentUser = { uid: 'owner1' };
+      installFakeFirestore({ users: [fakeUser({ id: 'owner1', roles: ['owner'], recoveryPhone: '+919876543210' })] });
+    });
+
+    it('shows "Update your recovery PIN" copy and prefills the existing phone, with a blank PIN', () => {
+      const renderer = renderScreen();
+      expect(allText(renderer)).toContain('Update your recovery PIN');
+      expect(fieldLabeled(renderer, 'Phone number').props.value).toBe('9876543210');
+      expect(fieldLabeled(renderer, '6-digit PIN').props.value).toBe('');
+    });
+
+    it('still requires typing a fresh PIN and confirm PIN to re-enable Save', () => {
+      const renderer = renderScreen();
+      expect(saveButton(renderer).props.disabled).toBe(true); // phone pre-filled, but PIN isn't
+
+      act(() => fieldLabeled(renderer, '6-digit PIN').props.onChangeText('654321'));
+      act(() => fieldLabeled(renderer, 'Confirm PIN').props.onChangeText('654321'));
+      expect(saveButton(renderer).props.disabled).toBe(false);
+    });
+
+    it('shows no "Cancel" button when reached via the mandatory bootstrap path (no navigation prop)', () => {
+      const renderer = renderScreen();
+      expect(renderer.root.findAllByType(ThemedButton).some(b => b.props.title === 'Cancel')).toBe(false);
+    });
+
+    it('shows "Cancel" and calls navigation.goBack() when reached from More', () => {
+      const goBack = jest.fn();
+      const renderer = renderScreen({ goBack });
+      const cancelButton = renderer.root.findAllByType(ThemedButton).find(b => b.props.title === 'Cancel');
+      expect(cancelButton).toBeDefined();
+
+      act(() => {
+        (cancelButton?.props as { onPress: () => void }).onPress();
+      });
+      expect(goBack).toHaveBeenCalled();
+    });
+
+    it('calls navigation.goBack() after a successful save when reached from More', async () => {
+      const mockCallable = jest.fn(() => Promise.resolve({ data: { uid: 'owner1' } }));
+      jest.mocked(httpsCallable).mockReturnValue(mockCallable as unknown as ReturnType<typeof httpsCallable>);
+      const goBack = jest.fn();
+      const renderer = renderScreen({ goBack });
+
+      act(() => fieldLabeled(renderer, '6-digit PIN').props.onChangeText('654321'));
+      act(() => fieldLabeled(renderer, 'Confirm PIN').props.onChangeText('654321'));
+      await act(async () => {
+        await saveButton(renderer).props.onPress();
+      });
+
+      expect(mockCallable).toHaveBeenCalledWith({ phone: '+919876543210', pin: '654321' });
+      expect(goBack).toHaveBeenCalled();
+    });
+  });
+});

@@ -31,6 +31,14 @@ const rawPaymentDocSchema = z.object({
       amountPaise: zPaise,
     }),
   ),
+
+  // Set by the voidPayment Cloud Function when the owner corrects a
+  // wrongly-entered payment — all optional, so every existing (never
+  // voided) payment doc still parses with none of them set.
+  voided: z.boolean().optional(),
+  voidedAt: zTimestamp.nullable().optional(),
+  voidReason: z.string().min(1).optional(),
+  voidedBy: zUserId.nullable().optional(),
 });
 
 /**

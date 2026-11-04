@@ -1,28 +1,50 @@
-import { useMemo } from 'react';
-import { Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { asTenancyId } from '@domain/ids';
-import { todayIST, periodKeyLabel } from '@domain/dates';
+import { useEffect, useMemo } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { generatePDF } from 'react-native-html-to-pdf';
+import RNShare from 'react-native-share';
+import { asTenancyId, asUserId } from '@domain/ids';
+import { formatCalendarDate, todayIST, periodKeyLabel, type CalendarDate } from '@domain/dates';
 import { formatINR, type Paise } from '@domain/money';
 import { computeLedger } from '@domain/rent/ledger';
+import { rentChangeLabel } from '@domain/rent/periods';
 import { formatLedgerCsv } from '@domain/export/csv';
-import { formatPeriodStatement, METHOD_LABEL } from '@domain/export/statement';
+import { formatPeriodInvoiceHtml } from '@domain/export/invoice';
+import { METHOD_LABEL } from '@domain/export/statement';
 import type { Payment, PeriodLedgerRow, RentPeriodStatus } from '@domain/types';
-import { rentPaymentsByTenancy, rentPeriodsByTenancy, tenancyDocRef } from '@data/refs';
+import {
+  meterDocRef,
+  propertyDocRef,
+  rentPaymentsByTenancy,
+  rentPeriodsByTenancy,
+  tenancyDocRef,
+  unitDocRef,
+  userDocRef,
+  type LedgerViewer,
+} from '@data/refs';
+import { ensureRentPeriods } from '@data/ensureRentPeriods';
 import { useCollection } from '@data/hooks/useCollection';
 import { useDoc } from '@data/hooks/useDoc';
-import type { AppStackParamList } from '@navigation/types';
+import { authInstance } from '@lib/auth';
+import { promptCallOrShare } from '@lib/phoneActions';
+import { shareCsv } from '@lib/shareCsv';
 import { CenteredMessage } from '@navigation/CenteredMessage';
 import { useTheme } from '@ui/ThemeProvider';
 import { Badge, type BadgeTone } from '@ui/components/Badge';
 import { Card } from '@ui/components/Card';
 import { EmptyState } from '@ui/components/EmptyState';
-import { ListRow } from '@ui/components/ListRow';
+import { Icon } from '@ui/components/Icon';
+import { OfflineBanner } from '@ui/components/OfflineBanner';
 import { Screen } from '@ui/components/Screen';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
 
-type Props = NativeStackScreenProps<AppStackParamList, 'Ledger'>;
+// Loose on purpose: LedgerScreen is registered in more than one tab's own
+// stack (Owner Home, Tenant Home, and eventually both Rent tabs), each with
+// a differently-named param list — only `route.params.tenancyId` is ever
+// read, so there's no need to couple this to one specific stack's types.
+interface Props {
+  route: { params: { tenancyId: string } };
+}
 
 const STATUS_BADGE: Record<RentPeriodStatus, { label: string; tone: BadgeTone }> = {
   paid: { label: 'Paid', tone: 'success' },
@@ -31,31 +53,149 @@ const STATUS_BADGE: Record<RentPeriodStatus, { label: string; tone: BadgeTone }>
 };
 
 /** "Cash", "UPI", "Cash + UPI" — a quick-glance hint of how a period was
- *  paid, without opening its statement. Empty when nothing's been paid yet. */
+ *  paid, without opening its statement. Empty when nothing's been paid yet.
+ *
+ * Sorted by `paidOn` before dedup: `rentPaymentsByTenancy` has no `orderBy`,
+ * so Firestore's result order for a plain equality query isn't guaranteed —
+ * without this, "Cash + UPI" could just as easily render "UPI + Cash" on a
+ * different read of the same data. */
 function methodSummary(row: PeriodLedgerRow, payments: readonly Payment[]): string | undefined {
   const methods = new Set(
-    payments.filter(p => p.allocations.some(a => a.rentPeriodId === row.period.id)).map(p => p.method),
+    payments
+      .filter(p => !p.voided && p.allocations.some(a => a.rentPeriodId === row.period.id))
+      .slice()
+      .sort((a, b) => (a.paidOn < b.paidOn ? -1 : a.paidOn > b.paidOn ? 1 : 0))
+      .map(p => p.method),
   );
   if (methods.size === 0) return undefined;
   return [...methods].map(m => METHOD_LABEL[m]).join(' + ');
 }
 
+/** "Paid 5 Oct 2026" — the most recent payment date allocated to this
+ *  period, so a Paid/Partial row says *when* the tenant paid instead of
+ *  just showing the amount. Same "latest paidOn across a period's
+ *  payments" shape as RentListScreen's own `lastPaidLabel`, just scoped to
+ *  one period's allocations instead of a whole tenancy. Undefined until
+ *  the first payment lands. */
+function paidOnLabel(row: PeriodLedgerRow, payments: readonly Payment[]): string | undefined {
+  let latest: CalendarDate | undefined;
+  for (const p of payments) {
+    if (!p.voided && p.allocations.some(a => a.rentPeriodId === row.period.id) && (!latest || p.paidOn > latest)) latest = p.paidOn;
+  }
+  return latest ? `Paid ${formatCalendarDate(latest)}` : undefined;
+}
+
+/** Every payment (voided included) allocated to this period, oldest first —
+ *  same sort precedent as methodSummary, so the payments picker lists them
+ *  in a stable, predictable order. */
+function periodPayments(row: PeriodLedgerRow, payments: readonly Payment[]): Payment[] {
+  return payments
+    .filter(p => p.allocations.some(a => a.rentPeriodId === row.period.id))
+    .slice()
+    .sort((a, b) => (a.paidOn < b.paidOn ? -1 : a.paidOn > b.paidOn ? 1 : 0));
+}
+
+/** "₹8,000 · Cash · 5 Oct 2026", or "(Voided) …" for one already voided. */
+function paymentPickerLabel(p: Payment): string {
+  const base = `${formatINR(p.amountPaise)} · ${METHOD_LABEL[p.method]} · ${formatCalendarDate(p.paidOn)}`;
+  return p.voided ? `(Voided) ${base}` : base;
+}
+
+/** "₹6,000 due · overdue since 5 Sep 2026" / "₹18,000 due by 5 Nov 2026" —
+ *  what's still owed on an unpaid month, and whether it's late, so neither
+ *  side has to work it out from "₹12,000 · Partial". Undefined once paid. */
+export function dueSummary(row: PeriodLedgerRow, today: CalendarDate): string | undefined {
+  if (row.pendingPaise <= 0) return undefined;
+  const due = formatCalendarDate(row.period.dueDate);
+  return row.period.dueDate < today
+    ? `${formatINR(row.pendingPaise)} due · overdue since ${due}`
+    : `${formatINR(row.pendingPaise)} due by ${due}`;
+}
+
 export function LedgerScreen({ route }: Props) {
+  return <LedgerView tenancyId={route.params.tenancyId} />;
+}
+
+/**
+ * The ledger itself, without a route — so TenantHomeScreen can show a
+ * single-tenancy tenant their ledger inline instead of navigating to a
+ * stack root. `onRecordPayment` is only ever passed by the owner's
+ * Rent-stack registration (see OwnerTabs.tsx) — LedgerScreen itself is also
+ * registered on stacks with no `RecordPayment` route (the owner's Home
+ * stack, and the tenant's Rent stack, who must never see this action at
+ * all), so the button can't be wired from inside LedgerScreen without
+ * risking a navigate() to a route that doesn't exist there.
+ */
+export function LedgerView({
+  tenancyId: rawTenancyId,
+  onRecordPayment,
+  onMoveOut,
+  onEditTenant,
+  onAddRentChange,
+  onVoidPayment,
+}: {
+  tenancyId: string;
+  onRecordPayment?: () => void;
+  onMoveOut?: () => void;
+  onEditTenant?: () => void;
+  onAddRentChange?: () => void;
+  onVoidPayment?: (paymentId: string) => void;
+}) {
   const theme = useTheme();
-  const tenancyId = useMemo(() => asTenancyId(route.params.tenancyId), [route.params.tenancyId]);
+  const tenancyId = useMemo(() => asTenancyId(rawTenancyId), [rawTenancyId]);
 
   const tenancyRef = useMemo(() => tenancyDocRef(tenancyId), [tenancyId]);
-  const periodsQuery = useMemo(() => rentPeriodsByTenancy(tenancyId), [tenancyId]);
-  const paymentsQuery = useMemo(() => rentPaymentsByTenancy(tenancyId), [tenancyId]);
+  const { data: tenancy, loading: tenancyLoading, error: tenancyError, fromCache: tenancyCached } = useDoc(tenancyRef);
 
-  const { data: tenancy, loading: tenancyLoading, error: tenancyError } = useDoc(tenancyRef);
-  const { data: periods, loading: periodsLoading, error: periodsError } = useCollection(periodsQuery);
-  const { data: payments, loading: paymentsLoading, error: paymentsError } = useCollection(paymentsQuery);
+  // The period/payment queries must carry the viewer's own ownerId or
+  // tenantUserId (see LedgerViewer), so they wait for the tenancy doc to say
+  // which one this user is — also right for an owner who is a tenant elsewhere.
+  const uid = authInstance().currentUser?.uid;
+  const viewerRole = !tenancy || !uid ? null : tenancy.ownerId === uid ? 'owner' : 'tenant';
+  const viewer = useMemo<LedgerViewer | null>(
+    () => (viewerRole && uid ? { role: viewerRole, uid: asUserId(uid) } : null),
+    [viewerRole, uid],
+  );
+  const periodsQuery = useMemo(() => (viewer ? rentPeriodsByTenancy(tenancyId, viewer) : null), [tenancyId, viewer]);
+  const paymentsQuery = useMemo(() => (viewer ? rentPaymentsByTenancy(tenancyId, viewer) : null), [tenancyId, viewer]);
+  const { data: periods, loading: periodsLoading, error: periodsError, fromCache: periodsCached } =
+    useCollection(periodsQuery);
+  const { data: payments, loading: paymentsLoading, error: paymentsError, fromCache: paymentsCached } =
+    useCollection(paymentsQuery);
+
+  // Additive to the info card only — never gate the screen's own
+  // loading/error on these, since the ledger's core value (periods/
+  // payments) doesn't depend on them. A unit with meterId: null simply
+  // never fetches a meter, so the "Meter no." line falls out naturally.
+  const { data: unit, fromCache: unitCached } = useDoc(
+    useMemo(() => (tenancy ? unitDocRef(tenancy.unitId) : null), [tenancy]),
+  );
+  const { data: meter, fromCache: meterCached } = useDoc(
+    useMemo(() => (unit?.meterId ? meterDocRef(unit.meterId) : null), [unit]),
+  );
+  // Also additive-only, for the PDF invoice's header — never gates loading,
+  // same reasoning as unit/meter above.
+  const { data: property } = useDoc(useMemo(() => (unit ? propertyDocRef(unit.propertyId) : null), [unit]));
+  const { data: ownerUser } = useDoc(useMemo(() => (tenancy ? userDocRef(tenancy.ownerId) : null), [tenancy]));
+
+  // Lazily materializes any missing rent periods for the owner's own view —
+  // see ensureRentPeriods' own doc comment. Fire-and-forget: a failure here
+  // shouldn't block viewing whatever periods already exist.
+  useEffect(() => {
+    if (viewerRole === 'owner' && tenancy) {
+      ensureRentPeriods(tenancy, periods).catch(() => {});
+    }
+    // periods.length, not periods itself — a new array reference on every
+    // snapshot would otherwise re-run this on every render once periods
+    // exist, even though nothing's actually missing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewerRole, tenancy, periods.length]);
 
   const loading = tenancyLoading || periodsLoading || paymentsLoading;
   const error = tenancyError ?? periodsError ?? paymentsError;
+  const offline = tenancyCached || periodsCached || paymentsCached || unitCached || meterCached;
 
-  if (loading && !tenancy) {
+  if (loading && (!tenancy || periods.length === 0)) {
     return <CenteredMessage text="Loading ledger…" />;
   }
   if (error) {
@@ -66,24 +206,97 @@ export function LedgerScreen({ route }: Props) {
   }
 
   const ledger = computeLedger(periods, payments);
+  const today = todayIST();
 
   const tenantName = tenancy.tenantName;
+  const ownerPhone = ownerUser?.phone;
 
   function handleExport() {
     const csv = formatLedgerCsv(ledger, { tenantName, generatedOn: todayIST() });
-    Share.share({ message: csv, title: `Rent history - ${tenantName}` }).catch(() => {});
+    shareCsv({ rows: csv.split('\n'), filename: `rent-history-${tenantName}`, title: `Rent history - ${tenantName}` });
   }
 
-  function handleShareStatement(row: PeriodLedgerRow) {
-    const text = formatPeriodStatement(row, payments, { tenantName });
-    Share.share({ message: text, title: `Rent statement - ${periodKeyLabel(row.period.key)}` }).catch(() => {});
+  async function handleShareStatement(row: PeriodLedgerRow) {
+    const html = formatPeriodInvoiceHtml(row, payments, {
+      tenantName,
+      ...(unit?.label !== undefined ? { unitLabel: unit.label } : {}),
+      ...(ownerUser?.name !== undefined ? { ownerName: ownerUser.name } : {}),
+      ...(property ? { propertyAddress: `${property.addressLine}, ${property.city}` } : {}),
+    });
+    try {
+      const { filePath } = await generatePDF({ html, fileName: `rent-receipt-${row.period.key}`, base64: false });
+      await RNShare.open({ url: `file://${filePath}`, type: 'application/pdf', failOnCancel: false });
+    } catch {
+      // Swallow, same as handleExport's .catch(() => {}) — a cancelled
+      // share or a PDF/share hiccup should never surface as a crash.
+    }
+  }
+
+  /** Lists a period's payments (voided ones shown, non-actionable) and lets
+   *  the owner pick a not-yet-voided one to correct via VoidPaymentScreen. */
+  function handleVoidPicker(row: PeriodLedgerRow) {
+    const list = periodPayments(row, payments);
+    Alert.alert('Payments', undefined, [
+      ...list.map(p => ({
+        text: paymentPickerLabel(p),
+        ...(p.voided ? {} : { onPress: () => onVoidPayment?.(p.id) }),
+      })),
+      { text: 'Cancel', style: 'cancel' as const },
+    ]);
   }
 
   return (
     <Screen>
-      <ScrollView>
-        <Card>
-          <ThemedText variant="subtitle">{tenancy.tenantName}</ThemedText>
+      <OfflineBanner visible={offline} />
+      {/* stickyHeaderIndices pins the tenant-info card at index 0 while
+          index 1 (the period rows) scrolls underneath it — RN's own
+          mechanism for this, no custom scroll tracking needed. */}
+      <ScrollView stickyHeaderIndices={[0]} showsVerticalScrollIndicator={false}>
+        <Card style={{ marginBottom: 0 }}>
+          <View style={styles.nameRow}>
+            <ThemedText variant="subtitle">{tenancy.tenantName}</ThemedText>
+            {viewerRole === 'owner' && onEditTenant ? (
+              <Pressable onPress={onEditTenant} hitSlop={8} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+                <Icon name="edit" size={18} color={theme.colors.textMuted} />
+              </Pressable>
+            ) : null}
+          </View>
+          <InfoRow label="Phone" value={tenancy.tenantPhone} onPress={() => promptCallOrShare(tenancy.tenantPhone)} />
+          <InfoRow label="Move-in" value={formatCalendarDate(tenancy.moveInDate)} />
+          <InfoRow label="Deposit paid" value={formatINR(tenancy.depositPaise)} />
+          {meter ? <InfoRow label="Meter no." value={meter.rrNumber} /> : null}
+
+          <ThemedText variant="label" style={{ marginTop: theme.spacing.md, marginBottom: theme.spacing.xs }}>
+            Rent history
+          </ThemedText>
+          {[...tenancy.rentRevisions]
+            .sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? -1 : a.effectiveFrom > b.effectiveFrom ? 1 : 0))
+            .map((revision, i, sorted) => (
+              <ThemedText key={revision.effectiveFrom} variant="body" style={{ marginTop: i > 0 ? 2 : 0 }}>
+                {rentChangeLabel(revision, sorted[i - 1])}
+              </ThemedText>
+            ))}
+
+          {/* Tenant-only: who they're renting (or rented) from — same
+              ownerUser/property fetched for the PDF invoice below, reused
+              here so a tenant can always see (or look back on, once this
+              tenancy has ended) their landlord's contact details and the
+              property address. The owner never needs this shown back to
+              themselves. */}
+          {viewerRole === 'tenant' && (ownerUser || property) ? (
+            <>
+              <ThemedText variant="label" style={{ marginTop: theme.spacing.md, marginBottom: theme.spacing.xs }}>
+                {tenancy.status === 'ended' ? 'Previous owner' : 'Owner'}
+              </ThemedText>
+              {ownerUser?.name !== undefined ? <InfoRow label="Name" value={ownerUser.name} /> : null}
+              {ownerPhone !== undefined ? (
+                <InfoRow label="Phone" value={ownerPhone} onPress={() => promptCallOrShare(ownerPhone)} />
+              ) : null}
+              {property ? <InfoRow label="Address" value={`${property.addressLine}, ${property.city}`} /> : null}
+            </>
+          ) : null}
+
+          <View style={{ marginTop: theme.spacing.sm }} />
           <TotalsRow label="Expected" amountPaise={ledger.totalExpectedPaise} />
           <TotalsRow label="Paid" amountPaise={ledger.totalPaidPaise} />
           <TotalsRow
@@ -94,39 +307,108 @@ export function LedgerScreen({ route }: Props) {
           {ledger.creditPaise > 0 ? (
             <TotalsRow label="Credit (unapplied)" amountPaise={ledger.creditPaise} color={theme.colors.credit} />
           ) : null}
-          <View style={{ marginTop: theme.spacing.md }}>
-            <ThemedButton title="Export history" onPress={handleExport} variant="secondary" />
+          <View style={[styles.actionsRow, { marginTop: theme.spacing.md, gap: theme.spacing.sm }]}>
+            <View style={styles.actionsCol}>
+              <ThemedButton title="Export history" onPress={handleExport} variant="secondary" />
+            </View>
+            {onRecordPayment ? (
+              <View style={styles.actionsCol}>
+                <ThemedButton title="Record payment" onPress={onRecordPayment} />
+              </View>
+            ) : null}
           </View>
+          {viewerRole === 'owner' && tenancy.status === 'active' ? (
+            <View style={[styles.actionsRow, { marginTop: theme.spacing.sm, gap: theme.spacing.sm }]}>
+              {onAddRentChange ? (
+                <View style={styles.actionsCol}>
+                  <ThemedButton title="Change rent" onPress={onAddRentChange} variant="secondary" />
+                </View>
+              ) : null}
+              {onMoveOut ? (
+                <View style={styles.actionsCol}>
+                  <ThemedButton title="Move out tenant" onPress={onMoveOut} variant="secondary" />
+                </View>
+              ) : null}
+            </View>
+          ) : null}
         </Card>
 
-        {ledger.rows.length === 0 ? (
-          <EmptyState title="No rent periods yet" message="Periods appear here once the tenancy is active." />
-        ) : (
-          ledger.rows.map(row => {
-            const badge = STATUS_BADGE[row.status];
-            const subtitle = methodSummary(row, payments);
-            return (
-              <ListRow
-                key={row.period.id}
-                title={periodKeyLabel(row.period.key)}
-                {...(subtitle !== undefined ? { subtitle } : {})}
-                trailing={
-                  <View style={styles.trailingColumn}>
-                    <ThemedText variant="body">{formatINR(row.paidPaise)}</ThemedText>
+        <View style={{ paddingTop: theme.spacing.md }}>
+          {ledger.rows.length === 0 ? (
+            <EmptyState title="No rent periods yet" message="Periods appear here once the tenancy is active." />
+          ) : (
+            // Newest month first for display — computeLedger's own ascending
+            // (oldest-first) order is untouched, since openRows/RecordPaymentScreen
+            // relies on exactly that order to allocate a payment oldest-first.
+            [...ledger.rows].reverse().map(row => {
+              const badge = STATUS_BADGE[row.status];
+              const subtitle =
+                [methodSummary(row, payments), paidOnLabel(row, payments), dueSummary(row, today)]
+                  .filter(Boolean)
+                  .join('\n') || undefined;
+              return (
+                <Card key={row.period.id} style={{ marginBottom: theme.spacing.sm }}>
+                  <View style={styles.periodHeader}>
+                    <ThemedText variant="body">{periodKeyLabel(row.period.key)}</ThemedText>
                     <Badge label={badge.label} tone={badge.tone} />
-                    <Pressable onPress={() => handleShareStatement(row)} hitSlop={8}>
-                      <ThemedText variant="label" style={{ color: theme.colors.primary }}>
-                        Share
-                      </ThemedText>
-                    </Pressable>
                   </View>
-                }
-              />
-            );
-          })
-        )}
+                  {subtitle !== undefined ? (
+                    <ThemedText variant="muted" style={{ marginTop: theme.spacing.xs }}>
+                      {subtitle}
+                    </ThemedText>
+                  ) : null}
+                  <View style={[styles.periodHeader, { marginTop: theme.spacing.sm }]}>
+                    <ThemedText variant="subtitle">{formatINR(row.paidPaise)}</ThemedText>
+                    <View style={styles.periodActions}>
+                      {viewerRole === 'owner' && periodPayments(row, payments).length > 0 ? (
+                        <Pressable
+                          onPress={() => handleVoidPicker(row)}
+                          hitSlop={8}
+                          style={({ pressed }) => [{ opacity: pressed ? 0.6 : 1 }]}
+                        >
+                          <ThemedText variant="label" style={{ color: theme.colors.primary }}>
+                            Payments
+                          </ThemedText>
+                        </Pressable>
+                      ) : null}
+                      <Pressable
+                        onPress={() => handleShareStatement(row)}
+                        hitSlop={8}
+                        style={({ pressed }) => [styles.shareButton, { opacity: pressed ? 0.6 : 1 }]}
+                      >
+                        <Icon name="share" size={20} color={theme.colors.primary} />
+                      </Pressable>
+                    </View>
+                  </View>
+                </Card>
+              );
+            })
+          )}
+        </View>
       </ScrollView>
     </Screen>
+  );
+}
+
+/** A label + plain-text value row, for info-card fields that aren't an
+ *  amount (phone, date, meter number) — TotalsRow below is Paise-specific.
+ *  `onPress` (used for phone numbers) renders the value as a tappable link
+ *  instead of plain text. */
+function InfoRow({ label, value, onPress }: { label: string; value: string; onPress?: () => void }) {
+  const theme = useTheme();
+  return (
+    <View style={styles.totalsRow}>
+      <ThemedText variant="muted">{label}</ThemedText>
+      {onPress ? (
+        <Pressable onPress={onPress} hitSlop={8}>
+          <ThemedText variant="body" style={{ color: theme.colors.primary }}>
+            {value}
+          </ThemedText>
+        </Pressable>
+      ) : (
+        <ThemedText variant="body">{value}</ThemedText>
+      )}
+    </View>
   );
 }
 
@@ -144,5 +426,10 @@ function TotalsRow({ label, amountPaise, color }: { label: string; amountPaise: 
 
 const styles = StyleSheet.create({
   totalsRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 2 },
-  trailingColumn: { alignItems: 'flex-end', gap: 4 },
+  nameRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  periodHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  periodActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  shareButton: { padding: 4 },
+  actionsRow: { flexDirection: 'row' },
+  actionsCol: { flex: 1 },
 });

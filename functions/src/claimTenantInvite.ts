@@ -17,6 +17,7 @@ function isClaimTenantInviteData(data: unknown): data is ClaimTenantInviteData {
 function toTenancySnapshot(data: DocumentData): TenancySnapshot {
   const inviteSentAt = data.inviteSentAt as Timestamp | null | undefined;
   return {
+    ownerId: data.ownerId as string,
     status: data.status as string,
     tenantUserId: (data.tenantUserId as string | null) ?? null,
     tenantPhone: data.tenantPhone as string,
@@ -52,8 +53,16 @@ export const claimTenantInvite = onCall<ClaimTenantInviteData>(async request => 
     const tenancySnap = await tx.get(tenancyRef);
     const tenancyData = tenancySnap.exists ? tenancySnap.data() : undefined;
 
+    // "One active owner at a time" (docs/tenant-claim.md) — both filters are
+    // plain equality, same as rentPeriodsByTenancy's two-field query
+    // elsewhere in this app, so no composite index is needed.
+    const activeTenanciesSnap = await tx.get(
+      db.collection('tenancies').where('tenantUserId', '==', uid).where('status', '==', 'active'),
+    );
+    const existingActiveOwnerIds = activeTenanciesSnap.docs.map(d => d.data().ownerId as string);
+
     const decision = evaluateClaim(
-      { callerPhone, inviteToken, now },
+      { callerPhone, inviteToken, now, existingActiveOwnerIds },
       tenancyData ? toTenancySnapshot(tenancyData) : null,
     );
 

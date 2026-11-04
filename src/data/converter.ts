@@ -36,7 +36,15 @@ export function docConverter<T extends { id: string }>(
       snapshot: QueryDocumentSnapshot<DocumentData, DocumentData>,
       options?: SnapshotOptions,
     ): T {
-      return schema.parse({ id: snapshot.id, ...snapshot.data(options) });
+      // 'estimate', not whatever `options` says (usually undefined): a doc
+      // just written with serverTimestamp() reads back as `null` for that
+      // field in the writer's own optimistic local snapshot, until the
+      // server ack lands — `zTimestamp` rejects null, so any live
+      // subscription open at write time (e.g. a unit list mounted behind
+      // AddTenantScreen) would otherwise crash on its own just-created doc.
+      // 'estimate' fills it with a client-clock Timestamp instead, which
+      // settles to the real server value once the ack arrives.
+      return schema.parse({ id: snapshot.id, ...snapshot.data({ ...options, serverTimestamps: 'estimate' }) });
     },
   };
 }

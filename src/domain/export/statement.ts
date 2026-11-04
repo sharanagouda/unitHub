@@ -14,7 +14,7 @@ export const METHOD_LABEL: Record<Payment['method'], string> = {
   other: 'Other',
 };
 
-interface PeriodAllocation {
+export interface PeriodAllocation {
   payment: Payment;
   amountPaise: Paise;
 }
@@ -24,7 +24,7 @@ interface PeriodAllocation {
  * slice of each payment that was actually allocated to `row`'s period — the
  * payment's full `amountPaise` would overstate it.
  */
-function allocationsForPeriod(row: PeriodLedgerRow, payments: readonly Payment[]): PeriodAllocation[] {
+export function allocationsForPeriod(row: PeriodLedgerRow, payments: readonly Payment[]): PeriodAllocation[] {
   const result: PeriodAllocation[] = [];
   for (const payment of payments) {
     for (const allocation of payment.allocations) {
@@ -38,7 +38,7 @@ function allocationsForPeriod(row: PeriodLedgerRow, payments: readonly Payment[]
 
 /**
  * An informal, unnumbered monthly summary — deliberately not a legally
- * numbered receipt. docs/DECISIONS.md #12's receipt-numbering question (per
+ * numbered receipt. docs/DECISIONS.md #13's receipt-numbering question (per
  * owner / per property / global, plus a transactional counter) is still
  * open; this doesn't answer it, and shouldn't be read as having answered it.
  */

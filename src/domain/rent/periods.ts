@@ -4,13 +4,14 @@ import {
   daysInMonth,
   dueDateInMonth,
   firstOfMonth,
+  formatCalendarDate,
   inclusiveDays,
   isAfter,
   lastOfMonth,
   toPeriodKey,
   type CalendarDate,
 } from '../dates';
-import { paise, sum, type Paise } from '../money';
+import { formatINR, paise, sum, type Paise } from '../money';
 import { asRentPeriodId } from '../ids';
 import type { RentPeriod, Tenancy } from '../types';
 
@@ -32,6 +33,23 @@ export function rentOn(tenancy: Tenancy, on: CalendarDate): Paise {
     throw new Error(`Tenancy ${tenancy.id} has no rentRevisions`);
   }
   return earliest.rentPaise;
+}
+
+/**
+ * "₹18,000 → ₹19,000 (+5.6%) from 1 Apr 2027" for a revision that followed
+ * an earlier one, or just "₹18,000 from 12 Mar 2026" for the first — there's
+ * nothing to compare the first revision against.
+ */
+export function rentChangeLabel(
+  revision: { effectiveFrom: CalendarDate; rentPaise: Paise },
+  previous: { rentPaise: Paise } | undefined,
+): string {
+  const from = formatCalendarDate(revision.effectiveFrom);
+  if (!previous) return `${formatINR(revision.rentPaise)} from ${from}`;
+
+  const pct = ((revision.rentPaise - previous.rentPaise) / previous.rentPaise) * 100;
+  const sign = pct >= 0 ? '+' : '';
+  return `${formatINR(previous.rentPaise)} → ${formatINR(revision.rentPaise)} (${sign}${pct.toFixed(1)}%) from ${from}`;
 }
 
 function prorate(full: Paise, occupiedDays: number, totalDays: number): Paise {

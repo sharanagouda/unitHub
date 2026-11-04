@@ -1,0 +1,216 @@
+import { useLayoutEffect, useMemo, useState } from 'react';
+import { ScrollView } from 'react-native';
+import { serverTimestamp, Timestamp, doc } from '@react-native-firebase/firestore';
+import { asTenancyId, asUnitId, asUserId } from '@domain/ids';
+import { addDays, calendarDate, todayIST } from '@domain/dates';
+import { rupees } from '@domain/money';
+import { newBatch, tenanciesCol, unitDocRef } from '@data/refs';
+import { useDoc } from '@data/hooks/useDoc';
+import { authInstance } from '@lib/auth';
+import { useTheme } from '@ui/ThemeProvider';
+import { sanitizeDecimal, sanitizeDigits } from '@ui/sanitizeInput';
+import { Screen } from '@ui/components/Screen';
+import { DateField } from '@ui/components/DateField';
+import { TextField } from '@ui/components/TextField';
+import { ThemedButton } from '@ui/components/ThemedButton';
+import { ThemedText } from '@ui/components/ThemedText';
+
+// Loose on purpose: only route.params and navigation.goBack() are ever
+// read, so there's no need to couple this to the full Units stack's
+// param-list type.
+interface Props {
+  route: { params: { unitId: string; forceEnded?: boolean } };
+  navigation: { goBack: () => void; setOptions: (options: { title: string }) => void };
+}
+
+const COUNTRY_CODE = '+91';
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const RETENTION_DAYS = 365;
+
+/**
+ * Reached two ways (see FloorListScreen.tsx's FloorsAccordion): tapping a
+ * vacant unit (forceEnded absent — the common case, a brand-new active
+ * tenant), or the secondary "+" on an already-occupied unit (forceEnded:
+ * true — backfilling a past tenant's history alongside the current one).
+ * No invite is sent here — that stays a separate, deliberate action on the
+ * tenancy once it exists.
+ */
+export function AddTenantScreen({ route, navigation }: Props) {
+  const theme = useTheme();
+  const forceEnded = route.params.forceEnded ?? false;
+  const unitId = useMemo(() => asUnitId(route.params.unitId), [route.params.unitId]);
+
+  useLayoutEffect(() => {
+    navigation.setOptions({ title: forceEnded ? 'Add past tenant' : 'Add tenant' });
+  }, [navigation, forceEnded]);
+
+  // Additive-only, same precedent as LedgerScreen's unit/meter fetches:
+  // prefills the unit-type field below with whatever's already set, but
+  // never gates this screen's own loading — a unit this form is reachable
+  // for always already exists.
+  const { data: unit } = useDoc(useMemo(() => unitDocRef(unitId), [unitId]));
+
+  const [tenantName, setTenantName] = useState('');
+  const [phoneDigits, setPhoneDigits] = useState('');
+  const [moveInDate, setMoveInDate] = useState(todayIST() as string);
+  const [moveOutDate, setMoveOutDate] = useState('');
+  const [bhkType, setBhkType] = useState<string | null>(null);
+  const [dueDay, setDueDay] = useState('5');
+  const [rent, setRent] = useState('');
+  const [deposit, setDeposit] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const displayBhkType = bhkType ?? unit?.bhkType ?? '';
+
+  const dueDayNum = Number(dueDay);
+  const rentNum = Number(rent);
+  const depositNum = Number(deposit);
+  const moveOutEntered = moveOutDate.trim().length > 0;
+  const moveOutValid = !moveOutEntered || (DATE_RE.test(moveOutDate) && moveOutDate >= moveInDate);
+  const canSubmit =
+    tenantName.trim().length > 0 &&
+    phoneDigits.length === 10 &&
+    DATE_RE.test(moveInDate) &&
+    Number.isInteger(dueDayNum) &&
+    dueDayNum >= 1 &&
+    dueDayNum <= 31 &&
+    rentNum > 0 &&
+    Number.isFinite(depositNum) &&
+    depositNum >= 0 &&
+    moveOutValid &&
+    (!forceEnded || moveOutEntered) &&
+    !saving;
+
+  async function handleSave() {
+    setSaving(true);
+    setError(null);
+    try {
+      const ownerUid = authInstance().currentUser?.uid;
+      if (!ownerUid) throw new Error('Not signed in.');
+
+      const batch = newBatch();
+      const ref = doc(tenanciesCol());
+      const moveIn = calendarDate(moveInDate);
+      const ended = moveOutEntered;
+      const moveOut = ended ? calendarDate(moveOutDate) : null;
+      const accessExpiresAt = moveOut
+        ? Timestamp.fromDate(new Date(addDays(moveOut, RETENTION_DAYS)))
+        : null;
+      batch.set(ref, {
+        id: asTenancyId(ref.id),
+        ownerId: asUserId(ownerUid),
+        unitId,
+        tenantUserId: null,
+        tenantName: tenantName.trim(),
+        tenantPhone: `${COUNTRY_CODE}${phoneDigits}`,
+        moveInDate: moveIn,
+        moveOutDate: moveOut,
+        status: ended ? 'ended' : 'active',
+        rentRevisions: [{ effectiveFrom: moveIn, rentPaise: rupees(rentNum) }],
+        dueDay: dueDayNum,
+        depositPaise: rupees(depositNum),
+        cycle: 'calendar-month',
+        proration: 'full-month',
+        createdAt: serverTimestamp(),
+        inviteToken: null,
+        inviteSentAt: null,
+        claimedAt: null,
+        accessExpiresAt,
+      });
+
+      // Only ever sets a non-blank type here — never clears one the owner
+      // leaves blank, since a blank field means "unchanged", not "remove".
+      const trimmedBhk = displayBhkType.trim();
+      if (trimmedBhk && trimmedBhk !== unit?.bhkType) {
+        batch.update(unitDocRef(unitId), { bhkType: trimmedBhk });
+      }
+
+      await batch.commit();
+      navigation.goBack();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not add the tenant. Try again.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Screen>
+      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        {unit ? (
+          <ThemedText variant="muted" style={{ marginBottom: theme.spacing.md }}>
+            {`Unit ${unit.label}${unit.bhkType ? ` · ${unit.bhkType}` : ''}`}
+          </ThemedText>
+        ) : null}
+
+        <TextField label="Tenant name" value={tenantName} onChangeText={setTenantName} placeholder="Full name" />
+
+        <TextField
+          label="Phone number"
+          value={phoneDigits}
+          onChangeText={text => setPhoneDigits(text.replace(/\D/g, '').slice(0, 10))}
+          keyboardType="number-pad"
+          maxLength={10}
+          placeholder="98765 43210"
+          prefix={
+            <ThemedText variant="body" style={{ marginRight: theme.spacing.sm }}>
+              {COUNTRY_CODE}
+            </ThemedText>
+          }
+        />
+
+        <DateField label="Move-in date" value={moveInDate} onChangeText={setMoveInDate} />
+
+        <DateField
+          label={forceEnded ? 'Move-out date' : 'Move-out date (optional — leave blank if still renting)'}
+          value={moveOutDate}
+          onChangeText={setMoveOutDate}
+        />
+
+        <TextField
+          label="Unit type (optional)"
+          value={displayBhkType}
+          onChangeText={setBhkType}
+          placeholder="2 BHK"
+        />
+
+        <TextField
+          label="Rent due day of month"
+          value={dueDay}
+          onChangeText={text => setDueDay(sanitizeDigits(text))}
+          keyboardType="number-pad"
+          maxLength={2}
+        />
+
+        <TextField
+          label="Monthly rent (₹)"
+          value={rent}
+          onChangeText={text => setRent(sanitizeDecimal(text))}
+          keyboardType="decimal-pad"
+          placeholder="18000"
+        />
+
+        <TextField
+          label="Security deposit (₹)"
+          value={deposit}
+          onChangeText={text => setDeposit(sanitizeDecimal(text))}
+          keyboardType="decimal-pad"
+          placeholder="54000"
+        />
+
+        {error ? (
+          <ThemedText variant="error" style={{ marginTop: theme.spacing.md }}>
+            {error}
+          </ThemedText>
+        ) : null}
+
+        <ThemedButton
+          title={saving ? 'Saving…' : 'Save tenant'}
+          onPress={handleSave}
+          disabled={!canSubmit}
+        />
+      </ScrollView>
+    </Screen>
+  );
+}
