@@ -1,6 +1,7 @@
+import { useMemo, useState } from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { StyleSheet, View } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
 import { SetRecoveryScreen } from '@features/auth/SetRecoveryScreen';
 import { TenantHomeScreen } from '@features/tenant/TenantHomeScreen';
 import { AddPersonalExpenseScreen } from '@features/tenant/AddPersonalExpenseScreen';
@@ -11,6 +12,10 @@ import { IssueListScreen } from '@features/repairs/IssueListScreen';
 import { ReportIssueScreen } from '@features/repairs/ReportIssueScreen';
 import { RepairDetailScreen } from '@features/repairs/RepairDetailScreen';
 import { LedgerScreen } from '@features/tenancy/LedgerScreen';
+import { asUserId } from '@domain/ids';
+import { userDocRef } from '@data/refs';
+import { useDoc } from '@data/hooks/useDoc';
+import { becomeOwner } from '@lib/functions';
 import { useTheme } from '@ui/ThemeProvider';
 import { DefaultTabToggle, useTenantDefaultTab } from '@ui/components/DefaultTabToggle';
 import { Icon, type IconName } from '@ui/components/Icon';
@@ -88,7 +93,71 @@ function DefaultTabSettingRow() {
   );
 }
 
-function MoreStackNavigator({ canSwitch, onSwitchRole }: { canSwitch: boolean; onSwitchRole: () => void }) {
+/** The symmetric counterpart to a dual-role owner's "Switch to tenant view"
+ *  — a tenant who also owns a place to rent out (e.g. they rent where they
+ *  live, but just bought a second property) grants themselves the owner
+ *  role here. Shown only while they don't already have it (`!canSwitch`) —
+ *  once it lands, `canSwitch` flips true on its own via the live user-doc
+ *  listener in AppNavigator, and MoreScreen's own "Switch to owner view"
+ *  button (passed in below) takes over as the way back and forth.
+ *
+ *  Owner recovery (phone+PIN) is mandatory for every owner. A tenant
+ *  without one yet goes to the `BecomeOwner` screen, which grants the role
+ *  in the same write as the PIN — so they can back out of it freely, with
+ *  nothing saved. A tenant who already set one (optional for tenants)
+ *  needs no form, just a confirm before the one-line `becomeOwner` grant. */
+function BecomeOwnerRow({ uid, onSetUpRecovery }: { uid: string; onSetUpRecovery: () => void }) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const userRef = useMemo(() => userDocRef(asUserId(uid)), [uid]);
+  const { data: userDoc } = useDoc(userRef);
+  const hasRecovery = userDoc?.recoveryPhone !== undefined;
+
+  async function doBecomeOwner() {
+    setSaving(true);
+    setError(null);
+    try {
+      await becomeOwner();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not do that. Try again.');
+      setSaving(false);
+    }
+    // No `finally`: on success, `canSwitch` flips and this row unmounts.
+  }
+
+  function handlePress() {
+    if (!hasRecovery) {
+      onSetUpRecovery();
+      return;
+    }
+    Alert.alert('Become an owner too?', 'You can switch between owner and tenant views from More afterwards.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Continue', onPress: doBecomeOwner },
+    ]);
+  }
+
+  return (
+    <View>
+      <ThemedButton
+        title={saving ? 'Setting up…' : 'Become an owner too'}
+        onPress={handlePress}
+        variant="secondary"
+        disabled={saving}
+      />
+      {error ? <ThemedText variant="error">{error}</ThemedText> : null}
+    </View>
+  );
+}
+
+function MoreStackNavigator({
+  uid,
+  canSwitch,
+  onSwitchRole,
+}: {
+  uid: string;
+  canSwitch: boolean;
+  onSwitchRole: () => void;
+}) {
   const theme = useTheme();
   return (
     <MoreStack.Navigator>
@@ -106,12 +175,18 @@ function MoreStackNavigator({ canSwitch, onSwitchRole }: { canSwitch: boolean; o
                   onPress={() => props.navigation.navigate('ChangeRecovery')}
                   variant="secondary"
                 />
+                {canSwitch ? null : (
+                  <BecomeOwnerRow uid={uid} onSetUpRecovery={() => props.navigation.navigate('BecomeOwner')} />
+                )}
               </View>
             }
           />
         )}
       </MoreStack.Screen>
       <MoreStack.Screen name="ChangeRecovery" component={SetRecoveryScreen} options={{ title: 'Account recovery' }} />
+      <MoreStack.Screen name="BecomeOwner" options={{ title: 'Become an owner' }}>
+        {props => <SetRecoveryScreen navigation={props.navigation} becomeOwner />}
+      </MoreStack.Screen>
     </MoreStack.Navigator>
   );
 }
@@ -141,7 +216,7 @@ export function TenantTabs({ uid, canSwitch, onSwitchRole }: Props) {
         {() => <ExpensesStackNavigator uid={uid} />}
       </Tab.Screen>
       <Tab.Screen name="More" options={{ title: 'More', tabBarIcon: MORE_ICON }}>
-        {() => <MoreStackNavigator canSwitch={canSwitch} onSwitchRole={onSwitchRole} />}
+        {() => <MoreStackNavigator uid={uid} canSwitch={canSwitch} onSwitchRole={onSwitchRole} />}
       </Tab.Screen>
     </Tab.Navigator>
   );

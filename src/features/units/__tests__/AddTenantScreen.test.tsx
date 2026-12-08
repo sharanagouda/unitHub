@@ -5,7 +5,7 @@ import { onSnapshot, writeBatch } from '@react-native-firebase/firestore';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
 import { installFakeFirestore } from '../../testUtils/fakeFirestore';
-import { fakeUnit } from '../../testUtils/fixtures';
+import { fakeFloor, fakeUnit } from '../../testUtils/fixtures';
 import { TestProviders } from '../../testUtils/providers';
 import { AddTenantScreen } from '../AddTenantScreen';
 
@@ -166,6 +166,22 @@ describe('AddTenantScreen', () => {
       // field label always contains that too; check for the specific
       // context line's wording instead.
       expect(allText(renderer)).not.toContain('Unit 101');
+    });
+
+    it('prefixes the floor label once the unit has one, so it\'s clear which floor this is', () => {
+      // A distinct unit id on purpose — the later "unit type" describe block
+      // has a test that renders 'unit-101' with no installFakeFirestore call
+      // of its own, implicitly relying on whatever the onSnapshot mock was
+      // last left resolving (a known fragility of this mock, not something
+      // to fix here) — reusing 'unit-101' here would leave that unit
+      // pre-seeded with a bhkType, silently breaking that later test's own
+      // "value changed" assumption.
+      installFakeFirestore({
+        units: [fakeUnit({ id: 'unit-with-floor', label: '101', bhkType: '2 BHK', floorId: 'floor1' })],
+        floors: [fakeFloor({ id: 'floor1', label: 'Ground Floor' })],
+      });
+      const { renderer } = renderScreen('unit-with-floor');
+      expect(allText(renderer)).toContain('Ground Floor · Unit 101 · 2 BHK');
     });
   });
 

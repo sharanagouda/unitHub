@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { signInWithCustomToken } from '@react-native-firebase/auth';
 import { chooseRole } from '@lib/useAuthBootstrap';
@@ -9,6 +9,7 @@ import { Screen } from '@ui/components/Screen';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
 import { RecoverAccountScreen } from './RecoverAccountScreen';
+import { SetRecoveryScreen } from './SetRecoveryScreen';
 
 // scripts/seed-emulator.mjs's fixed uids — only reachable via
 // devSignInAsSeed, which refuses to run outside the Functions emulator
@@ -22,7 +23,11 @@ const SEED_ACCOUNTS: readonly { uid: string; label: string }[] = [
 
 /**
  * Shown once, right after the automatic anonymous sign-in, to a brand-new
- * account with no `users/{uid}` doc yet. No navigation on success —
+ * account with no `users/{uid}` doc yet. "I'm a Tenant" writes the role
+ * directly; "I'm an Owner" writes nothing yet — it opens SetRecoveryScreen
+ * in `becomeOwner` mode, which grants the role in the same server write as
+ * the mandatory recovery PIN, so "Back" from there returns here with the
+ * account still role-less. No navigation on success either way —
  * `useAuthBootstrap`'s live listener on that doc picks up the write and
  * RootNavigator swaps content on its own, same precedent as
  * PhoneSignInScreen.verify() used to rely on for native phone auth.
@@ -30,21 +35,26 @@ const SEED_ACCOUNTS: readonly { uid: string; label: string }[] = [
 export function RoleSelectScreen() {
   const theme = useTheme();
   const [recovering, setRecovering] = useState(false);
-  const [choosing, setChoosing] = useState<'owner' | 'tenant' | null>(null);
+  const [settingUpOwner, setSettingUpOwner] = useState(false);
+  const backToRoleChoice = useCallback(() => setSettingUpOwner(false), []);
+  const [choosing, setChoosing] = useState<'tenant' | null>(null);
   const [devBusy, setDevBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   if (recovering) {
     return <RecoverAccountScreen onBack={() => setRecovering(false)} />;
   }
+  if (settingUpOwner) {
+    return <SetRecoveryScreen becomeOwner onBack={backToRoleChoice} />;
+  }
 
-  async function pick(role: 'owner' | 'tenant') {
+  async function pickTenant() {
     const uid = authInstance().currentUser?.uid;
     if (!uid) return;
-    setChoosing(role);
+    setChoosing('tenant');
     setError(null);
     try {
-      await chooseRole(uid, role);
+      await chooseRole(uid, 'tenant');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save that. Try again.');
       setChoosing(null);
@@ -64,7 +74,7 @@ export function RoleSelectScreen() {
   }
 
   return (
-    <Screen>
+    <Screen topInset>
       <View style={{ flex: 1, justifyContent: 'center', gap: theme.spacing.md }}>
         <ThemedText variant="title" style={{ textAlign: 'center', marginBottom: theme.spacing.lg }}>
           Welcome to UnitHub
@@ -74,13 +84,16 @@ export function RoleSelectScreen() {
         </ThemedText>
 
         <ThemedButton
-          title={choosing === 'owner' ? 'Setting up…' : "I'm an Owner"}
-          onPress={() => pick('owner')}
+          title="I'm an Owner"
+          onPress={() => {
+            setError(null);
+            setSettingUpOwner(true);
+          }}
           disabled={choosing !== null}
         />
         <ThemedButton
           title={choosing === 'tenant' ? 'Setting up…' : "I'm a Tenant"}
-          onPress={() => pick('tenant')}
+          onPress={pickTenant}
           disabled={choosing !== null}
           variant="secondary"
         />

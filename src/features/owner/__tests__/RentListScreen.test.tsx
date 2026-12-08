@@ -6,7 +6,7 @@ import type { OwnerRentStackParamList } from '@navigation/types';
 import { Badge } from '@ui/components/Badge';
 import { ThemedText } from '@ui/components/ThemedText';
 import { installFakeFirestore } from '../../testUtils/fakeFirestore';
-import { fakePayment, fakeRentPeriod, fakeTenancy } from '../../testUtils/fixtures';
+import { fakeFloor, fakePayment, fakeProperty, fakeRentPeriod, fakeTenancy, fakeUnit } from '../../testUtils/fixtures';
 import { TestProviders } from '../../testUtils/providers';
 import { RentListScreen } from '../RentListScreen';
 
@@ -286,6 +286,69 @@ describe('RentListScreen', () => {
       });
       const { renderer } = renderRentList();
       expect(badgeLabels(renderer)).toEqual(expect.arrayContaining(['Paid', 'Ended']));
+    });
+  });
+
+  describe('location label', () => {
+    it('shows floor + unit + BHK on each row, so two tenants sharing a name are still distinguishable', () => {
+      installFakeFirestore({
+        tenancies: [
+          fakeTenancy({ id: 't1', tenantName: 'Rahul', unitId: 'unit1' }),
+          fakeTenancy({ id: 't2', tenantName: 'Rahul', unitId: 'unit2' }),
+        ],
+        rentPeriods: [],
+        units: [
+          fakeUnit({ id: 'unit1', propertyId: 'prop1', floorId: 'floor1', label: '101', bhkType: '1 BHK' }),
+          fakeUnit({ id: 'unit2', propertyId: 'prop1', floorId: 'floor2', label: '201', bhkType: '2 BHK' }),
+        ],
+        floors: [
+          fakeFloor({ id: 'floor1', propertyId: 'prop1', label: 'Ground Floor' }),
+          fakeFloor({ id: 'floor2', propertyId: 'prop1', label: '1st Floor' }),
+        ],
+        properties: [fakeProperty({ id: 'prop1' })],
+      });
+      const { renderer } = renderRentList();
+      const text = allText(renderer);
+      expect(text).toContain('Ground Floor · 101 · 1 BHK');
+      expect(text).toContain('1st Floor · 201 · 2 BHK');
+    });
+
+    it('omits the property name when the owner has only one property', () => {
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ id: 't1', tenantName: 'Rahul', unitId: 'unit1' })],
+        rentPeriods: [],
+        units: [fakeUnit({ id: 'unit1', propertyId: 'prop1', floorId: 'floor1', label: '101' })],
+        floors: [fakeFloor({ id: 'floor1', propertyId: 'prop1', label: 'Ground Floor' })],
+        properties: [fakeProperty({ id: 'prop1', name: 'Shanti Residency' })],
+      });
+      const { renderer } = renderRentList();
+      expect(allText(renderer)).not.toContain('Shanti Residency');
+    });
+
+    it('prefixes the property name once the owner has more than one, so two houses never read as merged', () => {
+      installFakeFirestore({
+        tenancies: [
+          fakeTenancy({ id: 't1', tenantName: 'Rahul', unitId: 'unit1' }),
+          fakeTenancy({ id: 't2', tenantName: 'Priya', unitId: 'unit2' }),
+        ],
+        rentPeriods: [],
+        units: [
+          fakeUnit({ id: 'unit1', propertyId: 'prop1', floorId: 'floor1', label: '101' }),
+          fakeUnit({ id: 'unit2', propertyId: 'prop2', floorId: 'floor2', label: '101' }),
+        ],
+        floors: [
+          fakeFloor({ id: 'floor1', propertyId: 'prop1', label: 'Ground Floor' }),
+          fakeFloor({ id: 'floor2', propertyId: 'prop2', label: 'Ground Floor' }),
+        ],
+        properties: [
+          fakeProperty({ id: 'prop1', name: 'Shanti Residency' }),
+          fakeProperty({ id: 'prop2', name: 'Green Park' }),
+        ],
+      });
+      const { renderer } = renderRentList();
+      const text = allText(renderer);
+      expect(text).toContain('Shanti Residency · Ground Floor · 101');
+      expect(text).toContain('Green Park · Ground Floor · 101');
     });
   });
 });

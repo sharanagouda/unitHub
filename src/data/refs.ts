@@ -158,6 +158,14 @@ export const floorDocRef = (id: FloorId): DocumentReference<FloorDoc> => doc(flo
 export const floorsByProperty = (propertyId: PropertyId, ownerId: UserId): Query<FloorDoc> =>
   query(floorsCol(), where('propertyId', '==', propertyId), where('ownerId', '==', ownerId));
 
+/** Every floor across all of this owner's properties — symmetric with
+ *  `unitsByOwner`. Used by RentListScreen to label each tenancy row with its
+ *  floor/unit (and property, once there's more than one), so two tenancies
+ *  — same tenant name, or just two different units — never read as the same
+ *  row. */
+export const floorsByOwner = (ownerId: UserId): Query<FloorDoc> =>
+  query(floorsCol(), where('ownerId', '==', ownerId));
+
 // --- units -------------------------------------------------------------
 
 export const unitsCol = (): CollectionReference<UnitDoc> =>

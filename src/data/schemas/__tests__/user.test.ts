@@ -61,4 +61,14 @@ describe('userDocSchema', () => {
     });
     expect(parsed.recoveryLockedUntil?.toDate()).toEqual(new Date('2026-04-01'));
   });
+
+  it('parses a user with no timezoneOffsetMinutes at all — a doc that predates the field', () => {
+    const parsed = userDocSchema.parse({ id: 'u1', roles: ['owner'] });
+    expect(parsed.timezoneOffsetMinutes).toBeUndefined();
+  });
+
+  it('parses a user with a timezoneOffsetMinutes set', () => {
+    const parsed = userDocSchema.parse({ id: 'u1', roles: ['owner'], timezoneOffsetMinutes: 240 });
+    expect(parsed.timezoneOffsetMinutes).toBe(240);
+  });
 });

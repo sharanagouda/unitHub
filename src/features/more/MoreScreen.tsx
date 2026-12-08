@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { signOut } from '@react-native-firebase/auth';
 import { updateDoc } from '@react-native-firebase/firestore';
 import { asUserId } from '@domain/ids';
@@ -7,6 +7,7 @@ import { userDocRef } from '@data/refs';
 import { useDoc } from '@data/hooks/useDoc';
 import { authInstance } from '@lib/auth';
 import { formatIndianPhone } from '@lib/authErrors';
+import { deleteAccount } from '@lib/functions';
 import { useTheme } from '@ui/ThemeProvider';
 import { Icon } from '@ui/components/Icon';
 import { Screen } from '@ui/components/Screen';
@@ -47,6 +48,8 @@ export function MoreScreen({ canSwitchRole, switchRoleLabel, onSwitchRole, extra
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editingName, setEditingName] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const displayName = name ?? userDoc?.name ?? '';
   const canSaveName = displayName.trim().length > 0 && !saving;
@@ -68,6 +71,34 @@ export function MoreScreen({ canSwitchRole, switchRoleLabel, onSwitchRole, extra
     } finally {
       setSaving(false);
     }
+  }
+
+  async function doDeleteAccount() {
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await deleteAccount();
+      // The Auth user no longer exists server-side; signing out locally
+      // lets useAuthUser start a fresh anonymous session (→ role choice).
+      await signOut(authInstance()).catch(() => {});
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'Could not delete your account. Try again.');
+      setDeleting(false);
+    }
+  }
+
+  function confirmDeleteAccount() {
+    const isOwner = userDoc?.roles.includes('owner') ?? false;
+    Alert.alert(
+      'Delete your account?',
+      isOwner
+        ? 'This permanently deletes your account and all your properties, units, tenants, rent records, expenses, issues and photos. Your tenants will lose access to that history too. This cannot be undone.'
+        : 'This permanently deletes your account, your personal expenses and the issues you reported. Your landlord keeps their own rent records. This cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: doDeleteAccount },
+      ],
+    );
   }
 
   const labelStyle = { marginTop: theme.spacing.md, marginBottom: theme.spacing.xs };
@@ -94,7 +125,7 @@ export function MoreScreen({ canSwitchRole, switchRoleLabel, onSwitchRole, extra
               value={displayName}
               onChangeText={setName}
               placeholder="Your name"
-              style={{ ...labelStyle, flex: 1 }}
+              style={{ marginTop: theme.spacing.md, flex: 1 }}
             />
             <Pressable
               onPress={handleSaveName}
@@ -102,7 +133,13 @@ export function MoreScreen({ canSwitchRole, switchRoleLabel, onSwitchRole, extra
               hitSlop={8}
               style={({ pressed }) => [
                 styles.saveNameButton,
-                { backgroundColor: theme.colors.primary, opacity: !canSaveName ? 0.4 : pressed ? 0.8 : 1 },
+                // Matches TextField's own default marginBottom exactly (left
+                // unoverridden above) — flex-end on the row then aligns each
+                // sibling's own *box* bottom, margin included, so giving both
+                // the same trailing margin is what makes their visible
+                // content (the circle vs. the input's own border) land on
+                // the same line, rather than guessing a pixel offset.
+                { marginBottom: theme.spacing.md, backgroundColor: theme.colors.primary, opacity: !canSaveName ? 0.4 : pressed ? 0.8 : 1 },
               ]}
             >
               <Icon name="check" size={20} color={theme.colors.onPrimary} />
@@ -139,8 +176,24 @@ export function MoreScreen({ canSwitchRole, switchRoleLabel, onSwitchRole, extra
 
         <View style={{ marginTop: theme.spacing.lg, gap: theme.spacing.sm }}>
           {canSwitchRole ? <ThemedButton title={switchRoleLabel} onPress={onSwitchRole} variant="secondary" /> : null}
-          <ThemedButton title="Sign out" onPress={() => signOut(authInstance())} variant="danger" />
+          <ThemedButton title="Sign out" onPress={() => signOut(authInstance())} variant="danger" disabled={deleting} />
         </View>
+
+        <Pressable
+          onPress={confirmDeleteAccount}
+          disabled={deleting}
+          hitSlop={8}
+          style={[styles.deleteLink, { marginTop: theme.spacing.lg }]}
+        >
+          <ThemedText variant="label" style={{ color: theme.colors.danger }}>
+            {deleting ? 'Deleting account…' : 'Delete account'}
+          </ThemedText>
+        </Pressable>
+        {deleteError ? (
+          <ThemedText variant="error" style={{ marginTop: theme.spacing.sm, textAlign: 'center' }}>
+            {deleteError}
+          </ThemedText>
+        ) : null}
 
         <ThemedText variant="muted" style={styles.version}>
           {/* require(), not a static import: there's no resolveJsonModule
@@ -155,6 +208,7 @@ export function MoreScreen({ canSwitchRole, switchRoleLabel, onSwitchRole, extra
 
 const styles = StyleSheet.create({
   version: { textAlign: 'center', marginTop: 24, marginBottom: 8 },
+  deleteLink: { alignSelf: 'center' },
   themeRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   nameRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   nameText: { flex: 1 },

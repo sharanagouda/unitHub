@@ -7,12 +7,19 @@ import { useTheme } from '../ThemeProvider';
  * A themed full-bleed container. Screens that need scrolling bring their own
  * ScrollView inside this — kept deliberately dumb.
  *
- * Only the bottom/left/right safe-area insets are applied here — not top.
- * Every screen in the app renders under a native-stack header, which already
- * accounts for the top inset (status bar / notch); adding it again here
- * would double that gap. Bottom matters on its own: without it, content (a
- * bottom-anchored button, the last row of a list) can sit under the home
- * indicator / gesture bar, which the header never protects against.
+ * By default, only the bottom/left/right safe-area insets are applied — not
+ * top. Every screen in the normal app renders under a native-stack header,
+ * which already accounts for the top inset (status bar / notch); adding it
+ * again here would double that gap. Bottom matters on its own: without it,
+ * content (a bottom-anchored button, the last row of a list) can sit under
+ * the home indicator / gesture bar, which the header never protects
+ * against.
+ *
+ * Pass `topInset` for the handful of screens RootNavigator renders directly
+ * with no stack/header above them at all (RoleSelectScreen,
+ * RecoverAccountScreen, SetRecoveryScreen's mandatory bootstrap path,
+ * CenteredMessage) — without it, their own title text collides with the
+ * status bar / notch instead of sitting below it.
  *
  * `KeyboardAvoidingView` wraps every screen here, not just the ones that
  * currently have a text field — so a form added later doesn't need to
@@ -21,12 +28,12 @@ import { useTheme } from '../ThemeProvider';
  * a second adjustment here would just double the gap, the same reason the
  * top inset is skipped above.
  */
-export function Screen({ children }: { children: ReactNode }) {
+export function Screen({ children, topInset = false }: { children: ReactNode; topInset?: boolean }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const style = {
     backgroundColor: theme.colors.background,
-    paddingTop: theme.sizes.screenMargin,
+    paddingTop: topInset ? Math.max(insets.top, theme.sizes.screenMargin) : theme.sizes.screenMargin,
     paddingBottom: Math.max(insets.bottom, theme.sizes.screenMargin),
     paddingLeft: Math.max(insets.left, theme.sizes.screenMargin),
     paddingRight: Math.max(insets.right, theme.sizes.screenMargin),

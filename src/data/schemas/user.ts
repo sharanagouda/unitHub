@@ -27,6 +27,16 @@ const rawUserDocSchema = z.object({
   recoveryPinSalt: z.string().optional(),
   recoveryAttempts: z.number().int().optional(),
   recoveryLockedUntil: zTimestamp.nullable().optional(),
+
+  // Optional, same predates-the-field convention as every other field
+  // here — undefined resolves to IST (+330), this app's original and
+  // still-default timezone (@domain/dates' IST_OFFSET_MS). Account-wide,
+  // not per-property: RentListScreen/OwnerHomeScreen already aggregate
+  // "this month" across every one of an owner's properties with a single
+  // todayIST() call, which a per-property timezone would break. Not yet
+  // read anywhere — @domain/dates still hardcodes IST_OFFSET_MS; wiring
+  // this field through todayIST()'s call sites is tracked separately.
+  timezoneOffsetMinutes: z.number().int().optional(),
 });
 
 // See ExactOptional's doc comment: retypes the schema's output without

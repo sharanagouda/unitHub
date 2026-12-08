@@ -45,15 +45,26 @@ function saveButton(renderer: ReactTestRenderer): ReactTestInstance {
   return button;
 }
 
+// Inputs in render order: unit label (optional), type (mandatory), meter number (optional).
+const LABEL = 0;
+const TYPE = 1;
+const METER = 2;
+
 describe('AddUnitScreen', () => {
   beforeEach(() => {
     fakeAuth.currentUser = { uid: 'owner1' };
     jest.mocked(writeBatch).mockReturnValue(fakeBatch() as unknown as ReturnType<typeof writeBatch>);
   });
 
-  it('disables "Save unit" until a label is entered', () => {
+  it('disables "Save unit" until a type is entered', () => {
     const { renderer } = renderScreen();
     expect(saveButton(renderer).props.disabled).toBe(true);
+
+    act(() => inputAt(renderer, LABEL).props.onChangeText('101'));
+    expect(saveButton(renderer).props.disabled).toBe(true); // label alone isn't enough
+
+    act(() => inputAt(renderer, TYPE).props.onChangeText('2 BHK'));
+    expect(saveButton(renderer).props.disabled).toBe(false);
   });
 
   it('creates a unit under the route’s property/floor, with no meter, and navigates back', async () => {
@@ -61,7 +72,8 @@ describe('AddUnitScreen', () => {
     jest.mocked(writeBatch).mockReturnValue(batch as unknown as ReturnType<typeof writeBatch>);
     const { renderer, navigation } = renderScreen('prop1', 'floor1');
 
-    act(() => inputAt(renderer, 0).props.onChangeText('101'));
+    act(() => inputAt(renderer, LABEL).props.onChangeText('101'));
+    act(() => inputAt(renderer, TYPE).props.onChangeText('2 BHK'));
 
     await act(async () => {
       await saveButton(renderer).props.onPress();
@@ -75,23 +87,38 @@ describe('AddUnitScreen', () => {
         propertyId: 'prop1',
         floorId: 'floor1',
         label: '101',
+        bhkType: '2 BHK',
         meterId: null,
         status: 'active',
       }),
     );
-    const [unitCall] = batch.set.mock.calls;
-    expect(unitCall?.[1].bhkType).toBeUndefined();
     expect(batch.commit).toHaveBeenCalled();
     expect(navigation.goBack).toHaveBeenCalled();
   });
 
-  it('saves a trimmed bhkType when a unit type is entered', async () => {
+  it('defaults the label to the type when the label is left blank', async () => {
     const batch = fakeBatch();
     jest.mocked(writeBatch).mockReturnValue(batch as unknown as ReturnType<typeof writeBatch>);
     const { renderer } = renderScreen('prop1', 'floor1');
 
-    act(() => inputAt(renderer, 0).props.onChangeText('101'));
-    act(() => inputAt(renderer, 1).props.onChangeText('  2 BHK  '));
+    act(() => inputAt(renderer, TYPE).props.onChangeText('2 BHK'));
+
+    await act(async () => {
+      await saveButton(renderer).props.onPress();
+    });
+
+    const [unitCall] = batch.set.mock.calls;
+    expect(unitCall?.[1].label).toBe('2 BHK');
+    expect(unitCall?.[1].bhkType).toBe('2 BHK');
+  });
+
+  it('saves a trimmed bhkType', async () => {
+    const batch = fakeBatch();
+    jest.mocked(writeBatch).mockReturnValue(batch as unknown as ReturnType<typeof writeBatch>);
+    const { renderer } = renderScreen('prop1', 'floor1');
+
+    act(() => inputAt(renderer, LABEL).props.onChangeText('101'));
+    act(() => inputAt(renderer, TYPE).props.onChangeText('  2 BHK  '));
 
     await act(async () => {
       await saveButton(renderer).props.onPress();
@@ -106,8 +133,9 @@ describe('AddUnitScreen', () => {
     jest.mocked(writeBatch).mockReturnValue(batch as unknown as ReturnType<typeof writeBatch>);
     const { renderer, navigation } = renderScreen('prop1', 'floor1');
 
-    act(() => inputAt(renderer, 0).props.onChangeText('101'));
-    act(() => inputAt(renderer, 2).props.onChangeText('RR-999'));
+    act(() => inputAt(renderer, LABEL).props.onChangeText('101'));
+    act(() => inputAt(renderer, TYPE).props.onChangeText('2 BHK'));
+    act(() => inputAt(renderer, METER).props.onChangeText('RR-999'));
 
     await act(async () => {
       await saveButton(renderer).props.onPress();
@@ -129,7 +157,7 @@ describe('AddUnitScreen', () => {
     jest.mocked(writeBatch).mockReturnValue(batch as unknown as ReturnType<typeof writeBatch>);
     const { renderer, navigation } = renderScreen();
 
-    act(() => inputAt(renderer, 0).props.onChangeText('101'));
+    act(() => inputAt(renderer, TYPE).props.onChangeText('2 BHK'));
 
     await act(async () => {
       await saveButton(renderer).props.onPress();

@@ -4,11 +4,19 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { asTenancyId, asUserId } from '@domain/ids';
 import { formatCalendarDate, todayIST, toPeriodKey, type CalendarDate } from '@domain/dates';
 import { tenancyRentBucket, tenancyRentRow } from '@domain/rent/status';
-import { rentPaymentsByOwner, rentPeriodsByOwner, tenanciesByOwner } from '@data/refs';
+import {
+  floorsByOwner,
+  propertiesByOwner,
+  rentPaymentsByOwner,
+  rentPeriodsByOwner,
+  tenanciesByOwner,
+  unitsByOwner,
+} from '@data/refs';
 import { useCollection } from '@data/hooks/useCollection';
 import { CenteredMessage } from '@navigation/CenteredMessage';
 import type { OwnerRentStackParamList } from '@navigation/types';
 import { useTheme } from '@ui/ThemeProvider';
+import { unitLabel } from '@ui/unitLabel';
 import { OfflineBanner } from '@ui/components/OfflineBanner';
 import { Screen } from '@ui/components/Screen';
 import { ThemedText } from '@ui/components/ThemedText';
@@ -64,6 +72,13 @@ export function RentListScreen({ navigation, uid }: Props) {
   const { data: tenancies, loading, error, fromCache } = useCollection(useMemo(() => tenanciesByOwner(ownerId), [ownerId]));
   const { data: periods } = useCollection(useMemo(() => rentPeriodsByOwner(ownerId), [ownerId]));
   const { data: payments } = useCollection(useMemo(() => rentPaymentsByOwner(ownerId), [ownerId]));
+  // Additive only, for locationLabel below — never gates this screen's own
+  // loading/error, same reasoning as LedgerScreen's unit/meter/property
+  // fetches: a tenancy row is still useful before these resolve, just
+  // without its floor/unit line for a moment.
+  const { data: units } = useCollection(useMemo(() => unitsByOwner(ownerId), [ownerId]));
+  const { data: floors } = useCollection(useMemo(() => floorsByOwner(ownerId), [ownerId]));
+  const { data: properties } = useCollection(useMemo(() => propertiesByOwner(ownerId), [ownerId]));
 
   if (loading && tenancies.length === 0) {
     return <CenteredMessage text="Loading your tenancies…" />;
@@ -91,6 +106,24 @@ export function RentListScreen({ navigation, uid }: Props) {
       if (p.tenancyId === tenancyId && (!latest || p.paidOn > latest)) latest = p.paidOn;
     }
     return latest ? `Last paid ${formatCalendarDate(latest)}` : undefined;
+  }
+
+  // "Shanti Residency · Ground Floor · Unit 12 · 2 BHK" — this list spans
+  // every property an owner has (tenanciesByOwner, not scoped to one), so
+  // two tenants named the same, or just two different units, would
+  // otherwise be indistinguishable rows. The property name only appears
+  // once there's more than one — same "only show when ambiguous" rule
+  // OwnerHomeScreen's own property chip row already follows.
+  function locationLabel(tenancyId: string): string | undefined {
+    const tenancy = tenancies.find(t => t.id === tenancyId);
+    const unit = tenancy ? units.find(u => u.id === tenancy.unitId) : undefined;
+    const floor = unit?.floorId ? floors.find(f => f.id === unit.floorId) : undefined;
+    const property = unit ? properties.find(p => p.id === unit.propertyId) : undefined;
+    const unitLine = unit ? unitLabel(unit) : undefined;
+    const parts = [properties.length > 1 ? property?.name : undefined, floor?.label, unitLine].filter(
+      (s): s is string => s !== undefined,
+    );
+    return parts.length > 0 ? parts.join(' · ') : undefined;
   }
 
   const emptyTitle =
@@ -124,6 +157,7 @@ export function RentListScreen({ navigation, uid }: Props) {
         emptyTitle={emptyTitle}
         emptyMessage={emptyMessage}
         subtitleExtra={lastPaidLabel}
+        locationLabel={locationLabel}
         statusRow={id => tenancyRentRow(asTenancyId(id), thisMonthKey, periods, payments)}
       />
     </Screen>

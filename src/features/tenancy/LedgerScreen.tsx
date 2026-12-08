@@ -25,6 +25,7 @@ import { ensureRentPeriods } from '@data/ensureRentPeriods';
 import { useCollection } from '@data/hooks/useCollection';
 import { useDoc } from '@data/hooks/useDoc';
 import { authInstance } from '@lib/auth';
+import { formatIndianPhone } from '@lib/authErrors';
 import { promptCallOrShare } from '@lib/phoneActions';
 import { shareCsv } from '@lib/shareCsv';
 import { CenteredMessage } from '@navigation/CenteredMessage';
@@ -160,8 +161,7 @@ export function LedgerView({
   const paymentsQuery = useMemo(() => (viewer ? rentPaymentsByTenancy(tenancyId, viewer) : null), [tenancyId, viewer]);
   const { data: periods, loading: periodsLoading, error: periodsError, fromCache: periodsCached } =
     useCollection(periodsQuery);
-  const { data: payments, loading: paymentsLoading, error: paymentsError, fromCache: paymentsCached } =
-    useCollection(paymentsQuery);
+  const { data: payments, error: paymentsError, fromCache: paymentsCached } = useCollection(paymentsQuery);
 
   // Additive to the info card only — never gate the screen's own
   // loading/error on these, since the ledger's core value (periods/
@@ -191,7 +191,14 @@ export function LedgerView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewerRole, tenancy, periods.length]);
 
-  const loading = tenancyLoading || periodsLoading || paymentsLoading;
+  // payments only colors in paid/pending amounts within an already-rendered
+  // period row below — gating the ledger itself behind it too would mean a
+  // still-pending payments listener could leave "Loading ledger…" on screen
+  // forever even after tenancy+periods had already resolved (the same bug
+  // once in FloorsAccordion — see its own fix for the longer version). A
+  // brand-new tenancy with genuinely zero periods yet, and a tenant opening
+  // their own ledger for the first time, is exactly the case this protects.
+  const loading = tenancyLoading || periodsLoading;
   const error = tenancyError ?? periodsError ?? paymentsError;
   const offline = tenancyCached || periodsCached || paymentsCached || unitCached || meterCached;
 
@@ -261,7 +268,11 @@ export function LedgerView({
               </Pressable>
             ) : null}
           </View>
-          <InfoRow label="Phone" value={tenancy.tenantPhone} onPress={() => promptCallOrShare(tenancy.tenantPhone)} />
+          <InfoRow
+            label="Phone"
+            value={formatIndianPhone(tenancy.tenantPhone)}
+            onPress={() => promptCallOrShare(tenancy.tenantPhone)}
+          />
           <InfoRow label="Move-in" value={formatCalendarDate(tenancy.moveInDate)} />
           <InfoRow label="Deposit paid" value={formatINR(tenancy.depositPaise)} />
           {meter ? <InfoRow label="Meter no." value={meter.rrNumber} /> : null}
@@ -290,7 +301,11 @@ export function LedgerView({
               </ThemedText>
               {ownerUser?.name !== undefined ? <InfoRow label="Name" value={ownerUser.name} /> : null}
               {ownerPhone !== undefined ? (
-                <InfoRow label="Phone" value={ownerPhone} onPress={() => promptCallOrShare(ownerPhone)} />
+                <InfoRow
+                  label="Phone"
+                  value={formatIndianPhone(ownerPhone)}
+                  onPress={() => promptCallOrShare(ownerPhone)}
+                />
               ) : null}
               {property ? <InfoRow label="Address" value={`${property.addressLine}, ${property.city}`} /> : null}
             </>

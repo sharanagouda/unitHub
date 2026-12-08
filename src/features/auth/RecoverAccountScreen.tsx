@@ -45,7 +45,7 @@ export function RecoverAccountScreen({ onBack }: Props) {
   }
 
   return (
-    <Screen>
+    <Screen topInset>
       <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <ThemedText variant="title" style={{ marginBottom: theme.spacing.md }}>
           Recover your account

@@ -88,15 +88,19 @@ describe('PersonalExpenseListScreen', () => {
     expect(text).not.toContain('Auto fare');
   });
 
-  it('reveals an older expense only once the range widens to "All time"', () => {
+  it('reveals an older expense only once the range widens to "All time", and the stat card follows along', () => {
     installFakeFirestore({
-      personalExpenses: [fakePersonalExpense({ id: 'pe1', note: 'Old grocery run', date: OLD_DATE })],
+      personalExpenses: [fakePersonalExpense({ id: 'pe1', note: 'Old grocery run', amountPaise: 500_000, date: OLD_DATE })],
     });
     const { renderer } = renderExpenseList();
     expect(allText(renderer)).not.toContain('Old grocery run');
+    expect(allText(renderer)).toContain('This month spent');
 
     pressChip(renderer, 'All time');
-    expect(allText(renderer)).toContain('Old grocery run');
+    const text = allText(renderer);
+    expect(text).toContain('Old grocery run');
+    expect(text).toContain('All time spent');
+    expect(text).toContain('₹5,000'); // the stat card now includes the old one too
   });
 
   it('navigates to AddExpense when the "Add expense" quick action is pressed', () => {

@@ -88,12 +88,17 @@ export function ExpenseListScreen({ navigation, uid }: Props) {
   }
 
   const todayKey = toPeriodKey(todayIST());
-  const thisMonthSpent = sum(expenses.filter(e => toPeriodKey(e.date) === todayKey).map(e => e.amountPaise));
 
   const filtered = expenses
     .filter(e => (category === 'all' || e.category === category) && inRange(e.date, range, todayKey))
     .slice()
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  // Follows the same filters as the list below it, not hardcoded to "this
+  // month" — switching to "All time" (or a category) updates both the
+  // list and this total together, so there's always a visible sum for
+  // whatever's currently being looked at, including a genuine all-time
+  // total.
+  const filteredSpent = sum(filtered.map(e => e.amountPaise));
 
   return (
     <Screen>
@@ -104,7 +109,7 @@ export function ExpenseListScreen({ navigation, uid }: Props) {
           row) — standalone in a column it collapses to near-zero height,
           so it's wrapped in a row here even though there's just one. */}
       <View style={[styles.statRow, { marginBottom: theme.spacing.md }]}>
-        <StatCard label="This month spent" value={formatINR(thisMonthSpent)} />
+        <StatCard label={`${RANGE_LABEL[range]} spent`} value={formatINR(filteredSpent)} />
       </View>
 
       <ScrollView

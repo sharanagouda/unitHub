@@ -249,6 +249,32 @@ cd functions && npm install
 Needed before `npm run emulators` will actually serve any of the callables,
 and before `firebase deploy --only functions` will work.
 
+### 8. Android release signing
+
+Release builds read `android/keystore.properties` (gitignored, as are
+`*.jks`/`*.keystore`). Create the upload key once and **back it up
+somewhere safe** — losing it means you can't ship updates without a Play
+support reset:
+
+```bash
+keytool -genkeypair -v -storetype PKCS12 -keystore ~/keys/unithub-upload.jks \
+  -alias unithub-upload -keyalg RSA -keysize 2048 -validity 10000
+```
+
+Then create `android/keystore.properties`:
+
+```properties
+storeFile=/Users/<you>/keys/unithub-upload.jks
+storePassword=...
+keyAlias=unithub-upload
+keyPassword=...
+```
+
+Without it, a release build falls back to the debug key (with a Gradle
+warning) — fine for a local `--mode release` run, but Play rejects it.
+Build the store bundle with `cd android && ./gradlew bundleRelease`, and
+enroll in **Play App Signing** on first upload.
+
 ---
 
 ## Layout
@@ -285,10 +311,23 @@ Firestore schema change from quietly altering a rent calculation.
 Everything below runs against the emulator suite only (`demo-unithub`).
 
 ```bash
-npm run emulators   # terminal 1
-npm run seed        # wipes the Auth + Firestore emulators, then loads demo data
-npm start           # Metro
+npm run functions:build   # compile functions/src → functions/lib once
+npm run emulators         # terminal 1
+npm run seed               # wipes the Auth + Firestore emulators, then loads demo data
+npm start                  # Metro
 ```
+
+The Functions emulator serves `functions/lib/index.js` (the compiled output,
+`package.json`'s `main`), not `functions/src` directly — the root
+`npm run emulators` script does not build first. Skipping the build step
+means any callable added or changed since the last build simply doesn't
+exist on the emulator yet, which surfaces client-side as a generic
+`NOT_FOUND` from that callable rather than anything build-related.
+`cd functions && npm run build:watch` keeps it compiling on save while you
+work; the already-running emulator picks up a changed `lib/` file and
+reloads that function on its own. `npm run functions:build` (from the repo
+root) does the same one-off build as above, for when you just need it
+current, not watched.
 
 `npm run seed` (`scripts/seed-emulator.mjs`) creates these fixed-uid accounts
 and a rich Firestore fixture for each. Sign-in itself is anonymous now (no

@@ -1,7 +1,9 @@
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { Alert } from 'react-native';
 import { getAuth, signOut } from '@react-native-firebase/auth';
+import { httpsCallable } from '@react-native-firebase/functions';
 import { updateDoc } from '@react-native-firebase/firestore';
 import { Icon } from '@ui/components/Icon';
 import { ThemedButton } from '@ui/components/ThemedButton';
@@ -189,5 +191,78 @@ describe('MoreScreen', () => {
     const { renderer } = renderMoreScreen();
     const { version } = require('../../../../package.json') as { version: string };
     expect(allText(renderer)).toContain(`v${version}`);
+  });
+
+  describe('delete account', () => {
+    function pressDelete(renderer: ReactTestRenderer) {
+      const node = renderer.root.find(
+        (n: ReactTestInstance) =>
+          typeof n.props.onPress === 'function' && n.findAllByType(ThemedText).some(t => t.props.children === 'Delete account'),
+      );
+      act(() => {
+        (node.props as { onPress: () => void }).onPress();
+      });
+    }
+
+    /** Alert.alert's buttons: [Cancel, Delete]. */
+    function alertButton(text: string) {
+      const buttons = jest.mocked(Alert.alert).mock.calls.at(-1)?.[2] ?? [];
+      const b = buttons.find(x => x.text === text);
+      if (!b?.onPress) throw new Error(`No "${text}" alert button`);
+      return b.onPress;
+    }
+
+    beforeEach(() => {
+      jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    });
+
+    it('warns an owner that their properties and tenants\' history go too', () => {
+      installFakeFirestore({ users: [fakeUser({ id: 'owner1', roles: ['owner'] })] });
+      const { renderer } = renderMoreScreen();
+      pressDelete(renderer);
+      expect(jest.mocked(Alert.alert).mock.calls.at(-1)?.[1]).toContain('all your properties');
+    });
+
+    it('tells a tenant their landlord keeps their own records', () => {
+      installFakeFirestore({ users: [fakeUser({ id: 'owner1', roles: ['tenant'] })] });
+      const { renderer } = renderMoreScreen();
+      pressDelete(renderer);
+      expect(jest.mocked(Alert.alert).mock.calls.at(-1)?.[1]).toContain('landlord keeps');
+    });
+
+    it('does nothing until "Delete" is confirmed', () => {
+      installFakeFirestore({ users: [fakeUser({ id: 'owner1', roles: ['owner'] })] });
+      const { renderer } = renderMoreScreen();
+      pressDelete(renderer);
+      expect(httpsCallable).not.toHaveBeenCalledWith(expect.anything(), 'deleteAccount');
+      expect(signOut).not.toHaveBeenCalled();
+    });
+
+    it('calls deleteAccount then signs out when confirmed', async () => {
+      const mockCallable = jest.fn(() => Promise.resolve({ data: { uid: 'owner1' } }));
+      jest.mocked(httpsCallable).mockReturnValue(mockCallable as unknown as ReturnType<typeof httpsCallable>);
+      installFakeFirestore({ users: [fakeUser({ id: 'owner1', roles: ['owner'] })] });
+      const { renderer } = renderMoreScreen();
+      pressDelete(renderer);
+      await act(async () => {
+        await alertButton('Delete')();
+      });
+      expect(httpsCallable).toHaveBeenCalledWith(expect.anything(), 'deleteAccount');
+      expect(mockCallable).toHaveBeenCalled();
+      expect(signOut).toHaveBeenCalled();
+    });
+
+    it('shows the error and stays signed in when deletion fails', async () => {
+      const mockCallable = jest.fn(() => Promise.reject(new Error('internal')));
+      jest.mocked(httpsCallable).mockReturnValue(mockCallable as unknown as ReturnType<typeof httpsCallable>);
+      installFakeFirestore({ users: [fakeUser({ id: 'owner1', roles: ['owner'] })] });
+      const { renderer } = renderMoreScreen();
+      pressDelete(renderer);
+      await act(async () => {
+        await alertButton('Delete')();
+      });
+      expect(allText(renderer)).toContain('internal');
+      expect(signOut).not.toHaveBeenCalled();
+    });
   });
 });

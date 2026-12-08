@@ -4,11 +4,12 @@ import { serverTimestamp, Timestamp, doc } from '@react-native-firebase/firestor
 import { asTenancyId, asUnitId, asUserId } from '@domain/ids';
 import { addDays, calendarDate, todayIST } from '@domain/dates';
 import { rupees } from '@domain/money';
-import { newBatch, tenanciesCol, unitDocRef } from '@data/refs';
+import { floorDocRef, newBatch, tenanciesCol, unitDocRef } from '@data/refs';
 import { useDoc } from '@data/hooks/useDoc';
 import { authInstance } from '@lib/auth';
 import { useTheme } from '@ui/ThemeProvider';
 import { sanitizeDecimal, sanitizeDigits } from '@ui/sanitizeInput';
+import { unitLabel } from '@ui/unitLabel';
 import { Screen } from '@ui/components/Screen';
 import { DateField } from '@ui/components/DateField';
 import { TextField } from '@ui/components/TextField';
@@ -49,6 +50,10 @@ export function AddTenantScreen({ route, navigation }: Props) {
   // never gates this screen's own loading — a unit this form is reachable
   // for always already exists.
   const { data: unit } = useDoc(useMemo(() => unitDocRef(unitId), [unitId]));
+  // Additive-only too — just for the floor line below, so whichever path
+  // got you here (the dashboard's quick action, or a specific floor's own
+  // "+" row) you can confirm you're on the unit you meant.
+  const { data: floor } = useDoc(useMemo(() => (unit?.floorId ? floorDocRef(unit.floorId) : null), [unit]));
 
   const [tenantName, setTenantName] = useState('');
   const [phoneDigits, setPhoneDigits] = useState('');
@@ -140,7 +145,7 @@ export function AddTenantScreen({ route, navigation }: Props) {
       <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {unit ? (
           <ThemedText variant="muted" style={{ marginBottom: theme.spacing.md }}>
-            {`Unit ${unit.label}${unit.bhkType ? ` · ${unit.bhkType}` : ''}`}
+            {`${floor ? `${floor.label} · ` : ''}Unit ${unitLabel(unit)}`}
           </ThemedText>
         ) : null}
 

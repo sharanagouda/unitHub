@@ -93,10 +93,35 @@ describe('FloorsAccordion', () => {
     expect(allText(renderer)).toContain('Loading floors');
   });
 
-  it('shows an empty state with no floors', () => {
+  it('shows an empty state with no floors, with a way to add one', () => {
     installFakeFirestore({ properties: [fakeProperty({ id: 'prop1' })], floors: [], units: [], tenancies: [] });
+    const { renderer, navigation } = renderAccordion('prop1');
+    expect(allText(renderer)).toContain('No floors yet');
+
+    pressByText(renderer, '+ Add floor');
+    expect(navigation.navigate).toHaveBeenCalledWith('AddFloor', { propertyId: 'prop1' });
+  });
+
+  it('resolves past "Loading floors…" once the floors query itself settles empty, even if units/tenancies are still pending', () => {
+    // Regression test: the loading gate used to be `floorsLoading ||
+    // unitsLoading || tenanciesLoading`, which meant a still-pending
+    // units/tenancies listener left the screen stuck on "Loading floors…"
+    // forever, even after floors itself had already resolved to an empty
+    // list — exactly what a brand-new owner with a fresh property hit.
+    // installFakeFirestore resolves every query in the same tick, so this
+    // needs its own onSnapshot mock that only ever settles the floors query.
+    jest.mocked(onSnapshot).mockImplementation((ref: unknown, ...rest: unknown[]) => {
+      const r = ref as { path: string };
+      const next = rest.find(a => typeof a === 'function') as (snapshot: unknown) => void;
+      if (r.path === 'floors') {
+        next({ docs: [], metadata: { fromCache: false } });
+      }
+      // units/tenancies: never call next — simulates a still-pending listener.
+      return () => {};
+    });
     const { renderer } = renderAccordion('prop1');
     expect(allText(renderer)).toContain('No floors yet');
+    expect(allText(renderer)).not.toContain('Loading floors');
   });
 
   it('lists only floors belonging to this property', () => {
@@ -266,6 +291,14 @@ describe('FloorsAccordion', () => {
 
       pressByText(renderer, 'Add unit');
       expect(navigation.navigate).toHaveBeenCalledWith('AddUnit', { propertyId: 'prop1', floorId: 'floor1' });
+    });
+
+    it('offers "+ Add floor" below the floor list too, not just when there are none yet', () => {
+      seed();
+      const { renderer, navigation } = renderAccordion('prop1');
+
+      pressByText(renderer, '+ Add floor');
+      expect(navigation.navigate).toHaveBeenCalledWith('AddFloor', { propertyId: 'prop1' });
     });
   });
 });

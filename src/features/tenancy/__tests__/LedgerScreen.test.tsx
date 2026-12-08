@@ -1,9 +1,11 @@
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { Alert, Linking, Share } from 'react-native';
+import Clipboard from '@react-native-clipboard/clipboard';
 import { getAuth } from '@react-native-firebase/auth';
 import { onSnapshot, where, writeBatch } from '@react-native-firebase/firestore';
 import { generatePDF } from 'react-native-html-to-pdf';
 import RNShare from 'react-native-share';
+import { formatIndianPhone } from '@lib/authErrors';
 import { Badge } from '@ui/components/Badge';
 import { Icon } from '@ui/components/Icon';
 import { ThemedText } from '@ui/components/ThemedText';
@@ -79,9 +81,15 @@ describe('LedgerScreen', () => {
     );
   }
 
+  // The row's own onPress is passed the raw E.164 phone (what Call/Copy/
+  // Share need), but the visible text is now formatted for display — see
+  // LedgerScreen's own InfoRow usage — so the row has to be found by that
+  // formatted text, not the raw string passed in here.
   function pressPhone(renderer: ReactTestRenderer, phone: string): void {
+    const formatted = formatIndianPhone(phone);
     const node = renderer.root.find(
-      (n: ReactTestInstance) => typeof n.props.onPress === 'function' && n.findAllByType(ThemedText).some(t => t.props.children === phone),
+      (n: ReactTestInstance) =>
+        typeof n.props.onPress === 'function' && n.findAllByType(ThemedText).some(t => t.props.children === formatted),
     );
     act(() => {
       (node.props as { onPress: () => void }).onPress();
@@ -98,6 +106,30 @@ describe('LedgerScreen', () => {
     installFakeFirestore({ tenancies: [fakeTenancy()], rentPeriods: [], rentPayments: [] });
     const renderer = renderLedger('t1');
     expect(allText(renderer)).toContain('No rent periods yet');
+  });
+
+  it('resolves past "Loading ledger…" once tenancy+periods settle, even if payments is still pending', () => {
+    // Regression test: the loading gate used to include paymentsLoading too,
+    // which meant a still-pending payments listener left the screen stuck
+    // on "Loading ledger…" forever, even after tenancy and periods had
+    // already resolved — exactly what a tenant opening their own ledger for
+    // the first time could hit (same class of bug as FloorsAccordion's own
+    // fix). installFakeFirestore resolves every query in the same tick, so
+    // this needs its own onSnapshot mock that leaves rentPayments pending.
+    jest.mocked(onSnapshot).mockImplementation((ref: unknown, ...rest: unknown[]) => {
+      const r = ref as { path: string; type: string };
+      const next = rest.find(a => typeof a === 'function') as (snapshot: unknown) => void;
+      if (r.type === 'document' && r.path === 'tenancies/t1') {
+        next({ exists: () => true, data: () => fakeTenancy(), metadata: { fromCache: false } });
+      } else if (r.path === 'rentPeriods') {
+        next({ docs: [], metadata: { fromCache: false } });
+      }
+      // rentPayments: never call next — simulates a still-pending listener.
+      return () => {};
+    });
+    const renderer = renderLedger('t1');
+    expect(allText(renderer)).toContain('No rent periods yet');
+    expect(allText(renderer)).not.toContain('Loading ledger');
   });
 
   it('badges a fully pending period', () => {
@@ -338,7 +370,7 @@ describe('LedgerScreen', () => {
       });
       const renderer = renderLedger('t1');
       const text = allText(renderer);
-      expect(text).toContain('+919876543210');
+      expect(text).toContain('+91 98765 43210');
       expect(text).toContain('12 Mar 2026');
       expect(text).toContain('₹6,000');
     });
@@ -361,6 +393,7 @@ describe('LedgerScreen', () => {
         undefined,
         expect.arrayContaining([
           expect.objectContaining({ text: 'Call' }),
+          expect.objectContaining({ text: 'Copy' }),
           expect.objectContaining({ text: 'Share' }),
           expect.objectContaining({ text: 'Cancel' }),
         ]),
@@ -369,6 +402,9 @@ describe('LedgerScreen', () => {
       const buttons = alert.mock.calls[0]?.[2] ?? [];
       buttons.find(b => b.text === 'Call')?.onPress?.();
       expect(openURL).toHaveBeenCalledWith('tel:+919876543210');
+
+      buttons.find(b => b.text === 'Copy')?.onPress?.();
+      expect(Clipboard.setString).toHaveBeenCalledWith('+919876543210');
 
       buttons.find(b => b.text === 'Share')?.onPress?.();
       expect(share).toHaveBeenCalledWith({ message: '+919876543210' });
@@ -411,7 +447,7 @@ describe('LedgerScreen', () => {
       const text = allText(renderer);
       expect(text).toContain('Owner');
       expect(text).toContain('Suresh Kumar');
-      expect(text).toContain('+919000000001');
+      expect(text).toContain('+91 90000 00001');
       expect(text).toContain('12 MG Road, Bengaluru');
 
       const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Share, ScrollView, View } from 'react-native';
+import Clipboard from '@react-native-clipboard/clipboard';
 import { asUserId } from '@domain/ids';
 import { unitDocRef, tenanciesByOwner } from '@data/refs';
 import type { TenancyDoc } from '@data/schemas/tenancy';
@@ -8,6 +9,7 @@ import { useDoc } from '@data/hooks/useDoc';
 import { createLinkCode } from '@lib/functions';
 import { CenteredMessage } from '@navigation/CenteredMessage';
 import { useTheme } from '@ui/ThemeProvider';
+import { unitLabel } from '@ui/unitLabel';
 import { Card } from '@ui/components/Card';
 import { EmptyState } from '@ui/components/EmptyState';
 import { OfflineBanner } from '@ui/components/OfflineBanner';
@@ -42,6 +44,7 @@ function TenantLinkRow({ tenancy }: { tenancy: TenancyDoc }) {
   const { data: unit } = useDoc(useMemo(() => unitDocRef(tenancy.unitId), [tenancy.unitId]));
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
   const isLinked = !!tenancy.tenantUserId;
   const hasValidCode = !!tenancy.linkCode && !isExpired(tenancy);
@@ -62,12 +65,22 @@ function TenantLinkRow({ tenancy }: { tenancy: TenancyDoc }) {
     if (tenancy.linkCode) Share.share({ message: tenancy.linkCode });
   }
 
+  function handleCopy() {
+    if (!tenancy.linkCode) return;
+    Clipboard.setString(tenancy.linkCode);
+    // Reverts on its own — no dismiss action needed for a label this short-
+    // lived, same precedent as the transient "Generating…"/"Saving…" labels
+    // already used throughout this screen's own buttons.
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  }
+
   return (
     <Card style={{ marginBottom: theme.spacing.sm }}>
       <ThemedText variant="body">{tenancy.tenantName}</ThemedText>
       {unit ? (
         <ThemedText variant="muted" style={{ marginTop: theme.spacing.xs }}>
-          {`Unit ${unit.label}${unit.bhkType ? ` · ${unit.bhkType}` : ''}`}
+          {`Unit ${unitLabel(unit)}`}
         </ThemedText>
       ) : null}
       <ThemedText variant="muted" style={{ marginTop: theme.spacing.xs }}>
@@ -84,16 +97,19 @@ function TenantLinkRow({ tenancy }: { tenancy: TenancyDoc }) {
           </ThemedText>
           <View style={{ flexDirection: 'row', gap: theme.spacing.sm, marginTop: theme.spacing.sm }}>
             <View style={{ flex: 1 }}>
-              <ThemedButton title="Share" onPress={handleShare} />
+              <ThemedButton title={copied ? 'Copied!' : 'Copy'} onPress={handleCopy} variant="secondary" />
             </View>
             <View style={{ flex: 1 }}>
-              <ThemedButton
-                title={generating ? 'Generating…' : 'Generate new code'}
-                onPress={handleGenerate}
-                variant="secondary"
-                disabled={generating}
-              />
+              <ThemedButton title="Share" onPress={handleShare} />
             </View>
+          </View>
+          <View style={{ marginTop: theme.spacing.sm }}>
+            <ThemedButton
+              title={generating ? 'Generating…' : 'Generate new code'}
+              onPress={handleGenerate}
+              variant="secondary"
+              disabled={generating}
+            />
           </View>
         </View>
       ) : (

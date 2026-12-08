@@ -10,7 +10,7 @@ export function CenteredMessage({ text }: { text: string }) {
   const theme = useTheme();
   const textStyle = { textAlign: 'center' as const, color: theme.colors.textMuted };
   return (
-    <Screen>
+    <Screen topInset>
       <View style={styles.center}>
         <ThemedText variant="body" style={textStyle}>
           {text}

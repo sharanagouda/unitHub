@@ -16,6 +16,13 @@ interface Props {
    *  only RentListScreen supplies this today (it has payments fetched
    *  already); every other caller is unaffected by omitting it. */
   subtitleExtra?: (tenancyId: string) => string | undefined;
+  /** "Shanti Residency · Ground Floor · Unit 12 · 2 BHK" — a dedicated first
+   *  subtitle line identifying *where* this tenancy is, so two rows with the
+   *  same tenant name (a different unit, or a different property entirely)
+   *  never read as the same row. Only RentListScreen supplies this today —
+   *  it's the only caller spanning every property at once; every other
+   *  caller already scopes to one tenancy or one property's own view. */
+  locationLabel?: (tenancyId: string) => string | undefined;
   /** This month's ledger row for a tenancy — status (for the colored
    *  Badge) and pendingPaise (so a Pending/Partial row shows the amount
    *  still owed right on the list, instead of making the viewer open the
@@ -49,6 +56,7 @@ export function TenancyListView({
   emptyTitle,
   emptyMessage,
   subtitleExtra,
+  locationLabel,
   statusRow,
 }: Props) {
   if (tenancies.length === 0) {
@@ -66,6 +74,7 @@ export function TenancyListView({
       {sorted.map(t => {
         const base = t.status === 'ended' ? 'Ended tenancy' : 'Active';
         const extra = subtitleExtra?.(t.id);
+        const location = locationLabel?.(t.id);
         const row = statusRow?.(t.id);
         const statusBadge = row ? <Badge label={STATUS_LABEL[row.status]} tone={STATUS_TONE[row.status]} /> : undefined;
         const endedBadge = t.status === 'ended' ? <Badge label="Ended" tone="neutral" /> : undefined;
@@ -84,11 +93,13 @@ export function TenancyListView({
               {pendingLabel ? <ThemedText variant="muted">{pendingLabel}</ThemedText> : null}
             </View>
           ) : undefined;
+        const statusLine = extra ? `${base} · ${extra}` : base;
+        const subtitle = location ? `${location}\n${statusLine}` : statusLine;
         return (
           <ListRow
             key={t.id}
             title={t.tenantName}
-            subtitle={extra ? `${base} · ${extra}` : base}
+            subtitle={subtitle}
             trailing={trailing}
             onPress={() => onSelect(t.id)}
           />

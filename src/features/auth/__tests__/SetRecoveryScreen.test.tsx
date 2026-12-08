@@ -12,12 +12,15 @@ import { SetRecoveryScreen } from '../SetRecoveryScreen';
 const fakeAuth = { currentUser: null as { uid: string } | null };
 jest.mocked(getAuth).mockReturnValue(fakeAuth as unknown as ReturnType<typeof getAuth>);
 
-function renderScreen(navigation?: { goBack: () => void }): ReactTestRenderer {
+function renderScreen(
+  navigation?: { goBack: () => void },
+  extra: { onBack?: () => void; becomeOwner?: boolean } = {},
+): ReactTestRenderer {
   let renderer!: ReactTestRenderer;
   act(() => {
     renderer = create(
       <TestProviders>
-        <SetRecoveryScreen {...(navigation ? { navigation } : {})} />
+        <SetRecoveryScreen {...(navigation ? { navigation } : {})} {...extra} />
       </TestProviders>,
     );
   });
@@ -97,6 +100,36 @@ describe('SetRecoveryScreen', () => {
     });
 
     expect(allText(renderer)).toContain('This phone number is already used for another account’s recovery.');
+  });
+
+  describe('becomeOwner mode', () => {
+    it('passes becomeOwner: true so the role is granted in the same write', async () => {
+      const mockCallable = jest.fn(() => Promise.resolve({ data: { uid: 'user1' } }));
+      jest.mocked(httpsCallable).mockReturnValue(mockCallable as unknown as ReturnType<typeof httpsCallable>);
+      const goBack = jest.fn();
+      const renderer = renderScreen({ goBack }, { becomeOwner: true });
+
+      act(() => fieldLabeled(renderer, 'Phone number').props.onChangeText('9876543210'));
+      act(() => fieldLabeled(renderer, '6-digit PIN').props.onChangeText('123456'));
+      act(() => fieldLabeled(renderer, 'Confirm PIN').props.onChangeText('123456'));
+      await act(async () => {
+        await saveButton(renderer).props.onPress();
+      });
+
+      expect(mockCallable).toHaveBeenCalledWith({ phone: '+919876543210', pin: '123456', becomeOwner: true });
+      expect(goBack).toHaveBeenCalled();
+    });
+
+    it('shows a "Back" button that calls onBack when rendered outside a navigator', () => {
+      const onBack = jest.fn();
+      const renderer = renderScreen(undefined, { onBack, becomeOwner: true });
+      const back = renderer.root.findAllByType(ThemedButton).find(b => b.props.title === 'Back');
+      expect(back).toBeDefined();
+      act(() => {
+        (back?.props as { onPress: () => void }).onPress();
+      });
+      expect(onBack).toHaveBeenCalled();
+    });
   });
 
   describe('changing an already-set credential', () => {

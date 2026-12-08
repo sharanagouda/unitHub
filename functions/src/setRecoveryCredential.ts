@@ -1,3 +1,4 @@
+import { FieldValue } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { hashPin } from './lib/pin';
 import { db } from './lib/admin';
@@ -5,6 +6,8 @@ import { db } from './lib/admin';
 interface SetRecoveryCredentialData {
   phone: string;
   pin: string;
+  /** Grant the owner role in the same write — see the doc comment below. */
+  becomeOwner?: boolean;
 }
 
 const PHONE_RE = /^\+91\d{10}$/;
@@ -13,7 +16,11 @@ const PIN_RE = /^\d{6}$/;
 function isSetRecoveryCredentialData(data: unknown): data is SetRecoveryCredentialData {
   if (typeof data !== 'object' || data === null) return false;
   const d = data as Record<string, unknown>;
-  return typeof d.phone === 'string' && typeof d.pin === 'string';
+  return (
+    typeof d.phone === 'string' &&
+    typeof d.pin === 'string' &&
+    (d.becomeOwner === undefined || typeof d.becomeOwner === 'boolean')
+  );
 }
 
 /**
@@ -23,6 +30,13 @@ function isSetRecoveryCredentialData(data: unknown): data is SetRecoveryCredenti
  * owner role (RootNavigator's `needsRecovery` phase) — an owner who skips
  * it reproduces the exact unrecoverable-loss problem this exists to
  * prevent (docs/DECISIONS.md).
+ *
+ * `becomeOwner: true` grants the owner role in the *same* write as the
+ * credential, creating the user doc if this is a brand-new sign-in. That's
+ * how both "I'm an Owner" (RoleSelectScreen) and a tenant's "Become an owner
+ * too" work: nothing is saved until the PIN is, so backing out of the
+ * recovery form leaves the account exactly as it was — and an owner without
+ * a recovery credential is never written in the first place.
  */
 export const setRecoveryCredential = onCall<SetRecoveryCredentialData>(async request => {
   if (!request.auth) {
@@ -32,7 +46,7 @@ export const setRecoveryCredential = onCall<SetRecoveryCredentialData>(async req
     throw new HttpsError('invalid-argument', 'phone and pin are required.');
   }
 
-  const { phone, pin } = request.data;
+  const { phone, pin, becomeOwner = false } = request.data;
   const uid = request.auth.uid;
 
   if (!PHONE_RE.test(phone)) {
@@ -51,13 +65,19 @@ export const setRecoveryCredential = onCall<SetRecoveryCredentialData>(async req
   }
 
   const { hash, salt } = hashPin(pin);
-  await db.collection('users').doc(uid).update({
+  const recoveryFields = {
     recoveryPhone: phone,
     recoveryPinHash: hash,
     recoveryPinSalt: salt,
     recoveryAttempts: 0,
     recoveryLockedUntil: null,
-  });
+  };
+  const userRef = db.collection('users').doc(uid);
+  if (becomeOwner) {
+    await userRef.set({ id: uid, roles: FieldValue.arrayUnion('owner'), ...recoveryFields }, { merge: true });
+  } else {
+    await userRef.update(recoveryFields);
+  }
 
   return { uid };
 });

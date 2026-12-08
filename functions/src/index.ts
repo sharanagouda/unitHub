@@ -2,6 +2,7 @@ export { becomeOwner } from './becomeOwner';
 export { claimTenantInvite } from './claimTenantInvite';
 export { createTenantInvite } from './createTenantInvite';
 export { createLinkCode } from './createLinkCode';
+export { deleteAccount } from './deleteAccount';
 export { devSignInAsSeed } from './devSignInAsSeed';
 export { endTenancy } from './endTenancy';
 export { recoverAccount } from './recoverAccount';

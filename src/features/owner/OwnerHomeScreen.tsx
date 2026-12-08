@@ -5,9 +5,18 @@ import { asUserId, type FloorId } from '@domain/ids';
 import { todayIST, toPeriodKey, periodKeyLabel } from '@domain/dates';
 import { formatINR, sub, sum, floorZero, ZERO, type Paise } from '@domain/money';
 import { activeTenancyForUnit } from '@domain/occupancy';
+import { computeLedger } from '@domain/rent/ledger';
 import type { PropertyDoc } from '@data/schemas/property';
 import type { RepairDoc } from '@data/schemas/repair';
-import { propertiesByOwner, propertyDocRef, rentPeriodsByOwner, repairsByOwner, tenanciesByOwner, unitsByOwner } from '@data/refs';
+import {
+  propertiesByOwner,
+  propertyDocRef,
+  rentPaymentsByOwner,
+  rentPeriodsByOwner,
+  repairsByOwner,
+  tenanciesByOwner,
+  unitsByOwner,
+} from '@data/refs';
 import { useCollection } from '@data/hooks/useCollection';
 import { CenteredMessage } from '@navigation/CenteredMessage';
 import { greeting } from '@ui/greeting';
@@ -121,8 +130,16 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
     fromCache: tenanciesCached,
   } = useCollection(useMemo(() => tenanciesByOwner(ownerId), [ownerId]));
   const { data: periods, loading: periodsLoading } = useCollection(useMemo(() => rentPeriodsByOwner(ownerId), [ownerId]));
+  // Additive to the "this month" stat below, not its own loading gate —
+  // same reasoning as units/repairs. Needed because RentPeriodDoc.paidPaise
+  // is a write-once-at-creation cache, never updated when a payment is
+  // recorded or voided (see computeLedger's own doc comment) — reading it
+  // directly here previously meant the dashboard's Rent pending/progress
+  // bar never reflected a payment just recorded, even though the Ledger
+  // and Rent-tab screens (which already compute live) did.
+  const { data: payments } = useCollection(useMemo(() => rentPaymentsByOwner(ownerId), [ownerId]));
   const { data: repairs } = useCollection(useMemo(() => repairsByOwner(ownerId), [ownerId]));
-  const { data: units } = useCollection(useMemo(() => unitsByOwner(ownerId), [ownerId]));
+  const { data: units, loading: unitsLoading } = useCollection(useMemo(() => unitsByOwner(ownerId), [ownerId]));
   const [viewerRepair, setViewerRepair] = useState<RepairDoc | null>(null);
 
   const [selectedPropertyId, setSelectedPropertyId] = useState<string | null>(null);
@@ -208,7 +225,18 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
   const activeUnits = propertyUnits.filter(u => u.status === 'active');
   const occupiedCount = activeUnits.filter(u => activeTenancyForUnit(u.id, tenancies) !== undefined).length;
   const vacantCount = activeUnits.length - occupiedCount;
-  const firstVacantUnit = activeUnits.find(u => activeTenancyForUnit(u.id, tenancies) === undefined);
+  const vacantUnits = activeUnits.filter(u => activeTenancyForUnit(u.id, tenancies) === undefined);
+
+  // Expand every floor that has at least one vacant unit and scroll to it —
+  // "which floor, which house is vacant" at a glance, instead of a plain
+  // scroll that still leaves every floor collapsed. Shared by "List
+  // Vacancy" and "+ Add Tenant" (once there's more than one vacant unit to
+  // choose from — see that tile's own onPress below).
+  function revealVacantUnits() {
+    const vacantFloorIds = new Set(vacantUnits.filter(u => u.floorId).map(u => u.floorId as FloorId));
+    setExpandedFloorIds(vacantFloorIds);
+    scrollRef.current?.scrollTo({ y: unitsSectionY, animated: true });
+  }
 
   // This month's rent, scoped to this property: RentPeriodDoc only carries
   // tenancyId, not propertyId/unitId, so the link is tenancy → unit →
@@ -218,10 +246,20 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
   );
   const thisMonthKey = toPeriodKey(todayIST());
   const thisMonthPeriods = periods.filter(p => p.key === thisMonthKey && propertyTenancyIds.has(p.tenancyId));
-  const expectedPaise = sum(thisMonthPeriods.map(p => p.expectedPaise));
-  const paidPaise = sum(thisMonthPeriods.map(p => p.paidPaise));
+  // computeLedger, not thisMonthPeriods' own paidPaise field directly — see
+  // the `payments` fetch above's own comment.
+  const thisMonthRows = computeLedger(thisMonthPeriods, payments).rows;
+  const expectedPaise = sum(thisMonthRows.map(r => r.period.expectedPaise));
+  const paidPaise = sum(thisMonthRows.map(r => r.paidPaise));
   const pendingPaise = floorZero(sub(expectedPaise, paidPaise));
   const statValue = (amount: Paise) => (periodsLoading ? '—' : formatINR(amount));
+  // Same "show a placeholder, not a confident zero" treatment as
+  // statValue above — units' own listener can still be resolving its
+  // first snapshot even after properties/tenancies (the screen's actual
+  // loading gate) have already landed, which previously showed "0 Units"
+  // and Occupied/Vacant: 0 for a moment on a property that already has
+  // units, right after adding the first one.
+  const unitStatValue = (n: number) => (unitsLoading ? '—' : String(n));
 
   const openRepairs = repairs.filter(
     r => r.status === 'open' && units.find(u => u.id === r.unitId)?.propertyId === selectedProperty.id,
@@ -243,7 +281,7 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
               {selectedProperty.name}
             </ThemedText>
             <ThemedText variant="muted" style={{ marginTop: theme.spacing.xs }}>
-              {`${activeUnits.length} Unit${activeUnits.length === 1 ? '' : 's'}`}
+              {unitsLoading ? 'Loading units…' : `${activeUnits.length} Unit${activeUnits.length === 1 ? '' : 's'}`}
             </ThemedText>
           </View>
           {activeProperties.length === 1 ? (
@@ -261,8 +299,12 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
             { gap: theme.spacing.sm, marginTop: theme.spacing.md, marginBottom: theme.spacing.md },
           ]}
         >
-          <StatCard label="Occupied" value={String(occupiedCount)} tone="success" />
-          <StatCard label="Vacant" value={String(vacantCount)} tone={vacantCount > 0 ? 'warning' : 'default'} />
+          <StatCard label="Occupied" value={unitStatValue(occupiedCount)} tone="success" />
+          <StatCard
+            label="Vacant"
+            value={unitStatValue(vacantCount)}
+            tone={!unitsLoading && vacantCount > 0 ? 'warning' : 'default'}
+          />
           <StatCard label="Rent pending" value={statValue(pendingPaise)} tone={pendingPaise > ZERO ? 'danger' : 'default'} />
         </View>
 
@@ -287,28 +329,20 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
           </View>
           <View style={[styles.quickRow, { gap: theme.spacing.sm }]}>
             <View style={styles.quickCol}>
-              {firstVacantUnit ? (
-                <QuickActionTile
-                  label="+ Add Tenant"
-                  onPress={() => navigation.navigate('AddTenant', { unitId: firstVacantUnit.id })}
-                />
+              {vacantUnits[0] ? (
+                // Always reveals the vacant units instead of guessing which
+                // one — picking automatically even when there's only one
+                // still means navigating to a specific unit's form with no
+                // on-screen confirmation of which floor it's on beyond this
+                // tap itself, which read as "it just took me somewhere" in
+                // practice. Same action as "List Vacancy" below now; both
+                // stay as separate tiles since they read differently
+                // (coming here to add a tenant vs. to see what's vacant).
+                <QuickActionTile label="+ Add Tenant" onPress={revealVacantUnits} />
               ) : null}
             </View>
             <View style={styles.quickCol}>
-              <QuickActionTile
-                label="List Vacancy"
-                onPress={() => {
-                  // Expand every floor that has at least one vacant unit —
-                  // "which floor, which house is vacant" at a glance,
-                  // instead of a plain scroll that still leaves every floor
-                  // collapsed.
-                  const vacantFloorIds = new Set(
-                    activeUnits.filter(u => u.floorId && activeTenancyForUnit(u.id, tenancies) === undefined).map(u => u.floorId as FloorId),
-                  );
-                  setExpandedFloorIds(vacantFloorIds);
-                  scrollRef.current?.scrollTo({ y: unitsSectionY, animated: true });
-                }}
-              />
+              <QuickActionTile label="List Vacancy" onPress={revealVacantUnits} />
             </View>
           </View>
         </View>

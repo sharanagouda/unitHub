@@ -16,6 +16,7 @@ export type MoreStackParamList = {
 export type OwnerMoreStackParamList = MoreStackParamList & {
   TenantLinks: undefined;
   ChangeRecovery: undefined;
+  RedeemCode: undefined;
 };
 
 // Tenant's own extension of the shared More stack — ChangeRecovery is
@@ -23,6 +24,9 @@ export type OwnerMoreStackParamList = MoreStackParamList & {
 // `needsRecovery` phase), reached the same way from their own More tab.
 export type TenantMoreStackParamList = MoreStackParamList & {
   ChangeRecovery: undefined;
+  // SetRecoveryScreen in `becomeOwner` mode — the owner role is granted
+  // only on Save, so leaving this screen undoes nothing.
+  BecomeOwner: undefined;
 };
 
 // --- Owner ---------------------------------------------------------------

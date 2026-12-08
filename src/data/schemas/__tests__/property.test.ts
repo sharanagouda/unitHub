@@ -39,4 +39,18 @@ describe('propertyDocSchema', () => {
     const parsed = propertyDocSchema.parse(rawProperty({ createdAt }));
     expect(parsed.createdAt).toBe(createdAt);
   });
+
+  it('parses a property with no country at all — a doc that predates the field', () => {
+    const parsed = propertyDocSchema.parse(rawProperty());
+    expect(parsed.country).toBeUndefined();
+  });
+
+  it('parses a property with a supported country code set', () => {
+    const parsed = propertyDocSchema.parse(rawProperty({ country: 'US' }));
+    expect(parsed.country).toBe('US');
+  });
+
+  it('rejects an unsupported country code', () => {
+    expect(() => propertyDocSchema.parse(rawProperty({ country: 'FR' }))).toThrow();
+  });
 });

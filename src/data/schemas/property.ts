@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { COUNTRY_CODES } from '@domain/countries';
 import { zPropertyId, zTimestamp, zUserId } from './primitives';
 
 /**
@@ -27,6 +28,12 @@ export const propertyDocSchema = z.object({
   // instead of wherever Firestore's own (unordered) query happens to
   // return them — see OwnerHomeScreen's own sort.
   createdAt: zTimestamp.optional(),
+  // Optional, same convention — a doc with no `country` predates the
+  // field and resolves to India (@domain/countries' resolveCountry/
+  // DEFAULT_COUNTRY), this app's original and still-default market. Set
+  // once at creation (AddPropertyScreen); there is no edit path for it,
+  // same as every other property field today.
+  country: z.enum(COUNTRY_CODES).optional(),
 });
 
 export type PropertyDoc = z.infer<typeof propertyDocSchema>;

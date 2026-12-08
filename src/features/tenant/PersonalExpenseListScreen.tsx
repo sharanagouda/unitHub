@@ -94,12 +94,14 @@ export function PersonalExpenseListScreen({ navigation, uid }: Props) {
   }
 
   const todayKey = toPeriodKey(todayIST());
-  const thisMonthSpent = sum(expenses.filter(e => toPeriodKey(e.date) === todayKey).map(e => e.amountPaise));
 
   const filtered = expenses
     .filter(e => (category === 'all' || e.category === category) && inRange(e.date, range, todayKey))
     .slice()
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  // Follows the same filters as the list below it — see
+  // ExpenseListScreen.tsx's identical comment.
+  const filteredSpent = sum(filtered.map(e => e.amountPaise));
 
   return (
     <Screen>
@@ -108,7 +110,7 @@ export function PersonalExpenseListScreen({ navigation, uid }: Props) {
       {/* StatCard uses flex:1 — see ExpenseListScreen.tsx's identical
           comment for why this needs a row wrapper even with one card. */}
       <View style={[styles.statRow, { marginBottom: theme.spacing.md }]}>
-        <StatCard label="This month spent" value={formatINR(thisMonthSpent)} />
+        <StatCard label={`${RANGE_LABEL[range]} spent`} value={formatINR(filteredSpent)} />
       </View>
 
       <ScrollView

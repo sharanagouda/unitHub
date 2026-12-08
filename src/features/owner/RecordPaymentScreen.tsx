@@ -78,7 +78,7 @@ export function RecordPaymentScreen({ route, navigation }: Props) {
   const periodsQuery = useMemo(() => (viewer ? rentPeriodsByTenancy(tenancyId, viewer) : null), [tenancyId, viewer]);
   const paymentsQuery = useMemo(() => (viewer ? rentPaymentsByTenancy(tenancyId, viewer) : null), [tenancyId, viewer]);
   const { data: periods, loading: periodsLoading, error: periodsError } = useCollection(periodsQuery);
-  const { data: payments, loading: paymentsLoading, error: paymentsError } = useCollection(paymentsQuery);
+  const { data: payments, error: paymentsError } = useCollection(paymentsQuery);
 
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(todayIST() as string);
@@ -87,7 +87,11 @@ export function RecordPaymentScreen({ route, navigation }: Props) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const loading = tenancyLoading || periodsLoading || paymentsLoading;
+  // Same reasoning as LedgerScreen's identical fix: payments only affects
+  // which rows show as already paid, not whether we have enough to render
+  // at all — gating on it too risked getting stuck on "Loading tenancy…"
+  // forever if it lagged behind tenancy+periods.
+  const loading = tenancyLoading || periodsLoading;
   const loadError = tenancyError ?? periodsError ?? paymentsError;
 
   if (loading && (!tenancy || periods.length === 0)) {

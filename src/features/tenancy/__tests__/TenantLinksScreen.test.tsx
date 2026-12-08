@@ -1,5 +1,6 @@
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { Share } from 'react-native';
+import Clipboard from '@react-native-clipboard/clipboard';
 import { httpsCallable } from '@react-native-firebase/functions';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
@@ -120,6 +121,7 @@ describe('TenantLinksScreen', () => {
     });
     const renderer = renderScreen();
     expect(allText(renderer)).toContain('A3F9K2');
+    expect(buttonByTitle(renderer, 'Copy')).toBeDefined();
     expect(buttonByTitle(renderer, 'Share')).toBeDefined();
     expect(buttonByTitle(renderer, 'Generate new code')).toBeDefined();
   });
@@ -162,5 +164,34 @@ describe('TenantLinksScreen', () => {
       buttonByTitle(renderer, 'Share').props.onPress();
     });
     expect(shareSpy).toHaveBeenCalledWith({ message: 'A3F9K2' });
+  });
+
+  it('copies the code to the clipboard and shows "Copied!" when "Copy" is pressed', () => {
+    jest.useFakeTimers();
+    const future = new Date(Date.now() + 60 * 60 * 1000);
+    installFakeFirestore({
+      tenancies: [
+        fakeTenancy({
+          id: 't1',
+          ownerId: 'owner1',
+          tenantUserId: null,
+          linkCode: 'A3F9K2',
+          linkCodeExpiresAt: { toDate: () => future },
+        }),
+      ],
+    });
+    const renderer = renderScreen();
+
+    act(() => {
+      buttonByTitle(renderer, 'Copy').props.onPress();
+    });
+    expect(Clipboard.setString).toHaveBeenCalledWith('A3F9K2');
+    expect(buttonByTitle(renderer, 'Copied!')).toBeDefined();
+
+    act(() => {
+      jest.advanceTimersByTime(1500);
+    });
+    expect(buttonByTitle(renderer, 'Copy')).toBeDefined();
+    jest.useRealTimers();
   });
 });

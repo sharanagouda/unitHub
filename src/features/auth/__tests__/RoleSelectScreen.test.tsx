@@ -50,12 +50,50 @@ describe('RoleSelectScreen', () => {
     fakeAuth.currentUser = { uid: 'user1' };
   });
 
-  it('writes roles: ["owner"] with no phone field when "I\'m an Owner" is pressed', async () => {
-    const renderer = renderScreen();
-    await act(async () => {
-      await button(renderer, "I'm an Owner").props.onPress();
+  describe('"I\'m an Owner"', () => {
+    it('writes nothing yet — it opens the recovery form in owner-setup mode', async () => {
+      const renderer = renderScreen();
+      await act(async () => {
+        await button(renderer, "I'm an Owner").props.onPress();
+      });
+      expect(setDoc).not.toHaveBeenCalled();
+      expect(allText(renderer)).toContain('Secure your account');
+      expect(renderer.root.findAllByType(TextField)).toHaveLength(3); // phone + PIN + confirm
     });
-    expect(setDoc).toHaveBeenCalledWith(expect.anything(), { id: 'user1', roles: ['owner'] });
+
+    it('"Back" returns to the role choice with nothing saved', async () => {
+      const renderer = renderScreen();
+      await act(async () => {
+        await button(renderer, "I'm an Owner").props.onPress();
+      });
+      act(() => {
+        button(renderer, 'Back').props.onPress();
+      });
+      expect(allText(renderer)).toContain('Welcome to UnitHub');
+      expect(setDoc).not.toHaveBeenCalled();
+      expect(httpsCallable).not.toHaveBeenCalled();
+    });
+
+    it('Save grants the owner role together with the PIN, in one setRecoveryCredential call', async () => {
+      const mockCallable = jest.fn(() => Promise.resolve({ data: { uid: 'user1' } }));
+      jest.mocked(httpsCallable).mockReturnValue(mockCallable as unknown as ReturnType<typeof httpsCallable>);
+      const renderer = renderScreen();
+      await act(async () => {
+        await button(renderer, "I'm an Owner").props.onPress();
+      });
+
+      const field = (label: string) => renderer.root.findAllByType(TextField).find(f => f.props.label === label)!;
+      act(() => field('Phone number').props.onChangeText('9876543210'));
+      act(() => field('6-digit PIN').props.onChangeText('123456'));
+      act(() => field('Confirm PIN').props.onChangeText('123456'));
+      await act(async () => {
+        await button(renderer, 'Save').props.onPress();
+      });
+
+      expect(httpsCallable).toHaveBeenCalledWith(expect.anything(), 'setRecoveryCredential');
+      expect(mockCallable).toHaveBeenCalledWith({ phone: '+919876543210', pin: '123456', becomeOwner: true });
+      expect(setDoc).not.toHaveBeenCalled();
+    });
   });
 
   it('writes roles: ["tenant"] when "I\'m a Tenant" is pressed', async () => {
@@ -71,11 +109,11 @@ describe('RoleSelectScreen', () => {
     const renderer = renderScreen();
 
     await act(async () => {
-      await button(renderer, "I'm an Owner").props.onPress();
+      await button(renderer, "I'm a Tenant").props.onPress();
     });
 
     expect(allText(renderer)).toContain('offline');
-    expect(button(renderer, "I'm an Owner").props.disabled).toBe(false);
+    expect(button(renderer, "I'm a Tenant").props.disabled).toBe(false);
   });
 
   describe('dev sign-in-as-seed (__DEV__ only)', () => {

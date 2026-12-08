@@ -373,3 +373,29 @@ that data would otherwise be silently orphaned.
   (`#079568`, matching `theme.colors.primary`) instead of defaulting to
   white/the unedited Xcode template — removes a visible flash before the
   JS-rendered `SplashScreen.tsx` takes over.
+
+## 16. Account deletion (App Store guideline 5.1.1(v))
+
+"Delete account" in More calls the `deleteAccount` callable
+(`functions/src/deleteAccount.ts`; the pure rules are in
+`functions/src/logic/deleteAccount.ts`). Decided with the user:
+
+- **Owner:** everything they own is deleted outright — every root
+  collection carrying `ownerId` (properties + their `summaries`, floors,
+  units, meters, tenancies, rent periods/payments, audit events, expenses,
+  repairs, listings) and the matching Storage photos. Their tenants lose
+  that rent history in the app; the confirm dialog says so. This
+  deliberately overrides the "archive, never delete" rule used everywhere
+  else — that rule protects records from a stray client edit, not from the
+  account holder's own deletion request.
+- **Tenant:** their own data is deleted (user doc, personal expenses,
+  issues they reported), and they're unlinked (`tenantUserId: null`) from
+  the owner's tenancy/rent records, which stay — those are the owner's
+  books. Exception: a reported issue the owner already booked an expense
+  against is only unlinked, not deleted, so the owner's expense never
+  points at nothing.
+- A dual-role user gets both, owner first.
+
+Data goes first and the Auth user last, so a failure part-way is safely
+retried by the same still-signed-in user. The client then signs out, and
+`useAuthUser` starts a fresh anonymous session (→ role choice).

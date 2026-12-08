@@ -3,9 +3,10 @@ import { Alert, Image } from 'react-native';
 import { onSnapshot, updateDoc } from '@react-native-firebase/firestore';
 import { todayIST, toPeriodKey } from '@domain/dates';
 import { Badge } from '@ui/components/Badge';
+import { StatCard } from '@ui/components/StatCard';
 import { ThemedText } from '@ui/components/ThemedText';
 import { installFakeFirestore } from '../../testUtils/fakeFirestore';
-import { fakeFloor, fakeProperty, fakeRentPeriod, fakeRepair, fakeTenancy, fakeUnit } from '../../testUtils/fixtures';
+import { fakeFloor, fakePayment, fakeProperty, fakeRentPeriod, fakeRepair, fakeTenancy, fakeUnit } from '../../testUtils/fixtures';
 import { TestProviders } from '../../testUtils/providers';
 import { OwnerHomeScreen } from '../OwnerHomeScreen';
 
@@ -44,6 +45,12 @@ function pressByText(renderer: ReactTestRenderer, text: string) {
   act(() => {
     (node.props as { onPress: () => void }).onPress();
   });
+}
+
+function statCardValue(renderer: ReactTestRenderer, label: string): string {
+  const card = renderer.root.findAllByType(StatCard).find(c => c.props.label === label);
+  if (!card) throw new Error(`No StatCard labeled "${label}"`);
+  return card.props.value;
 }
 
 describe('OwnerHomeScreen', () => {
@@ -260,15 +267,24 @@ describe('OwnerHomeScreen', () => {
     });
 
     it('sums this month’s rent periods for the pending stat and progress row, ignoring other months', () => {
+      // paidPaise/status computed live via computeLedger from actual
+      // payments — see its own doc comment: the period doc's own stored
+      // paidPaise is a write-once-at-creation cache, never updated when a
+      // payment is recorded, so seeding it directly here (without a real
+      // payment) wouldn't exercise what the dashboard actually does.
       installFakeFirestore({
         properties: [fakeProperty({ id: 'prop1' })],
         units: [fakeUnit({ id: 'unit1', propertyId: 'prop1' })],
         tenancies: [fakeTenancy({ id: 't1' })],
         rentPeriods: [
-          fakeRentPeriod({ id: 'p1', key: THIS_MONTH, expectedPaise: 1_800_000, paidPaise: 1_000_000 }),
-          fakeRentPeriod({ id: 'p2', key: THIS_MONTH, expectedPaise: 1_500_000, paidPaise: 1_500_000 }),
+          fakeRentPeriod({ id: 'p1', key: THIS_MONTH, expectedPaise: 1_800_000 }),
+          fakeRentPeriod({ id: 'p2', key: THIS_MONTH, expectedPaise: 1_500_000 }),
           // A different month — must not be counted.
-          fakeRentPeriod({ id: 'p3', key: '2020-01', expectedPaise: 9_000_000, paidPaise: 0 }),
+          fakeRentPeriod({ id: 'p3', key: '2020-01', expectedPaise: 9_000_000 }),
+        ],
+        rentPayments: [
+          fakePayment({ id: 'pay1', amountPaise: 1_000_000, allocations: [{ rentPeriodId: 'p1', amountPaise: 1_000_000 }] }),
+          fakePayment({ id: 'pay2', amountPaise: 1_500_000, allocations: [{ rentPeriodId: 'p2', amountPaise: 1_500_000 }] }),
         ],
       });
       const { renderer } = renderOwnerHome();
@@ -278,6 +294,32 @@ describe('OwnerHomeScreen', () => {
       expect(text).toContain('₹25,000');
       expect(text).toContain('₹33,000');
       expect(text).not.toContain('90,000');
+    });
+
+    it('reflects a payment recorded after the period was created — the live point of this screen’s own fix', () => {
+      installFakeFirestore({
+        properties: [fakeProperty({ id: 'prop1' })],
+        units: [fakeUnit({ id: 'unit1', propertyId: 'prop1' })],
+        tenancies: [fakeTenancy({ id: 't1' })],
+        rentPeriods: [fakeRentPeriod({ id: 'p1', key: THIS_MONTH, expectedPaise: 1_800_000 })],
+        // No rentPayments at all yet — the period's own cached paidPaise is
+        // whatever it was written as at creation (0, per fakeRentPeriod's
+        // default), same as a brand-new period in production.
+      });
+      const { renderer } = renderOwnerHome();
+      expect(statCardValue(renderer, 'Rent pending')).toBe('₹18,000');
+
+      installFakeFirestore({
+        properties: [fakeProperty({ id: 'prop1' })],
+        units: [fakeUnit({ id: 'unit1', propertyId: 'prop1' })],
+        tenancies: [fakeTenancy({ id: 't1' })],
+        rentPeriods: [fakeRentPeriod({ id: 'p1', key: THIS_MONTH, expectedPaise: 1_800_000 })],
+        rentPayments: [
+          fakePayment({ id: 'pay1', amountPaise: 1_800_000, allocations: [{ rentPeriodId: 'p1', amountPaise: 1_800_000 }] }),
+        ],
+      });
+      const { renderer: afterPayment } = renderOwnerHome();
+      expect(statCardValue(afterPayment, 'Rent pending')).toBe('₹0');
     });
 
     it('flags cached data as offline, and drops the flag once the server answers', () => {
@@ -309,18 +351,45 @@ describe('OwnerHomeScreen', () => {
         expect(navigation.navigate).toHaveBeenCalledWith('AddExpense');
       });
 
-      it('"+ Add Tenant" jumps straight to the first vacant unit', () => {
+      it('"+ Add Tenant" reveals the vacant unit\'s floor rather than navigating straight there, even when there\'s only one', () => {
         installFakeFirestore({
           properties: [fakeProperty({ id: 'prop1' })],
+          floors: [fakeFloor({ id: 'floor1', propertyId: 'prop1', label: 'Ground Floor' })],
           units: [
-            fakeUnit({ id: 'u1', propertyId: 'prop1', status: 'active' }),
-            fakeUnit({ id: 'u2', propertyId: 'prop1', status: 'active' }),
+            fakeUnit({ id: 'u1', propertyId: 'prop1', floorId: 'floor1', label: 'G-01', status: 'active' }),
+            fakeUnit({ id: 'u2', propertyId: 'prop1', floorId: 'floor1', label: 'G-02', status: 'active' }),
           ],
-          tenancies: [fakeTenancy({ id: 't1', unitId: 'u1', status: 'active' })],
+          tenancies: [fakeTenancy({ id: 't1', unitId: 'u1', status: 'active' })], // only u2 is vacant
         });
         const { renderer, navigation } = renderOwnerHome();
+        expect(allText(renderer)).not.toContain('G-02'); // collapsed before pressing
+
         pressByText(renderer, '+ Add Tenant');
-        expect(navigation.navigate).toHaveBeenCalledWith('AddTenant', { unitId: 'u2' });
+        expect(navigation.navigate).not.toHaveBeenCalledWith('AddTenant', expect.anything());
+        expect(allText(renderer)).toContain('G-02'); // its floor is now expanded instead
+      });
+
+      it('"+ Add Tenant" reveals the floors instead of guessing when more than one unit is vacant', () => {
+        installFakeFirestore({
+          properties: [fakeProperty({ id: 'prop1' })],
+          floors: [
+            fakeFloor({ id: 'floor1', propertyId: 'prop1', label: 'Ground Floor' }),
+            fakeFloor({ id: 'floor2', propertyId: 'prop1', label: '1st Floor' }),
+          ],
+          units: [
+            fakeUnit({ id: 'u1', propertyId: 'prop1', floorId: 'floor1', label: 'G-01', status: 'active' }),
+            fakeUnit({ id: 'u2', propertyId: 'prop1', floorId: 'floor2', label: 'F-01', status: 'active' }),
+          ],
+          tenancies: [], // both u1 and u2 are vacant — which one is ambiguous
+        });
+        const { renderer, navigation } = renderOwnerHome();
+        expect(allText(renderer)).not.toContain('F-01'); // collapsed before pressing
+
+        pressByText(renderer, '+ Add Tenant');
+        expect(navigation.navigate).not.toHaveBeenCalledWith('AddTenant', expect.anything());
+        const text = allText(renderer);
+        expect(text).toContain('G-01'); // both vacant units' floors are now expanded
+        expect(text).toContain('F-01');
       });
 
       it('omits "+ Add Tenant" when there are no vacant units', () => {

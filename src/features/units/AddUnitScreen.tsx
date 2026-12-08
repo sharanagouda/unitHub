@@ -30,7 +30,7 @@ export function AddUnitScreen({ route, navigation }: Props) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const canSubmit = label.trim().length > 0 && !saving;
+  const canSubmit = bhkType.trim().length > 0 && !saving;
 
   async function handleSave() {
     setSaving(true);
@@ -43,6 +43,11 @@ export function AddUnitScreen({ route, navigation }: Props) {
       const unitRef = doc(unitsCol());
       const trimmedMeter = meterNumber.trim();
       const trimmedBhk = bhkType.trim();
+      // The schema requires a non-empty label (every screen that lists
+      // units displays it directly, with no null-check) — type is now the
+      // mandatory field instead, so an owner who skips the label gets it
+      // defaulted to the type rather than being blocked or stored blank.
+      const effectiveLabel = label.trim() || trimmedBhk;
 
       let meterId = null;
       if (trimmedMeter) {
@@ -62,7 +67,7 @@ export function AddUnitScreen({ route, navigation }: Props) {
         ownerId: asUserId(ownerUid),
         propertyId: asPropertyId(route.params.propertyId),
         floorId: asFloorId(route.params.floorId),
-        label: label.trim(),
+        label: effectiveLabel,
         meterId,
         status: 'active',
         // Conditionally spread, not `bhkType: trimmedBhk || undefined` —
@@ -83,14 +88,9 @@ export function AddUnitScreen({ route, navigation }: Props) {
   return (
     <Screen>
       <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <TextField label="Unit label" value={label} onChangeText={setLabel} placeholder="101" />
+        <TextField label="Unit label (optional)" value={label} onChangeText={setLabel} placeholder="101" />
 
-        <TextField
-          label="Type (optional)"
-          value={bhkType}
-          onChangeText={setBhkType}
-          placeholder="2 BHK"
-        />
+        <TextField label="Type" value={bhkType} onChangeText={setBhkType} placeholder="2 BHK" />
 
         <TextField
           label="Meter number (optional)"

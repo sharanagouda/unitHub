@@ -7,6 +7,7 @@ import { useCollection } from '@data/hooks/useCollection';
 import { formatIndianPhone } from '@lib/authErrors';
 import { CenteredMessage } from '@navigation/CenteredMessage';
 import { useTheme } from '@ui/ThemeProvider';
+import { unitLabel } from '@ui/unitLabel';
 import { Badge } from '@ui/components/Badge';
 import { EmptyState } from '@ui/components/EmptyState';
 import { Icon } from '@ui/components/Icon';
@@ -25,6 +26,7 @@ type UnitsNav = {
     (screen: 'Ledger', params: { tenancyId: string }): void;
     (screen: 'AddTenant', params: { unitId: string; forceEnded?: boolean }): void;
     (screen: 'AddUnit', params: { propertyId: string; floorId: string }): void;
+    (screen: 'AddFloor', params: { propertyId: string }): void;
   };
 };
 
@@ -60,17 +62,22 @@ export function FloorsAccordion({
   const { data: floors, loading: floorsLoading, error, fromCache: floorsCached } = useCollection(
     useMemo(() => floorsByProperty(propertyId, ownerId), [propertyId, ownerId]),
   );
-  const { data: units, loading: unitsLoading, fromCache: unitsCached } = useCollection(
+  // units/tenancies only feed the *expanded* branch of an already-rendered
+  // floor row below — gating the floor list itself behind them too (as a
+  // single combined `loading` flag used to) meant one slow listener could
+  // leave "Loading floors…" on screen forever even after floors itself had
+  // already resolved to an empty list. Each row picks up units/tenancies
+  // reactively once they arrive, same as every other listener in this app.
+  const { data: units, fromCache: unitsCached } = useCollection(
     useMemo(() => unitsByProperty(propertyId, ownerId), [propertyId, ownerId]),
   );
-  const { data: tenancies, loading: tenanciesLoading, fromCache: tenanciesCached } = useCollection(
+  const { data: tenancies, fromCache: tenanciesCached } = useCollection(
     useMemo(() => tenanciesByOwner(ownerId), [ownerId]),
   );
 
-  const loading = floorsLoading || unitsLoading || tenanciesLoading;
   const fromCache = floorsCached || unitsCached || tenanciesCached;
 
-  if (loading && floors.length === 0) {
+  if (floorsLoading && floors.length === 0) {
     return <CenteredMessage text="Loading floors…" />;
   }
   if (error) {
@@ -81,9 +88,13 @@ export function FloorsAccordion({
     <>
       <OfflineBanner visible={fromCache} />
       {floors.length === 0 ? (
-        <EmptyState title="No floors yet" message="Add a floor to start adding units." />
+        <>
+          <EmptyState title="No floors yet" message="Add a floor to start adding units." />
+          <QuickActionTile label="+ Add floor" onPress={() => navigation.navigate('AddFloor', { propertyId })} />
+        </>
       ) : (
-        floors.map(floor => {
+        <>
+          {floors.map(floor => {
           const expanded = expandedFloorIds.has(floor.id);
           const floorUnits = units.filter(u => u.floorId === floor.id);
           return (
@@ -105,7 +116,7 @@ export function FloorsAccordion({
                     // the wrap room (ListRow's subtitle allows 2 lines; the
                     // title itself stays single-line so a long name can
                     // never push the unit's own label off-screen).
-                    const title = u.bhkType ? `${u.label} · ${u.bhkType}` : u.label;
+                    const title = unitLabel(u);
                     const subtitle = occupied ? `${tenancy.tenantName}\n${formatIndianPhone(tenancy.tenantPhone)}` : undefined;
                     return (
                       <ListRow
@@ -148,7 +159,9 @@ export function FloorsAccordion({
               ) : null}
             </View>
           );
-        })
+          })}
+          <QuickActionTile label="+ Add floor" onPress={() => navigation.navigate('AddFloor', { propertyId })} />
+        </>
       )}
     </>
   );

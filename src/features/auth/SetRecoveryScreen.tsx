@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { BackHandler, ScrollView, View } from 'react-native';
 import { asUserId } from '@domain/ids';
 import { userDocRef } from '@data/refs';
 import { useDoc } from '@data/hooks/useDoc';
@@ -15,10 +15,19 @@ const COUNTRY_CODE = '+91';
 
 interface Props {
   /** Present only when reached via normal navigation (the optional "Account
-   *  recovery" entry in More, for either role) — absent when RootNavigator
-   *  renders this directly for the mandatory `needsRecovery` bootstrap
-   *  phase, which has no "Cancel" and no screen to go back to. */
+   *  recovery" entry in More, or a tenant's "Become an owner too") — absent
+   *  when rendered outside a navigator (RoleSelectScreen, or RootNavigator's
+   *  mandatory `needsRecovery` phase). */
   navigation?: { goBack: () => void };
+  /** Outside a navigator, a way back to whatever rendered this — e.g.
+   *  RoleSelectScreen's role choice. Takes precedence over `navigation`.
+   *  Also wired to the Android hardware back button. Absent only for the
+   *  mandatory `needsRecovery` phase, which has nowhere to go back to. */
+  onBack?: () => void;
+  /** Saving also grants the owner role, in the same server write (see
+   *  functions/src/setRecoveryCredential.ts) — so backing out before Save
+   *  leaves the account's role untouched. */
+  becomeOwner?: boolean;
 }
 
 /**
@@ -34,13 +43,14 @@ interface Props {
  * listener sees `recoveryPhone` land and flips to `ready` on its own; with
  * one (reached from More), a successful save goes back there instead.
  */
-export function SetRecoveryScreen({ navigation }: Props) {
+export function SetRecoveryScreen({ navigation, onBack, becomeOwner = false }: Props) {
   const theme = useTheme();
   const uid = authInstance().currentUser?.uid;
   const userRef = useMemo(() => (uid ? userDocRef(asUserId(uid)) : null), [uid]);
   const { data: userDoc } = useDoc(userRef);
   const existingPhone = userDoc?.recoveryPhone;
   const isChange = existingPhone !== undefined;
+  const goBack = onBack ?? navigation?.goBack;
 
   const [phoneDigits, setPhoneDigits] = useState<string | null>(null);
   const [pin, setPin] = useState('');
@@ -52,11 +62,29 @@ export function SetRecoveryScreen({ navigation }: Props) {
   const pinsMatch = pin.length === 6 && pin === confirmPin;
   const canSubmit = phone.length === 10 && pinsMatch && !saving;
 
+  // A navigator already handles the hardware back button itself; only the
+  // navigator-less `onBack` path (RoleSelectScreen) needs this, or Android
+  // back would exit the app instead of returning to the role choice.
+  useEffect(() => {
+    if (!onBack) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      onBack();
+      return true;
+    });
+    return () => sub.remove();
+  }, [onBack]);
+
   async function handleSave() {
     setSaving(true);
     setError(null);
     try {
-      await setRecoveryCredential({ phone: `${COUNTRY_CODE}${phone}`, pin });
+      await setRecoveryCredential({
+        phone: `${COUNTRY_CODE}${phone}`,
+        pin,
+        ...(becomeOwner ? { becomeOwner: true } : {}),
+      });
+      // From RoleSelectScreen, the new user doc itself moves RootNavigator
+      // on — there's nothing to go back to, so only a navigator pops here.
       navigation?.goBack();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save that. Try again.');
@@ -66,7 +94,7 @@ export function SetRecoveryScreen({ navigation }: Props) {
   }
 
   return (
-    <Screen>
+    <Screen topInset={!navigation}>
       <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <ThemedText variant="title" style={{ marginBottom: theme.spacing.md }}>
           {isChange ? 'Update your recovery PIN' : 'Secure your account'}
@@ -74,7 +102,9 @@ export function SetRecoveryScreen({ navigation }: Props) {
         <ThemedText variant="muted" style={{ marginBottom: theme.spacing.lg }}>
           {isChange
             ? "You'll need to enter a new PIN below (and the phone number, even if it isn't changing) — nothing is pre-filled for security."
-            : "Set a phone number and PIN now — it's the only way back in if you ever lose this device. Nothing is verified or sent anywhere; they're just yours to remember."}
+            : becomeOwner
+              ? "Owner accounts need a phone number and PIN — it's the only way back in if you ever lose this device. Nothing is verified or sent anywhere; they're just yours to remember. Your account becomes an owner account once you save."
+              : "Set a phone number and PIN now — it's the only way back in if you ever lose this device. Nothing is verified or sent anywhere; they're just yours to remember."}
         </ThemedText>
 
         <TextField
@@ -116,9 +146,9 @@ export function SetRecoveryScreen({ navigation }: Props) {
         ) : null}
 
         <ThemedButton title={saving ? 'Saving…' : 'Save'} onPress={handleSave} disabled={!canSubmit} />
-        {navigation ? (
+        {goBack ? (
           <View style={{ marginTop: theme.spacing.sm }}>
-            <ThemedButton title="Cancel" onPress={navigation.goBack} variant="secondary" disabled={saving} />
+            <ThemedButton title={onBack ? 'Back' : 'Cancel'} onPress={goBack} variant="secondary" disabled={saving} />
           </View>
         ) : null}
       </ScrollView>

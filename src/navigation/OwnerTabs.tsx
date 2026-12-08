@@ -8,6 +8,7 @@ import { OwnerHomeScreen } from '@features/owner/OwnerHomeScreen';
 import { RecordPaymentScreen } from '@features/owner/RecordPaymentScreen';
 import { RentListScreen } from '@features/owner/RentListScreen';
 import { MoreScreen } from '@features/more/MoreScreen';
+import { RedeemCodeScreen } from '@features/tenant/RedeemCodeScreen';
 import { AddFloorScreen } from '@features/units/AddFloorScreen';
 import { AddPropertyScreen } from '@features/units/AddPropertyScreen';
 import { AddTenantScreen } from '@features/units/AddTenantScreen';
@@ -149,6 +150,13 @@ function MoreStackNavigator({ uid, canSwitch, onSwitchRole }: { uid: string; can
                   onPress={() => props.navigation.navigate('ChangeRecovery')}
                   variant="secondary"
                 />
+                {canSwitch ? null : (
+                  <ThemedButton
+                    title="I'm also a tenant somewhere"
+                    onPress={() => props.navigation.navigate('RedeemCode')}
+                    variant="secondary"
+                  />
+                )}
               </View>
             }
           />
@@ -158,6 +166,7 @@ function MoreStackNavigator({ uid, canSwitch, onSwitchRole }: { uid: string; can
         {() => <TenantLinksScreen uid={uid} />}
       </MoreStack.Screen>
       <MoreStack.Screen name="ChangeRecovery" component={SetRecoveryScreen} options={{ title: 'Account recovery' }} />
+      <MoreStack.Screen name="RedeemCode" component={RedeemCodeScreen} options={{ title: 'Link a property' }} />
     </MoreStack.Navigator>
   );
 }

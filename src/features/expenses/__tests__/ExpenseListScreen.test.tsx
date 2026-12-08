@@ -72,6 +72,23 @@ describe('ExpenseListScreen', () => {
     expect(text).not.toContain('₹8,000'); // would be the total if the old one leaked in
   });
 
+  it('the stat card follows the range filter — switching to "All time" shows the true all-time total', () => {
+    installFakeFirestore({
+      expenses: [
+        fakeExpense({ id: 'e1', category: 'repairs', amountPaise: 100_000, date: `${THIS_MONTH}-05` }),
+        fakeExpense({ id: 'e2', category: 'utilities', amountPaise: 200_000, date: `${THIS_MONTH}-10` }),
+        fakeExpense({ id: 'e3', category: 'repairs', amountPaise: 500_000, date: OLD_DATE }),
+      ],
+    });
+    const { renderer } = renderExpenseList();
+    expect(allText(renderer)).toContain('This month spent');
+
+    pressChip(renderer, 'All time');
+    const text = allText(renderer);
+    expect(text).toContain('All time spent');
+    expect(text).toContain('₹8,000'); // now includes the old one too
+  });
+
   it('narrows the list to one category when its chip is selected', () => {
     installFakeFirestore({
       expenses: [

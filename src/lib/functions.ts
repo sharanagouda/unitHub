@@ -104,6 +104,17 @@ export function becomeOwner() {
   return httpsCallable<Record<string, never>, BecomeOwnerResponse>(functionsInstance(), 'becomeOwner')({});
 }
 
+export interface DeleteAccountResponse {
+  uid: string;
+}
+
+/** Permanently deletes the caller's account and data — see
+ *  functions/src/deleteAccount.ts. The Auth user is gone afterwards; the
+ *  caller should sign out locally. */
+export function deleteAccount() {
+  return httpsCallable<Record<string, never>, DeleteAccountResponse>(functionsInstance(), 'deleteAccount')({});
+}
+
 export interface DevSignInAsSeedRequest {
   uid: string;
 }
@@ -119,6 +130,9 @@ export function devSignInAsSeed(data: DevSignInAsSeedRequest) {
 export interface SetRecoveryCredentialRequest {
   phone: string;
   pin: string;
+  /** Also grant the owner role, atomically with the credential — see
+   *  functions/src/setRecoveryCredential.ts. */
+  becomeOwner?: boolean;
 }
 export interface SetRecoveryCredentialResponse {
   uid: string;
