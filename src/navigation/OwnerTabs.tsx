@@ -1,6 +1,7 @@
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { View } from 'react-native';
+import { FREE_PLAN_MODE } from '@lib/plan';
 import { SetRecoveryScreen } from '@features/auth/SetRecoveryScreen';
 import { AddExpenseScreen } from '@features/expenses/AddExpenseScreen';
 import { ExpenseListScreen } from '@features/expenses/ExpenseListScreen';
@@ -51,6 +52,18 @@ const MoreStack = createNativeStackNavigator<OwnerMoreStackParamList>();
 // Home and Units are one tab/stack now — the Dashboard itself handles
 // zero/one/many-property branching (see OwnerHomeScreen), so every route
 // the old, now-deleted Units tab had lives here too.
+/** LedgerView's actions that go through a callable (endTenancy,
+ *  voidPayment) — shared by both stacks that host a Ledger. */
+function ledgerCallableActions(
+  navigation: { navigate: (screen: 'MoveOut' | 'VoidPayment', params: { tenancyId: string } | { paymentId: string }) => void },
+  tenancyId: string,
+) {
+  return {
+    onMoveOut: () => navigation.navigate('MoveOut', { tenancyId }),
+    onVoidPayment: (paymentId: string) => navigation.navigate('VoidPayment', { paymentId }),
+  };
+}
+
 function HomeStackNavigator({ uid }: { uid: string }) {
   return (
     <HomeStack.Navigator>
@@ -69,10 +82,10 @@ function HomeStackNavigator({ uid }: { uid: string }) {
           <LedgerView
             tenancyId={props.route.params.tenancyId}
             onRecordPayment={() => props.navigation.navigate('RecordPayment', { tenancyId: props.route.params.tenancyId })}
-            onMoveOut={() => props.navigation.navigate('MoveOut', { tenancyId: props.route.params.tenancyId })}
+            // Move-out and voiding are callables — hidden in free-plan mode.
+            {...(FREE_PLAN_MODE ? {} : ledgerCallableActions(props.navigation, props.route.params.tenancyId))}
             onEditTenant={() => props.navigation.navigate('EditTenant', { tenancyId: props.route.params.tenancyId })}
             onAddRentChange={() => props.navigation.navigate('AddRentChange', { tenancyId: props.route.params.tenancyId })}
-            onVoidPayment={paymentId => props.navigation.navigate('VoidPayment', { paymentId })}
           />
         )}
       </HomeStack.Screen>
@@ -101,10 +114,10 @@ function RentStackNavigator({ uid }: { uid: string }) {
           <LedgerView
             tenancyId={props.route.params.tenancyId}
             onRecordPayment={() => props.navigation.navigate('RecordPayment', { tenancyId: props.route.params.tenancyId })}
-            onMoveOut={() => props.navigation.navigate('MoveOut', { tenancyId: props.route.params.tenancyId })}
+            // Move-out and voiding are callables — hidden in free-plan mode.
+            {...(FREE_PLAN_MODE ? {} : ledgerCallableActions(props.navigation, props.route.params.tenancyId))}
             onEditTenant={() => props.navigation.navigate('EditTenant', { tenancyId: props.route.params.tenancyId })}
             onAddRentChange={() => props.navigation.navigate('AddRentChange', { tenancyId: props.route.params.tenancyId })}
-            onVoidPayment={paymentId => props.navigation.navigate('VoidPayment', { paymentId })}
           />
         )}
       </RentStack.Screen>
@@ -140,22 +153,28 @@ function MoreStackNavigator({ uid, canSwitch, onSwitchRole }: { uid: string; can
             onSwitchRole={onSwitchRole}
             extraSettingsRow={
               <View style={{ gap: theme.spacing.sm }}>
-                <ThemedButton
-                  title="Tenant invite codes"
-                  onPress={() => props.navigation.navigate('TenantLinks')}
-                  variant="secondary"
-                />
-                <ThemedButton
-                  title="Account recovery"
-                  onPress={() => props.navigation.navigate('ChangeRecovery')}
-                  variant="secondary"
-                />
-                {canSwitch ? null : (
-                  <ThemedButton
-                    title="I'm also a tenant somewhere"
-                    onPress={() => props.navigation.navigate('RedeemCode')}
-                    variant="secondary"
-                  />
+                {/* Tenant links, recovery and redeeming a code are all
+                    callables — nothing to show in free-plan mode. */}
+                {FREE_PLAN_MODE ? null : (
+                  <>
+                    <ThemedButton
+                      title="Tenant invite codes"
+                      onPress={() => props.navigation.navigate('TenantLinks')}
+                      variant="secondary"
+                    />
+                    <ThemedButton
+                      title="Account recovery"
+                      onPress={() => props.navigation.navigate('ChangeRecovery')}
+                      variant="secondary"
+                    />
+                    {canSwitch ? null : (
+                      <ThemedButton
+                        title="I'm also a tenant somewhere"
+                        onPress={() => props.navigation.navigate('RedeemCode')}
+                        variant="secondary"
+                      />
+                    )}
+                  </>
                 )}
               </View>
             }

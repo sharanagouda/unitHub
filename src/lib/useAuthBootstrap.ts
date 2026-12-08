@@ -5,6 +5,7 @@ import { asUserId } from '@domain/ids';
 import { userDocRef } from '@data/refs';
 import { useDoc } from '@data/hooks/useDoc';
 import { claimTenantInvite } from './functions';
+import { FREE_PLAN_MODE } from './plan';
 import { usePendingInviteStore } from './pendingInvite';
 
 export type BootstrapStatus =
@@ -96,7 +97,8 @@ export function useAuthBootstrap(user: User | null): BootstrapStatus {
   // same listener, so this also fires immediately if a tenant-only account
   // later calls becomeOwner() mid-session, interrupting whatever screen
   // they're on. That's intended: no owner, new or upgraded, skips this.
-  if (userDoc.roles.includes('owner') && !userDoc.recoveryPhone) return { phase: 'needsRecovery' };
+  // Free-plan mode can't save a PIN (it's a callable) — see lib/plan.ts.
+  if (!FREE_PLAN_MODE && userDoc.roles.includes('owner') && !userDoc.recoveryPhone) return { phase: 'needsRecovery' };
   return { phase: 'ready' };
 }
 

@@ -9,6 +9,7 @@ import { authInstance } from '@lib/auth';
 import { CenteredMessage } from '@navigation/CenteredMessage';
 import { useTheme } from '@ui/ThemeProvider';
 import { PhotoPicker, type PickedPhoto } from '@ui/components/PhotoPicker';
+import { FREE_PLAN_MODE } from '@lib/plan';
 import { Screen } from '@ui/components/Screen';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
@@ -126,7 +127,8 @@ export function ReportIssueScreen({ route, navigation }: Props) {
         <ThemedText variant="label" style={{ marginTop: theme.spacing.md, marginBottom: theme.spacing.xs }}>
           Photos (optional)
         </ThemedText>
-        <PhotoPicker photos={photos} onChange={setPhotos} />
+        {/* Photos need Cloud Storage — not available in free-plan mode. */}
+        {FREE_PLAN_MODE ? null : <PhotoPicker photos={photos} onChange={setPhotos} />}
 
         {error ? (
           <ThemedText variant="error" style={{ marginTop: theme.spacing.md }}>

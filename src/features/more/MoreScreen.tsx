@@ -8,6 +8,7 @@ import { useDoc } from '@data/hooks/useDoc';
 import { authInstance } from '@lib/auth';
 import { formatIndianPhone } from '@lib/authErrors';
 import { deleteAccount } from '@lib/functions';
+import { FREE_PLAN_MODE } from '@lib/plan';
 import { useTheme } from '@ui/ThemeProvider';
 import { Icon } from '@ui/components/Icon';
 import { Screen } from '@ui/components/Screen';
@@ -179,21 +180,26 @@ export function MoreScreen({ canSwitchRole, switchRoleLabel, onSwitchRole, extra
           <ThemedButton title="Sign out" onPress={() => signOut(authInstance())} variant="danger" disabled={deleting} />
         </View>
 
-        <Pressable
-          onPress={confirmDeleteAccount}
-          disabled={deleting}
-          hitSlop={8}
-          style={[styles.deleteLink, { marginTop: theme.spacing.lg }]}
-        >
-          <ThemedText variant="label" style={{ color: theme.colors.danger }}>
-            {deleting ? 'Deleting account…' : 'Delete account'}
-          </ThemedText>
-        </Pressable>
-        {deleteError ? (
-          <ThemedText variant="error" style={{ marginTop: theme.spacing.sm, textAlign: 'center' }}>
-            {deleteError}
-          </ThemedText>
-        ) : null}
+        {/* deleteAccount is a callable — not available in free-plan mode. */}
+        {FREE_PLAN_MODE ? null : (
+          <>
+            <Pressable
+              onPress={confirmDeleteAccount}
+              disabled={deleting}
+              hitSlop={8}
+              style={[styles.deleteLink, { marginTop: theme.spacing.lg }]}
+            >
+              <ThemedText variant="label" style={{ color: theme.colors.danger }}>
+                {deleting ? 'Deleting account…' : 'Delete account'}
+              </ThemedText>
+            </Pressable>
+            {deleteError ? (
+              <ThemedText variant="error" style={{ marginTop: theme.spacing.sm, textAlign: 'center' }}>
+                {deleteError}
+              </ThemedText>
+            ) : null}
+          </>
+        )}
 
         <ThemedText variant="muted" style={styles.version}>
           {/* require(), not a static import: there's no resolveJsonModule

@@ -4,6 +4,7 @@ import { signInWithCustomToken } from '@react-native-firebase/auth';
 import { chooseRole } from '@lib/useAuthBootstrap';
 import { authInstance } from '@lib/auth';
 import { devSignInAsSeed } from '@lib/functions';
+import { FREE_PLAN_MODE } from '@lib/plan';
 import { useTheme } from '@ui/ThemeProvider';
 import { Screen } from '@ui/components/Screen';
 import { ThemedButton } from '@ui/components/ThemedButton';
@@ -37,7 +38,7 @@ export function RoleSelectScreen() {
   const [recovering, setRecovering] = useState(false);
   const [settingUpOwner, setSettingUpOwner] = useState(false);
   const backToRoleChoice = useCallback(() => setSettingUpOwner(false), []);
-  const [choosing, setChoosing] = useState<'tenant' | null>(null);
+  const [choosing, setChoosing] = useState<'owner' | 'tenant' | null>(null);
   const [devBusy, setDevBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -48,13 +49,13 @@ export function RoleSelectScreen() {
     return <SetRecoveryScreen becomeOwner onBack={backToRoleChoice} />;
   }
 
-  async function pickTenant() {
+  async function pick(role: 'owner' | 'tenant') {
     const uid = authInstance().currentUser?.uid;
     if (!uid) return;
-    setChoosing('tenant');
+    setChoosing(role);
     setError(null);
     try {
-      await chooseRole(uid, 'tenant');
+      await chooseRole(uid, role);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save that. Try again.');
       setChoosing(null);
@@ -84,25 +85,37 @@ export function RoleSelectScreen() {
         </ThemedText>
 
         <ThemedButton
-          title="I'm an Owner"
+          title={choosing === 'owner' ? 'Setting up…' : "I'm an Owner"}
           onPress={() => {
+            // Free-plan mode has no callable to save a PIN with, so the
+            // owner role is a plain client write — see lib/plan.ts.
+            if (FREE_PLAN_MODE) {
+              void pick('owner');
+              return;
+            }
             setError(null);
             setSettingUpOwner(true);
           }}
           disabled={choosing !== null}
         />
-        <ThemedButton
-          title={choosing === 'tenant' ? 'Setting up…' : "I'm a Tenant"}
-          onPress={pickTenant}
-          disabled={choosing !== null}
-          variant="secondary"
-        />
+        {/* Tenants can only link to a unit, and accounts only be recovered,
+            through callables — neither exists in free-plan mode. */}
+        {FREE_PLAN_MODE ? null : (
+          <>
+            <ThemedButton
+              title={choosing === 'tenant' ? 'Setting up…' : "I'm a Tenant"}
+              onPress={() => pick('tenant')}
+              disabled={choosing !== null}
+              variant="secondary"
+            />
 
-        <Pressable onPress={() => setRecovering(true)} hitSlop={8} style={{ alignSelf: 'center' }}>
-          <ThemedText variant="label" style={{ color: theme.colors.primary }}>
-            Already have an owner account? Recover it
-          </ThemedText>
-        </Pressable>
+            <Pressable onPress={() => setRecovering(true)} hitSlop={8} style={{ alignSelf: 'center' }}>
+              <ThemedText variant="label" style={{ color: theme.colors.primary }}>
+                Already have an owner account? Recover it
+              </ThemedText>
+            </Pressable>
+          </>
+        )}
 
         {error ? (
           <ThemedText variant="error" style={{ textAlign: 'center', marginTop: theme.spacing.md }}>
