@@ -275,6 +275,32 @@ warning) — fine for a local `--mode release` run, but Play rejects it.
 Build the store bundle with `cd android && ./gradlew bundleRelease`, and
 enroll in **Play App Signing** on first upload.
 
+### 9. App Check
+
+Release builds attest themselves with App Attest (iOS, DeviceCheck
+fallback) and Play Integrity (Android) — `src/lib/appCheck.ts`. `__DEV__`
+builds skip it entirely; the emulator suite never checks it. Console setup,
+in the Firebase project the release build points at:
+
+1. **App Check → Apps → register both apps.** iOS: App Attest (and
+   DeviceCheck — upload a DeviceCheck key from the Apple Developer portal).
+   Android: Play Integrity — link the Google Cloud project in Play Console
+   and add the **release keystore's and Play App Signing's SHA-256**
+   fingerprints to the Android app in Firebase project settings.
+2. **iOS capability:** Xcode → UnitHub target → Signing & Capabilities →
+   **+ App Attest** (adds the `appattest-environment` entitlement; the
+   App ID in the Apple Developer portal needs App Attest enabled too).
+3. **Roll out in two steps — don't enforce on day one.**
+   - Ship with `ENFORCE_APP_CHECK=false` (`functions/.env`) and Firestore/
+     Storage enforcement **off**. Watch App Check → *Metrics* until nearly
+     all requests are "verified" (older app versions without App Check
+     show as "unverified").
+   - Then set `ENFORCE_APP_CHECK=true`, `firebase deploy --only functions`,
+     and turn on **Enforce** for Cloud Firestore and Storage in the console.
+     From then on, a sideloaded/debug build against the real project is
+     rejected unless you register its debug token under App Check → Apps →
+     *Manage debug tokens*.
+
 ---
 
 ## Layout

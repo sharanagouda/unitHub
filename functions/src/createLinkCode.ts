@@ -2,6 +2,7 @@ import { Timestamp } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { generateLinkCode } from './lib/linkCode';
 import { db } from './lib/admin';
+import { CALLABLE_OPTIONS } from './lib/callable';
 
 interface CreateLinkCodeData {
   tenancyId: string;
@@ -24,7 +25,7 @@ function isCreateLinkCodeData(data: unknown): data is CreateLinkCodeData {
  * a re-link recovers the full history. Whoever has the code can redeem it;
  * there's no identity check beyond that, so it's single-use and short-lived.
  */
-export const createLinkCode = onCall<CreateLinkCodeData>(async request => {
+export const createLinkCode = onCall<CreateLinkCodeData>(CALLABLE_OPTIONS, async request => {
   if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Sign in first.');
   }

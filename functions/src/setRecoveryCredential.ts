@@ -2,6 +2,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { hashPin } from './lib/pin';
 import { db } from './lib/admin';
+import { CALLABLE_OPTIONS } from './lib/callable';
 
 interface SetRecoveryCredentialData {
   phone: string;
@@ -38,7 +39,7 @@ function isSetRecoveryCredentialData(data: unknown): data is SetRecoveryCredenti
  * recovery form leaves the account exactly as it was — and an owner without
  * a recovery credential is never written in the first place.
  */
-export const setRecoveryCredential = onCall<SetRecoveryCredentialData>(async request => {
+export const setRecoveryCredential = onCall<SetRecoveryCredentialData>(CALLABLE_OPTIONS, async request => {
   if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Sign in first.');
   }

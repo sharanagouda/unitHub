@@ -1,6 +1,7 @@
 import { FieldValue, type DocumentData } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { db } from './lib/admin';
+import { CALLABLE_OPTIONS } from './lib/callable';
 import { evaluateVoidPayment, type PaymentSnapshotForVoid } from './logic/voidPayment';
 
 interface VoidPaymentData {
@@ -30,7 +31,7 @@ function toPaymentSnapshot(data: DocumentData): PaymentSnapshotForVoid {
  * pending/partial on its own. The owner re-records the correct payment
  * separately, through the existing Record Payment flow.
  */
-export const voidPayment = onCall<VoidPaymentData>(async request => {
+export const voidPayment = onCall<VoidPaymentData>(CALLABLE_OPTIONS, async request => {
   if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Sign in first.');
   }

@@ -1,6 +1,7 @@
 import { FieldValue, Timestamp, type DocumentData } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { db } from './lib/admin';
+import { CALLABLE_OPTIONS } from './lib/callable';
 import { evaluateClaim, type TenancySnapshot } from './logic/claimTenantInvite';
 
 interface ClaimTenantInviteData {
@@ -33,7 +34,7 @@ function toTenancySnapshot(data: DocumentData): TenancySnapshot {
  * link — the tenancy document itself is unreadable to the tenant until
  * claimed (firestore.rules), so there is nothing to look up first.
  */
-export const claimTenantInvite = onCall<ClaimTenantInviteData>(async request => {
+export const claimTenantInvite = onCall<ClaimTenantInviteData>(CALLABLE_OPTIONS, async request => {
   if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Sign in first.');
   }

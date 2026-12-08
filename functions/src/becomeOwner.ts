@@ -1,6 +1,7 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { db } from './lib/admin';
+import { CALLABLE_OPTIONS } from './lib/callable';
 
 /**
  * Lets an existing account (most likely tenant-only, signed up via
@@ -13,7 +14,7 @@ import { db } from './lib/admin';
  * one-line grant still needs to be a callable rather than a plain client
  * write.
  */
-export const becomeOwner = onCall(async request => {
+export const becomeOwner = onCall(CALLABLE_OPTIONS, async request => {
   if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Sign in first.');
   }

@@ -2,6 +2,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { generateInviteToken } from './lib/inviteToken';
 import { db } from './lib/admin';
+import { CALLABLE_OPTIONS } from './lib/callable';
 
 interface CreateTenantInviteData {
   tenancyId: string;
@@ -17,7 +18,7 @@ function isCreateTenantInviteData(data: unknown): data is CreateTenantInviteData
  * SMS/link itself is the OS share sheet, not this function — there is no
  * SMS provider in this app.
  */
-export const createTenantInvite = onCall<CreateTenantInviteData>(async request => {
+export const createTenantInvite = onCall<CreateTenantInviteData>(CALLABLE_OPTIONS, async request => {
   if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Sign in first.');
   }

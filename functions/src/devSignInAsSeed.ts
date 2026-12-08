@@ -1,5 +1,6 @@
 import { getAuth } from 'firebase-admin/auth';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { CALLABLE_OPTIONS } from './lib/callable';
 
 interface DevSignInAsSeedData {
   uid: string;
@@ -19,7 +20,7 @@ function isDevSignInAsSeedData(data: unknown): data is DevSignInAsSeedData {
  * deployed function, so this can never mint a token for an arbitrary uid in
  * production regardless of what a client claims.
  */
-export const devSignInAsSeed = onCall<DevSignInAsSeedData>(async request => {
+export const devSignInAsSeed = onCall<DevSignInAsSeedData>(CALLABLE_OPTIONS, async request => {
   if (process.env.FUNCTIONS_EMULATOR !== 'true') {
     throw new HttpsError('permission-denied', 'This is only available against the emulator.');
   }

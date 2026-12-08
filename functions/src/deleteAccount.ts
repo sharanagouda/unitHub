@@ -3,6 +3,7 @@ import { getStorage } from 'firebase-admin/storage';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { db } from './lib/admin';
+import { CALLABLE_OPTIONS } from './lib/callable';
 import {
   OWNER_COLLECTIONS,
   TENANT_UNLINK_COLLECTIONS,
@@ -26,7 +27,7 @@ async function deleteStoragePrefix(prefix: string): Promise<void> {
  * Auth user last, so a failure part-way can simply be retried by the same
  * still-signed-in user (every step is idempotent).
  */
-export const deleteAccount = onCall(async request => {
+export const deleteAccount = onCall(CALLABLE_OPTIONS, async request => {
   if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Sign in first.');
   }

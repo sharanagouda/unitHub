@@ -1,6 +1,7 @@
 import { Timestamp, type DocumentData } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { db } from './lib/admin';
+import { CALLABLE_OPTIONS } from './lib/callable';
 import { evaluateEndTenancy, type TenancySnapshotForEnd } from './logic/endTenancy';
 
 interface EndTenancyData {
@@ -30,7 +31,7 @@ function toTenancySnapshot(data: DocumentData): TenancySnapshotForEnd {
  * period/payment docs touched is unbounded (unlike claimTenantInvite's
  * fixed 3 docs, which fits a transaction's read-then-write shape better).
  */
-export const endTenancy = onCall<EndTenancyData>(async request => {
+export const endTenancy = onCall<EndTenancyData>(CALLABLE_OPTIONS, async request => {
   if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Sign in first.');
   }

@@ -1,6 +1,7 @@
 import { getAuth } from 'firebase-admin/auth';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { db } from './lib/admin';
+import { CALLABLE_OPTIONS } from './lib/callable';
 import { verifyPin } from './lib/pin';
 import { evaluateRecoverAccount, nextAttemptState, type RecoveryCredentialSnapshot } from './logic/recoverAccount';
 
@@ -22,7 +23,7 @@ function isRecoverAccountData(data: unknown): data is RecoverAccountData {
  * as a bank PIN rather than a device credential. Rate-limited: see
  * logic/recoverAccount.ts's MAX_ATTEMPTS/LOCKOUT_MINUTES.
  */
-export const recoverAccount = onCall<RecoverAccountData>(async request => {
+export const recoverAccount = onCall<RecoverAccountData>(CALLABLE_OPTIONS, async request => {
   if (!isRecoverAccountData(request.data)) {
     throw new HttpsError('invalid-argument', 'phone and pin are required.');
   }

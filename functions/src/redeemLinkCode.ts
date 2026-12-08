@@ -1,6 +1,7 @@
 import { FieldValue, type DocumentData } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { db } from './lib/admin';
+import { CALLABLE_OPTIONS } from './lib/callable';
 import { evaluateRedeemLinkCode, type TenancySnapshotForRedeem } from './logic/redeemLinkCode';
 
 interface RedeemLinkCodeData {
@@ -47,7 +48,7 @@ function toTenancySnapshot(data: DocumentData): TenancySnapshotForRedeem {
  * their owner would get rent history back but silently lose their own
  * expense tracking forever, tied to an abandoned uid nobody can reach.
  */
-export const redeemLinkCode = onCall<RedeemLinkCodeData>(async request => {
+export const redeemLinkCode = onCall<RedeemLinkCodeData>(CALLABLE_OPTIONS, async request => {
   if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Sign in first.');
   }
