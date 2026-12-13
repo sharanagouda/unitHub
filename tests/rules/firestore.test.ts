@@ -616,3 +616,63 @@ describe('role escalation', () => {
     );
   });
 });
+
+describe('self-service account deletion (free-plan mode, DECISIONS #17)', () => {
+  const OWNER_COLLECTIONS = [
+    'properties',
+    'floors',
+    'units',
+    'meters',
+    'tenancies',
+    'rentPeriods',
+    'rentPayments',
+    'auditEvents',
+    'expenses',
+    'repairs',
+  ];
+
+  async function seedOwnerData(deletionRequested: boolean) {
+    await env.withSecurityRulesDisabled(async ctx => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, `users/${OWNER_A}`), { id: OWNER_A, roles: ['owner'], deletionRequested });
+      await setDoc(doc(db, `users/${OWNER_B}`), { id: OWNER_B, roles: ['owner'], deletionRequested: true });
+      for (const c of OWNER_COLLECTIONS) {
+        await setDoc(doc(db, `${c}/a1`), { ownerId: OWNER_A });
+        await setDoc(doc(db, `${c}/b1`), { ownerId: OWNER_B });
+      }
+    });
+  }
+
+  it.each(OWNER_COLLECTIONS)('an owner cannot delete their own %s doc without first requesting deletion', async c => {
+    await seedOwnerData(false);
+    await assertFails(deleteDoc(doc(asOwnerA(), `${c}/a1`)));
+  });
+
+  it.each(OWNER_COLLECTIONS)('an owner who requested deletion can delete their own %s doc', async c => {
+    await seedOwnerData(true);
+    await assertSucceeds(deleteDoc(doc(asOwnerA(), `${c}/a1`)));
+  });
+
+  it.each(OWNER_COLLECTIONS)("requesting deletion never lets an owner delete another owner's %s doc", async c => {
+    await seedOwnerData(true);
+    await assertFails(deleteDoc(doc(asOwnerA(), `${c}/b1`)));
+  });
+
+  it('an owner can flag their own user doc for deletion', async () => {
+    await seedOwnerData(false);
+    await assertSucceeds(updateDoc(doc(asOwnerA(), `users/${OWNER_A}`), { deletionRequested: true }));
+  });
+
+  it('a user doc can only be deleted by its user, and only once flagged', async () => {
+    await seedOwnerData(false);
+    await assertFails(deleteDoc(doc(asOwnerA(), `users/${OWNER_A}`)));
+    await updateDoc(doc(asOwnerA(), `users/${OWNER_A}`), { deletionRequested: true });
+    await assertFails(deleteDoc(doc(asOwnerA(), `users/${OWNER_B}`)));
+    await assertSucceeds(deleteDoc(doc(asOwnerA(), `users/${OWNER_A}`)));
+  });
+
+  it('payments stay immutable — the deletion flag does not unlock updates', async () => {
+    await seedOwnerData(true);
+    await assertFails(updateDoc(doc(asOwnerA(), 'rentPayments/a1'), { amountPaise: 1 }));
+  });
+});

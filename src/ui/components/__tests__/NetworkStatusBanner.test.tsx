@@ -32,6 +32,13 @@ function allText(renderer: ReactTestRenderer): string {
 
 const ONLINE = { isConnected: true, isInternetReachable: true };
 const OFFLINE = { isConnected: false, isInternetReachable: false };
+const UNKNOWN = { isConnected: null, isInternetReachable: null };
+const CONFIRM_MS = 1500;
+
+const wait = (ms: number) =>
+  act(() => {
+    jest.advanceTimersByTime(ms);
+  });
 
 describe('NetworkStatusBanner', () => {
   beforeEach(() => {
@@ -53,21 +60,41 @@ describe('NetworkStatusBanner', () => {
     expect(allText(renderer)).toBe('');
   });
 
-  it('shows "No internet connection" immediately on an offline report', () => {
+  it('treats NetInfo\'s launch-time "not checked yet" (null) report as online, not offline', () => {
+    const { renderer, emit } = renderBanner();
+    emit(UNKNOWN);
+    wait(CONFIRM_MS + 100);
+    expect(allText(renderer)).toBe('');
+  });
+
+  it('shows "No internet connection" once an offline report holds for the confirm delay', () => {
     const { renderer, emit } = renderBanner();
     emit(OFFLINE);
+    expect(allText(renderer)).toBe(''); // not yet
+    wait(CONFIRM_MS);
     expect(allText(renderer)).toContain('No internet connection');
+  });
+
+  it('never shows anything for a brief offline blip that recovers within the confirm delay', () => {
+    const { renderer, emit } = renderBanner();
+    emit(OFFLINE);
+    wait(CONFIRM_MS / 2);
+    emit(ONLINE);
+    wait(5000);
+    expect(allText(renderer)).toBe('');
   });
 
   it('treats isInternetReachable: false as offline even when isConnected is true', () => {
     const { renderer, emit } = renderBanner();
     emit({ isConnected: true, isInternetReachable: false });
+    wait(CONFIRM_MS);
     expect(allText(renderer)).toContain('No internet connection');
   });
 
   it('shows "Back online" after recovering from offline, then hides once the hold period passes', () => {
     const { renderer, emit } = renderBanner();
     emit(OFFLINE);
+    wait(CONFIRM_MS);
     emit(ONLINE);
     expect(allText(renderer)).toContain('Back online');
 

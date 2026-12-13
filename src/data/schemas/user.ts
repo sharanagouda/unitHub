@@ -37,6 +37,11 @@ const rawUserDocSchema = z.object({
   // read anywhere — @domain/dates still hardcodes IST_OFFSET_MS; wiring
   // this field through todayIST()'s call sites is tracked separately.
   timezoneOffsetMinutes: z.number().int().optional(),
+
+  // Set by lib/selfDeleteAccount.ts as its first step — firestore.rules
+  // only lets an owner hard-delete their own docs once this is true
+  // (docs/DECISIONS.md #17). Never set anywhere else.
+  deletionRequested: z.boolean().optional(),
 });
 
 // See ExactOptional's doc comment: retypes the schema's output without

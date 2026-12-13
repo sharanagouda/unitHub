@@ -9,6 +9,7 @@ import { installFakeFirestore } from '../../testUtils/fakeFirestore';
 import { fakeFloor, fakePayment, fakeProperty, fakeRentPeriod, fakeTenancy, fakeUnit } from '../../testUtils/fixtures';
 import { TestProviders } from '../../testUtils/providers';
 import { RentListScreen } from '../RentListScreen';
+import { mockDeviceOffline } from '../../testUtils/network';
 
 type Props = NativeStackScreenProps<OwnerRentStackParamList, 'RentList'>;
 
@@ -120,6 +121,7 @@ describe('RentListScreen', () => {
 
   it('flags cached data as offline, and drops the flag once the server answers', () => {
     jest.useFakeTimers();
+    mockDeviceOffline();
     installFakeFirestore({ tenancies: [fakeTenancy({ tenantName: 'Rahul' })], rentPeriods: [] }, { fromCache: true });
     const { renderer: offline } = renderRentList();
     act(() => jest.advanceTimersByTime(500)); // past OfflineBanner's show-delay

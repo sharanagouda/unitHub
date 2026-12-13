@@ -8,6 +8,7 @@ import { installFakeFirestore } from '../../testUtils/fakeFirestore';
 import { fakePersonalExpense } from '../../testUtils/fixtures';
 import { TestProviders } from '../../testUtils/providers';
 import { PersonalExpenseListScreen } from '../PersonalExpenseListScreen';
+import { mockDeviceOffline } from '../../testUtils/network';
 
 type Props = NativeStackScreenProps<TenantExpensesStackParamList, 'ExpenseList'> & { uid: string };
 
@@ -119,6 +120,7 @@ describe('PersonalExpenseListScreen', () => {
 
   it('flags cached data as offline', () => {
     jest.useFakeTimers();
+    mockDeviceOffline();
     installFakeFirestore({ personalExpenses: [] }, { fromCache: true });
     const { renderer } = renderExpenseList();
     act(() => jest.advanceTimersByTime(500)); // past OfflineBanner's show-delay

@@ -13,6 +13,8 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
 import { useAuthBootstrap } from '@lib/useAuthBootstrap';
+import { Alert } from 'react-native';
+import { selfDeleteAccount } from '@lib/selfDeleteAccount';
 import { MoreScreen } from '../../more/MoreScreen';
 import { installFakeFirestore } from '../../testUtils/fakeFirestore';
 import { fakeUser } from '../../testUtils/fixtures';
@@ -20,6 +22,7 @@ import { TestProviders } from '../../testUtils/providers';
 import { RoleSelectScreen } from '../RoleSelectScreen';
 
 jest.mock('@lib/plan', () => ({ FREE_PLAN_MODE: true }));
+jest.mock('@lib/selfDeleteAccount', () => ({ selfDeleteAccount: jest.fn(() => Promise.resolve()) }));
 
 const fakeAuth = { currentUser: { uid: 'user1' } as { uid: string } | null };
 jest.mocked(getAuth).mockReturnValue(fakeAuth as unknown as ReturnType<typeof getAuth>);
@@ -73,7 +76,8 @@ describe('free-plan mode', () => {
   });
 
   describe('MoreScreen', () => {
-    it('hides "Delete account"', () => {
+    it('keeps "Delete account" (Play requires it) and deletes client-side — no callable', async () => {
+      jest.spyOn(Alert, 'alert').mockImplementation(() => {});
       installFakeFirestore({ users: [fakeUser({ id: 'user1', roles: ['owner'] })] });
       const Stack = createNativeStackNavigator();
       const r = render(
@@ -85,11 +89,19 @@ describe('free-plan mode', () => {
           </Stack.Navigator>
         </NavigationContainer>,
       );
-      const hasDelete = r.root.findAll(
-        (n: ReactTestInstance) => n.type === ThemedText && n.props.children === 'Delete account',
+      const link = r.root.find(
+        (n: ReactTestInstance) =>
+          typeof n.props.onPress === 'function' && n.findAllByType(ThemedText).some(t => t.props.children === 'Delete account'),
       );
-      expect(hasDelete).toHaveLength(0);
-      expect(buttonTitles(r)).toContain('Sign out');
+      act(() => {
+        (link.props as { onPress: () => void }).onPress();
+      });
+      const buttons = jest.mocked(Alert.alert).mock.calls.at(-1)?.[2] ?? [];
+      await act(async () => {
+        await buttons.find(b => b.text === 'Delete')?.onPress?.();
+      });
+      expect(selfDeleteAccount).toHaveBeenCalled();
+      expect(httpsCallable).not.toHaveBeenCalledWith(expect.anything(), 'deleteAccount');
     });
   });
 });

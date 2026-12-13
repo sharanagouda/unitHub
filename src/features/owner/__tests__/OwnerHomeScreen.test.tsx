@@ -9,6 +9,7 @@ import { installFakeFirestore } from '../../testUtils/fakeFirestore';
 import { fakeFloor, fakePayment, fakeProperty, fakeRentPeriod, fakeRepair, fakeTenancy, fakeUnit } from '../../testUtils/fixtures';
 import { TestProviders } from '../../testUtils/providers';
 import { OwnerHomeScreen } from '../OwnerHomeScreen';
+import { mockDeviceOffline } from '../../testUtils/network';
 
 type Nav = Parameters<typeof OwnerHomeScreen>[0]['navigation'];
 
@@ -324,6 +325,7 @@ describe('OwnerHomeScreen', () => {
 
     it('flags cached data as offline, and drops the flag once the server answers', () => {
       jest.useFakeTimers();
+      mockDeviceOffline();
       installFakeFirestore({ properties: [fakeProperty({ id: 'prop1' })], tenancies: [] }, { fromCache: true });
       const { renderer: offline } = renderOwnerHome();
       act(() => jest.advanceTimersByTime(500)); // past OfflineBanner's show-delay

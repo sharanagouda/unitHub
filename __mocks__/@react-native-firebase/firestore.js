@@ -34,6 +34,7 @@ module.exports = {
   orderBy: jest.fn((field, direction = 'asc') => ({ field, direction })),
   query: jest.fn((ref, ...constraints) => makeRef(ref.path, { type: 'query', constraints })),
   getDoc: jest.fn(() => Promise.resolve({ exists: () => false, data: () => undefined })),
+  getDocs: jest.fn(() => Promise.resolve({ docs: [] })),
   setDoc: jest.fn(() => Promise.resolve()),
   updateDoc: jest.fn(() => Promise.resolve()),
   writeBatch: jest.fn(() => ({

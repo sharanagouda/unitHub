@@ -117,10 +117,29 @@ describe('RoleSelectScreen', () => {
   });
 
   describe('dev sign-in-as-seed (__DEV__ only)', () => {
+    function revealDevTools(renderer: ReactTestRenderer) {
+      const title = renderer.root.find(
+        (n: ReactTestInstance) =>
+          typeof n.props.onLongPress === 'function' &&
+          n.findAllByType(ThemedText).some(t => t.props.children === 'Welcome to UnitHub'),
+      );
+      act(() => {
+        (title.props as { onLongPress: () => void }).onLongPress();
+      });
+    }
+
+    it('keeps the seeded-account buttons hidden until the title is long-pressed', () => {
+      const renderer = renderScreen();
+      expect(renderer.root.findAllByType(ThemedButton).some(b => b.props.title === 'owner-demo')).toBe(false);
+      revealDevTools(renderer);
+      expect(button(renderer, 'owner-demo')).toBeDefined();
+    });
+
     it('calls devSignInAsSeed then signInWithCustomToken for the pressed seed account', async () => {
       const mockCallable = jest.fn(() => Promise.resolve({ data: { customToken: 'tok123' } }));
       jest.mocked(httpsCallable).mockReturnValue(mockCallable as unknown as ReturnType<typeof httpsCallable>);
       const renderer = renderScreen();
+      revealDevTools(renderer);
 
       await act(async () => {
         await button(renderer, 'owner-demo').props.onPress();
@@ -135,6 +154,7 @@ describe('RoleSelectScreen', () => {
       const mockCallable = jest.fn(() => Promise.reject(new Error('This is only available against the emulator.')));
       jest.mocked(httpsCallable).mockReturnValue(mockCallable as unknown as ReturnType<typeof httpsCallable>);
       const renderer = renderScreen();
+      revealDevTools(renderer);
 
       await act(async () => {
         await button(renderer, 'tenant-demo').props.onPress();

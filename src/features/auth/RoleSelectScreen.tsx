@@ -37,6 +37,9 @@ export function RoleSelectScreen() {
   const theme = useTheme();
   const [recovering, setRecovering] = useState(false);
   const [settingUpOwner, setSettingUpOwner] = useState(false);
+  // Dev-only seeded sign-in stays out of sight even in debug builds; a
+  // long-press on the title reveals it (e2e/devSignIn.yaml does this).
+  const [showDevTools, setShowDevTools] = useState(false);
   const backToRoleChoice = useCallback(() => setSettingUpOwner(false), []);
   const [choosing, setChoosing] = useState<'owner' | 'tenant' | null>(null);
   const [devBusy, setDevBusy] = useState<string | null>(null);
@@ -77,9 +80,15 @@ export function RoleSelectScreen() {
   return (
     <Screen topInset>
       <View style={{ flex: 1, justifyContent: 'center', gap: theme.spacing.md }}>
-        <ThemedText variant="title" style={{ textAlign: 'center', marginBottom: theme.spacing.lg }}>
-          Welcome to UnitHub
-        </ThemedText>
+        <Pressable
+          onLongPress={__DEV__ ? () => setShowDevTools(v => !v) : undefined}
+          delayLongPress={800}
+          accessibilityRole="header"
+        >
+          <ThemedText variant="title" style={{ textAlign: 'center', marginBottom: theme.spacing.lg }}>
+            Welcome to UnitHub
+          </ThemedText>
+        </Pressable>
         <ThemedText variant="body" style={{ textAlign: 'center', marginBottom: theme.spacing.lg }}>
           Are you renting out a property, or renting one?
         </ThemedText>
@@ -123,7 +132,7 @@ export function RoleSelectScreen() {
           </ThemedText>
         ) : null}
 
-        {__DEV__ ? (
+        {__DEV__ && showDevTools ? (
           <View style={{ marginTop: theme.spacing.xl, gap: theme.spacing.sm }}>
             <ThemedText variant="label" style={{ textAlign: 'center' }}>
               Dev: sign in as a seeded account

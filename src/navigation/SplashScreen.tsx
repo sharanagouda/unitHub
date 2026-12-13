@@ -1,65 +1,165 @@
-import { useEffect, useRef } from 'react';
-import { ActivityIndicator, Animated, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Animated, Easing, StatusBar, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@ui/ThemeProvider';
 import { Icon } from '@ui/components/Icon';
 import { ThemedText } from '@ui/components/ThemedText';
 
+const DOT_COUNT = 3;
+
 /**
- * Shown only while `useAuthUser` resolves its first `onAuthStateChanged`
- * callback — a few hundred ms at most, but a plain "Loading…" string there
- * read as broken rather than branded.
+ * The branded screen shown from launch until the app knows who's signed in
+ * and what they are (RootNavigator: auth resolving + account bootstrap) —
+ * one continuous splash rather than a splash followed by a plain
+ * "Setting up…" message.
  *
- * Deliberately JS-rendered, not a native launch-screen (Xcode asset
- * catalog / Android `windowBackground`): there's no logo artwork yet. A
- * true native splash is still a follow-up once there's real artwork —
- * this round only upgrades the JS-rendered placeholder's own visual
- * design (a mark + wordmark + tagline instead of a bare spinner), since
- * that's deliverable without needing any new asset.
+ * Its background is the same brand green as the native launch window
+ * (android `splash_background`, iOS LaunchScreen.storyboard), so the
+ * hand-off from native to JS doesn't flash. Built from plain Views and
+ * Animated — no SVG/gradient dependency. Honors the OS "reduce motion"
+ * setting by skipping the looping animations.
  */
 export function SplashScreen() {
   const theme = useTheme();
-  const fade = useRef(new Animated.Value(0)).current;
-  const scale = useRef(new Animated.Value(0.92)).current;
+  const insets = useSafeAreaInsets();
+  const [reduceMotion, setReduceMotion] = useState(false);
+
+  const enter = useRef(new Animated.Value(0)).current;
+  const breathe = useRef(new Animated.Value(0)).current;
+  const dots = useRef(Array.from({ length: DOT_COUNT }, () => new Animated.Value(0))).current;
 
   useEffect(() => {
-    Animated.parallel([
-      Animated.timing(fade, { toValue: 1, duration: 420, useNativeDriver: true }),
-      Animated.timing(scale, { toValue: 1, duration: 420, useNativeDriver: true }),
-    ]).start();
-  }, [fade, scale]);
+    let cancelled = false;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then(v => !cancelled && setReduceMotion(v))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    Animated.timing(enter, {
+      toValue: 1,
+      duration: reduceMotion ? 0 : 520,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+    if (reduceMotion) return;
+
+    const breatheLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(breathe, { toValue: 1, duration: 1400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(breathe, { toValue: 0, duration: 1400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ]),
+    );
+    const dotsLoop = Animated.loop(
+      Animated.stagger(
+        160,
+        dots.map(d =>
+          Animated.sequence([
+            Animated.timing(d, { toValue: 1, duration: 320, useNativeDriver: true }),
+            Animated.timing(d, { toValue: 0, duration: 320, useNativeDriver: true }),
+          ]),
+        ),
+      ),
+    );
+    breatheLoop.start();
+    dotsLoop.start();
+    return () => {
+      breatheLoop.stop();
+      dotsLoop.stop();
+    };
+  }, [enter, breathe, dots, reduceMotion]);
+
+  const onPrimary = theme.colors.onPrimary;
+  const rise = enter.interpolate({ inputRange: [0, 1], outputRange: [16, 0] });
+  const tileScale = breathe.interpolate({ inputRange: [0, 1], outputRange: [1, 1.05] });
+  const version = (require('../../package.json') as { version: string }).version;
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.colors.primary }]}>
-      <Animated.View style={[styles.content, { opacity: fade, transform: [{ scale }] }]}>
-        <View style={[styles.mark, { backgroundColor: theme.colors.onPrimary }]}>
-          <Icon name="units" size={40} color={theme.colors.primary} />
-        </View>
-        <ThemedText
-          variant="title"
-          style={{ color: theme.colors.onPrimary, fontSize: theme.fontSize.xxl, marginTop: theme.spacing.lg }}
-        >
+    <View
+      style={[styles.container, { backgroundColor: theme.colors.primary }]}
+      accessibilityRole="progressbar"
+      accessibilityLabel="UnitHub is loading"
+    >
+      <StatusBar barStyle="light-content" />
+
+      {/* Decorative depth: two large, faint circles bleeding off-screen. */}
+      <View pointerEvents="none" style={[styles.blob, styles.blobTop, { backgroundColor: onPrimary }]} />
+      <View pointerEvents="none" style={[styles.blob, styles.blobBottom, { backgroundColor: onPrimary }]} />
+
+      <Animated.View style={[styles.center, { opacity: enter, transform: [{ translateY: rise }] }]}>
+        <Animated.View style={[styles.halo, { backgroundColor: onPrimary, transform: [{ scale: tileScale }] }]} />
+        <Animated.View style={[styles.tile, { backgroundColor: onPrimary, transform: [{ scale: tileScale }] }]}>
+          <Icon name="units" size={48} color={theme.colors.primary} />
+        </Animated.View>
+
+        <ThemedText style={{ ...styles.wordmark, color: onPrimary, fontWeight: theme.fontWeight.bold }}>
           UnitHub
         </ThemedText>
-        <ThemedText
-          variant="body"
-          style={{ color: theme.colors.onPrimary, opacity: 0.85, marginTop: theme.spacing.xs }}
-        >
+        <ThemedText variant="body" style={{ ...styles.tagline, color: onPrimary }}>
           Rent, repairs and tenants — in one place
         </ThemedText>
-        <ActivityIndicator color={theme.colors.onPrimary} style={{ marginTop: theme.spacing.xxl }} />
+
+        <View style={styles.dots}>
+          {dots.map((d, i) => (
+            <Animated.View
+              key={i}
+              style={[
+                styles.dot,
+                {
+                  backgroundColor: onPrimary,
+                  opacity: reduceMotion ? 0.8 : d.interpolate({ inputRange: [0, 1], outputRange: [0.35, 1] }),
+                  transform: [{ scale: d.interpolate({ inputRange: [0, 1], outputRange: [1, 1.35] }) }],
+                },
+              ]}
+            />
+          ))}
+        </View>
       </Animated.View>
+
+      <View style={[styles.footer, { bottom: insets.bottom + theme.spacing.xl }]}>
+        <ThemedText variant="label" style={{ ...styles.footerText, color: onPrimary }}>
+          {`v${version}`}
+        </ThemedText>
+      </View>
     </View>
   );
 }
 
+const TILE = 96;
+
 const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  content: { alignItems: 'center' },
-  mark: {
-    width: 72,
-    height: 72,
-    borderRadius: 24,
+  container: { flex: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  blob: { position: 'absolute', width: 360, height: 360, borderRadius: 180, opacity: 0.07 },
+  blobTop: { top: -140, right: -120 },
+  blobBottom: { bottom: -160, left: -140 },
+  center: { alignItems: 'center', paddingHorizontal: 32 },
+  halo: {
+    position: 'absolute',
+    top: -14,
+    width: TILE + 28,
+    height: TILE + 28,
+    borderRadius: (TILE + 28) / 3,
+    opacity: 0.15,
+  },
+  tile: {
+    width: TILE,
+    height: TILE,
+    borderRadius: TILE / 3.2,
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.18,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 8,
   },
+  wordmark: { fontSize: 36, letterSpacing: 0.5, marginTop: 28 },
+  tagline: { opacity: 0.85, marginTop: 6, textAlign: 'center' },
+  dots: { flexDirection: 'row', gap: 8, marginTop: 36 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  footer: { position: 'absolute', alignItems: 'center' },
+  footerText: { opacity: 0.6 },
 });

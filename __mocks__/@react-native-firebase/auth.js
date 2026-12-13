@@ -15,5 +15,6 @@ module.exports = {
   signInAnonymously: jest.fn(() => Promise.resolve({ user: { uid: 'anon-user' } })),
   signInWithCustomToken: jest.fn(() => Promise.resolve({ user: { uid: 'custom-token-user' } })),
   signOut: jest.fn(() => Promise.resolve()),
+  deleteUser: jest.fn(() => Promise.resolve()),
   connectAuthEmulator: jest.fn(),
 };

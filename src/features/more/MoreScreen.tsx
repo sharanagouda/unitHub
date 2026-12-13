@@ -9,6 +9,7 @@ import { authInstance } from '@lib/auth';
 import { formatIndianPhone } from '@lib/authErrors';
 import { deleteAccount } from '@lib/functions';
 import { FREE_PLAN_MODE } from '@lib/plan';
+import { selfDeleteAccount } from '@lib/selfDeleteAccount';
 import { useTheme } from '@ui/ThemeProvider';
 import { Icon } from '@ui/components/Icon';
 import { Screen } from '@ui/components/Screen';
@@ -78,10 +79,16 @@ export function MoreScreen({ canSwitchRole, switchRoleLabel, onSwitchRole, extra
     setDeleting(true);
     setDeleteError(null);
     try {
-      await deleteAccount();
-      // The Auth user no longer exists server-side; signing out locally
-      // lets useAuthUser start a fresh anonymous session (→ role choice).
-      await signOut(authInstance()).catch(() => {});
+      if (FREE_PLAN_MODE) {
+        // No callable on the free plan — the client deletes its own data
+        // under firestore.rules' deletionRequested gate, then signs out.
+        await selfDeleteAccount();
+      } else {
+        await deleteAccount();
+        // The Auth user no longer exists server-side; signing out locally
+        // lets useAuthUser start a fresh anonymous session (→ role choice).
+        await signOut(authInstance()).catch(() => {});
+      }
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : 'Could not delete your account. Try again.');
       setDeleting(false);
@@ -180,26 +187,21 @@ export function MoreScreen({ canSwitchRole, switchRoleLabel, onSwitchRole, extra
           <ThemedButton title="Sign out" onPress={() => signOut(authInstance())} variant="danger" disabled={deleting} />
         </View>
 
-        {/* deleteAccount is a callable — not available in free-plan mode. */}
-        {FREE_PLAN_MODE ? null : (
-          <>
-            <Pressable
-              onPress={confirmDeleteAccount}
-              disabled={deleting}
-              hitSlop={8}
-              style={[styles.deleteLink, { marginTop: theme.spacing.lg }]}
-            >
-              <ThemedText variant="label" style={{ color: theme.colors.danger }}>
-                {deleting ? 'Deleting account…' : 'Delete account'}
-              </ThemedText>
-            </Pressable>
-            {deleteError ? (
-              <ThemedText variant="error" style={{ marginTop: theme.spacing.sm, textAlign: 'center' }}>
-                {deleteError}
-              </ThemedText>
-            ) : null}
-          </>
-        )}
+        <Pressable
+          onPress={confirmDeleteAccount}
+          disabled={deleting}
+          hitSlop={8}
+          style={[styles.deleteLink, { marginTop: theme.spacing.lg }]}
+        >
+          <ThemedText variant="label" style={{ color: theme.colors.danger }}>
+            {deleting ? 'Deleting account…' : 'Delete account'}
+          </ThemedText>
+        </Pressable>
+        {deleteError ? (
+          <ThemedText variant="error" style={{ marginTop: theme.spacing.sm, textAlign: 'center' }}>
+            {deleteError}
+          </ThemedText>
+        ) : null}
 
         <ThemedText variant="muted" style={styles.version}>
           {/* require(), not a static import: there's no resolveJsonModule

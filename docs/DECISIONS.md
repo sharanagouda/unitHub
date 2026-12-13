@@ -399,3 +399,28 @@ that data would otherwise be silently orphaned.
 Data goes first and the Auth user last, so a failure part-way is safely
 retried by the same still-signed-in user. The client then signs out, and
 `useAuthUser` starts a fresh anonymous session (→ role choice).
+
+## 17. Account deletion on the free plan — client-side, behind a flag
+
+Google Play requires in-app account deletion, but the free (Spark) plan has
+no Cloud Functions, so #16's `deleteAccount` callable can't run. In
+free-plan mode (`src/lib/plan.ts`) "Delete account" instead calls
+`src/lib/selfDeleteAccount.ts`, which:
+
+1. sets `deletionRequested: true` on the user's own doc;
+2. hard-deletes every doc the owner owns (same collections as #16) plus
+   their personal expenses, in ≤400-write batches;
+3. deletes the user doc last, then the Auth user, then signs out.
+
+`firestore.rules` allows those owner hard deletes **only** once the flag is
+set (`ownerDeletingAccount()`, one `get()` on the user doc — billed, but
+only on deletes). Without the flag, every "archive, never delete" rule
+still holds, so a stray or buggy client delete is still refused; payments
+stay non-updatable either way. `tests/rules/firestore.test.ts`'s
+"self-service account deletion" block is the executable spec.
+
+Limits, accepted for free-plan mode: an anonymous login can't
+re-authenticate, so if Firebase demands a recent sign-in the Auth user is
+left behind (it holds no data or personal details once step 2 has run);
+and property `summaries` (server-written, never created on the free plan)
+aren't touched.

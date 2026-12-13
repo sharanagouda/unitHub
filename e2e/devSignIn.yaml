@@ -7,5 +7,7 @@
 # Params: LABEL (exact button title — "owner-demo" / "tenant-demo" / "dual-demo")
 appId: com.unithub.app
 ---
+# The seeded-account buttons are hidden until the title is long-pressed.
+- longPressOn: "Welcome to UnitHub"
 - assertVisible: "Dev: sign in as a seeded account"
 - tapOn: ${LABEL}

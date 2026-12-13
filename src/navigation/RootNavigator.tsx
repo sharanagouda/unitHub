@@ -62,7 +62,9 @@ export function RootNavigator() {
   } else if (bootstrap.phase === 'error') {
     content = <CenteredMessage text={bootstrap.message} />;
   } else if (bootstrap.phase !== 'ready') {
-    content = <CenteredMessage text="Setting up your account…" />;
+    // Still resolving the account (idle/running) — keep the splash up
+    // rather than swapping to a plain "Setting up…" screen for a moment.
+    content = <SplashScreen />;
   } else {
     content = <AppNavigator user={user} />;
   }

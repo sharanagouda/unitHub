@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { useDeviceOffline } from '@lib/netStatus';
 import { useTheme } from '../ThemeProvider';
 import { ThemedText } from './ThemedText';
 
-/** How long `visible` must stay true before the banner actually shows. */
+/** How long `visible` must stay true, with the device offline, before the banner shows. */
 const SHOW_DELAY_MS = 400;
+/** Cached data this old is worth flagging even while the device reports a
+ *  network — e.g. a captive portal, or Firestore itself unreachable. */
+const STALE_WHILE_ONLINE_MS = 6000;
 
 /** Shown above data that came from the local cache — the device is offline,
  *  so amounts may be out of date until it reconnects. Renders nothing
@@ -19,6 +23,7 @@ const SHOW_DELAY_MS = 400;
  * still shows the banner, just ~400ms later than before. */
 export function OfflineBanner({ visible }: { visible: boolean }) {
   const theme = useTheme();
+  const deviceOffline = useDeviceOffline();
   const [shown, setShown] = useState(false);
 
   useEffect(() => {
@@ -26,9 +31,13 @@ export function OfflineBanner({ visible }: { visible: boolean }) {
       setShown(false);
       return;
     }
-    const timer = setTimeout(() => setShown(true), SHOW_DELAY_MS);
+    // A cold start's first server round trip (auth, App Check, a new
+    // connection to the region) can easily take over a second, during
+    // which every snapshot is fromCache — so on a connected device, wait
+    // far longer before calling the data stale.
+    const timer = setTimeout(() => setShown(true), deviceOffline ? SHOW_DELAY_MS : STALE_WHILE_ONLINE_MS);
     return () => clearTimeout(timer);
-  }, [visible]);
+  }, [visible, deviceOffline]);
 
   if (!shown) return null;
   return (

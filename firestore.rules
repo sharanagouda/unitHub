@@ -44,6 +44,19 @@ service cloud.firestore {
     function changedKeys() {
       return request.resource.data.diff(resource.data).affectedKeys();
     }
+    // Self-service account deletion without Cloud Functions (free-plan
+    // mode, docs/DECISIONS.md #17): an owner may hard-delete their own docs
+    // only after first flagging their user doc `deletionRequested: true` —
+    // so the "archive, never delete" rules below still stop any stray or
+    // buggy client delete. The one get() here is deliberate (principle 1
+    // above): it runs only on deletes, which happen once per account.
+    function deletionRequested() {
+      return signedIn()
+        && get(/databases/$(database)/documents/users/$(uid())).data.get('deletionRequested', false) == true;
+    }
+    function ownerDeletingAccount() {
+      return ownsExisting() && deletionRequested();
+    }
 
     // --- users -----------------------------------------------------------
     match /users/{userId} {
@@ -59,13 +72,16 @@ service cloud.firestore {
                       'roles', 'recoveryPhone', 'recoveryPinHash',
                       'recoveryPinSalt', 'recoveryAttempts', 'recoveryLockedUntil'
                     ]);
-      allow delete: if false; // account deletion goes through a callable
+      // Account deletion: via the deleteAccount callable (Admin SDK), or —
+      // free-plan mode — by the user themselves once they've flagged it.
+      allow delete: if signedIn() && userId == uid()
+                    && resource.data.get('deletionRequested', false) == true;
     }
 
     // --- properties ----------------------------------------------------
     match /properties/{propertyId} {
       allow read, create, update: if ownsExisting() || ownsIncoming();
-      allow delete: if false; // soft removal only — see floors/units/meters below
+      allow delete: if ownerDeletingAccount(); // otherwise soft removal only
 
       // Aggregates for the dashboard. Written only by Cloud Functions, so the
       // owner cannot fabricate a collection total. Deliberately still nested
@@ -84,13 +100,13 @@ service cloud.firestore {
     // nested shape it replaces. See docs/DECISIONS.md #12.
     match /floors/{floorId} {
       allow read, create, update: if ownsExisting() || ownsIncoming();
-      allow delete: if false; // soft removal via status: 'archived'
+      allow delete: if ownerDeletingAccount(); // otherwise soft removal via status: 'archived'
     }
 
     // --- units -----------------------------------------------------------
     match /units/{unitId} {
       allow read, create, update: if ownsExisting() || ownsIncoming();
-      allow delete: if false;
+      allow delete: if ownerDeletingAccount();
     }
 
     // --- meters ------------------------------------------------------------
@@ -99,7 +115,7 @@ service cloud.firestore {
     // unitsByMeter and docs/DECISIONS.md #12.
     match /meters/{meterId} {
       allow read, create, update: if ownsExisting() || ownsIncoming();
-      allow delete: if false;
+      allow delete: if ownerDeletingAccount();
     }
 
     // --- tenancies -------------------------------------------------------
@@ -121,14 +137,14 @@ service cloud.firestore {
                     && request.resource.data.tenantUserId == uid()
                     && changedKeys().hasOnly(['tenantUserId', 'claimedAt']);
 
-      allow delete: if false; // Rule 6: move-out must not delete history
+      allow delete: if ownerDeletingAccount(); // Rule 6: move-out never deletes history
     }
 
     // --- rent ------------------------------------------------------------
     match /rentPeriods/{periodId} {
       allow read: if ownsExisting() || isTenantOf(resource.data);
       allow create, update: if ownsIncoming();
-      allow delete: if false;
+      allow delete: if ownerDeletingAccount();
     }
 
     match /rentPayments/{paymentId} {
@@ -137,12 +153,14 @@ service cloud.firestore {
 
       // Rules 3 and 5: payments are immutable from the client. A correction is
       // a server-written reversal plus an audit event, never an edit in place.
-      allow update, delete: if false;
+      allow update: if false;
+      allow delete: if ownerDeletingAccount();
     }
 
     match /auditEvents/{eventId} {
       allow read: if ownsExisting();
-      allow write: if false; // server only
+      allow create, update: if false; // server only
+      allow delete: if ownerDeletingAccount();
     }
 
     // --- expenses ----------------------------------------------------------
@@ -153,7 +171,8 @@ service cloud.firestore {
     match /expenses/{expenseId} {
       allow read: if ownsExisting();
       allow create: if ownsIncoming();
-      allow update, delete: if false;
+      allow update: if false;
+      allow delete: if ownerDeletingAccount();
     }
 
     // --- personal expenses ---------------------------------------------
@@ -192,7 +211,7 @@ service cloud.firestore {
                     && request.resource.data.completedBy == 'tenant'
                     && changedKeys().hasOnly(['status', 'completedAt', 'completedBy']);
 
-      allow delete: if false; // Rule 7: repair history survives vacancy
+      allow delete: if ownerDeletingAccount(); // Rule 7: repair history survives vacancy
     }
 
     // --- listings (the only publicly readable collection) ----------------
