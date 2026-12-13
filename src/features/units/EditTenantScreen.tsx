@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useState } from 'react';
-import { ScrollView } from 'react-native';
+
 import { updateDoc } from '@react-native-firebase/firestore';
 import { asTenancyId } from '@domain/ids';
 import { rupees, type Paise } from '@domain/money';
@@ -8,6 +8,7 @@ import { useDoc } from '@data/hooks/useDoc';
 import { CenteredMessage } from '@navigation/CenteredMessage';
 import { useTheme } from '@ui/ThemeProvider';
 import { sanitizeDecimal, sanitizeDigits } from '@ui/sanitizeInput';
+import { KeyboardAwareScrollView } from '@ui/components/KeyboardAwareScrollView';
 import { Screen } from '@ui/components/Screen';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
@@ -94,7 +95,7 @@ export function EditTenantScreen({ route, navigation }: Props) {
 
   return (
     <Screen>
-      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <TextField label="Tenant name" value={name} onChangeText={setTenantName} placeholder="Full name" />
 
         <TextField
@@ -134,7 +135,7 @@ export function EditTenantScreen({ route, navigation }: Props) {
         ) : null}
 
         <ThemedButton title={saving ? 'Saving…' : 'Save changes'} onPress={handleSave} disabled={!canSubmit} />
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </Screen>
   );
 }

@@ -1,52 +1,72 @@
-import { formatCalendarDate, periodKeyLabel } from '../dates';
-import { formatINR } from '../money';
+import type { CalendarDate } from '../dates';
+import { periodKeyLabel } from '../dates';
+import type { Paise } from '../money';
 import type { Payment, PeriodLedgerRow } from '../types';
-import { allocationsForPeriod, METHOD_LABEL } from './statement';
+import { allocationsForPeriod } from './statement';
 
-export interface InvoiceMeta {
+export interface ReceiptMeta {
   tenantName: string;
+  /** Door/unit number, printed first in the address ("749, Sainagar road…"). */
   unitLabel?: string;
-  /** Falls back to "Property owner" when unset — UserDoc.name is optional. */
+  /** Printed above "(Landlord)"; a blank signature line when unset. */
   ownerName?: string;
-  /** "addressLine, city" — undefined until LedgerScreen's own additive
-   *  property fetch resolves. */
+  /** Landlord's PAN — printed after "(Landlord)" only when set. */
+  ownerPan?: string;
+  /** "addressLine, city" — undefined until the property fetch resolves. */
   propertyAddress?: string;
+  /** Per tenancy: 1 for the tenancy's first month, 2 for the next, … */
+  receiptNo: number;
+  /** The day the receipt is generated — used for "Date" when no payment
+   *  date is available, and to decide whether it's still provisional. */
+  generatedOn: CalendarDate;
 }
+
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
 
 function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-/**
- * An informal, unnumbered rent invoice as an HTML string, meant for
- * react-native-html-to-pdf's WebView-based conversion (inline CSS only —
- * the most reliable form for that). Same "informal summary, not a numbered
- * receipt" framing formatPeriodStatement already uses verbatim — see
- * docs/DECISIONS.md #13's still-open receipt-numbering question, which this
- * deliberately does not answer. No receipt number, landlord PAN or revenue
- * stamp — the first isn't decided, the other two need data this app
- * doesn't collect.
- */
-export function formatPeriodInvoiceHtml(
-  row: PeriodLedgerRow,
-  periodPayments: readonly Payment[],
-  meta: InvoiceMeta,
-): string {
-  const allocations = allocationsForPeriod(row, periodPayments);
-  const ownerName = meta.ownerName ?? 'Property owner';
+/** "Dec 01 2021" — the receipt's own date style. */
+export function formatReceiptDate(d: CalendarDate): string {
+  const [y, m, day] = d.split('-');
+  return `${MONTHS_SHORT[Number(m) - 1] ?? ''} ${day} ${y}`;
+}
 
-  const paymentRows = allocations.length
-    ? allocations
-        .map(
-          ({ payment, amountPaise }) => `
-        <tr>
-          <td>${formatCalendarDate(payment.paidOn)}</td>
-          <td>${METHOD_LABEL[payment.method]}</td>
-          <td class="amount">${formatINR(amountPaise)}</td>
-        </tr>`,
-        )
-        .join('')
-    : `<tr><td colspan="3" class="muted">No payments recorded for this period yet.</td></tr>`;
+/** "Rs.7000", or "Rs.7000.50" when there are paise — no digit grouping, as on
+ *  the paper format owners already use. */
+export function formatReceiptAmount(p: Paise): string {
+  const whole = Math.floor(p / 100);
+  const fraction = p % 100;
+  return `Rs.${whole}${fraction ? `.${String(fraction).padStart(2, '0')}` : ''}`;
+}
+
+/**
+ * The rent receipt for one period, as HTML for react-native-html-to-pdf
+ * (inline CSS only). Layout follows the standard Indian house-rent receipt
+ * owners already hand out (docs/DECISIONS.md #19):
+ *
+ *   Provisional (only when unpaid in part, or dated before the period ends)
+ *   RENT RECEIPT  December 2021                 Receipt No: 1
+ *   Generated on UnitHub                        Date: Dec 29 2021
+ *   Received sum of INR Rs.7000 from … towards the rent of property located
+ *   at … for the period from Dec 01 2021 to Dec 31 2021
+ *   P Saraswathamma (Landlord)   PAN: ABCDE1234F (PAN only when set)
+ */
+export function formatRentReceiptHtml(row: PeriodLedgerRow, payments: readonly Payment[], meta: ReceiptMeta): string {
+  const allocations = allocationsForPeriod(
+    row,
+    payments.filter(p => !p.voided),
+  );
+  // The day the money came in — the latest payment towards this period.
+  const receiptDate = allocations.reduce<CalendarDate | undefined>(
+    (latest, { payment }) => (!latest || payment.paidOn > latest ? payment.paidOn : latest),
+    undefined,
+  ) ?? meta.generatedOn;
+  const provisional = row.pendingPaise > 0 || receiptDate < row.period.to;
+
+  const address = [meta.unitLabel, meta.propertyAddress].filter((s): s is string => !!s).join(', ');
+  const landlord = meta.ownerName ? escapeHtml(meta.ownerName) : '<span class="blank"></span>';
 
   return `
 <!DOCTYPE html>
@@ -54,46 +74,37 @@ export function formatPeriodInvoiceHtml(
 <head>
 <meta charset="utf-8" />
 <style>
-  body { font-family: -apple-system, Helvetica, Arial, sans-serif; color: #172B2A; padding: 24px; }
-  h1 { font-size: 20px; margin: 0 0 4px; }
-  .muted { color: #5E726F; }
-  .meta { margin: 16px 0 24px; }
-  .meta div { margin-bottom: 2px; }
-  table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-  th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid #E2EAE7; font-size: 13px; }
-  .amount { text-align: right; }
-  .totals { margin-top: 16px; width: 100%; }
-  .totals td { border: none; padding: 4px; }
-  .totals .label { color: #5E726F; }
-  .totals .value { text-align: right; font-weight: 600; }
-  .disclaimer { margin-top: 32px; font-size: 11px; color: #5E726F; }
+  body { font-family: -apple-system, Helvetica, Arial, sans-serif; color: #172B2A; padding: 32px; }
+  .receipt { border: 1px solid #172B2A; padding: 28px 32px; }
+  .provisional { text-align: center; font-size: 18px; letter-spacing: 1px; color: #5E726F; margin-bottom: 20px; }
+  .row { display: flex; justify-content: space-between; align-items: baseline; }
+  .title { font-size: 18px; font-weight: 700; }
+  .title .month { font-weight: 400; margin-left: 12px; }
+  .sub { margin-top: 6px; font-size: 13px; color: #5E726F; }
+  .body { margin-top: 32px; font-size: 15px; line-height: 1.6; }
+  .sign { margin-top: 48px; font-size: 15px; }
+  .pan { margin-left: 32px; }
+  .blank { display: inline-block; width: 180px; border-bottom: 1px solid #172B2A; }
 </style>
 </head>
 <body>
-  <h1>Rent receipt — ${escapeHtml(periodKeyLabel(row.period.key))}</h1>
-  <div class="muted">${escapeHtml(ownerName)}</div>
-
-  <div class="meta">
-    <div><strong>${escapeHtml(meta.tenantName)}</strong>${meta.unitLabel ? ` · Unit ${escapeHtml(meta.unitLabel)}` : ''}</div>
-    ${meta.propertyAddress ? `<div class="muted">${escapeHtml(meta.propertyAddress)}</div>` : ''}
-    <div>Period: ${formatCalendarDate(row.period.from)} – ${formatCalendarDate(row.period.to)}</div>
-    <div>Due: ${formatCalendarDate(row.period.dueDate)}</div>
+  <div class="receipt">
+    ${provisional ? '<div class="provisional">Provisional</div>' : ''}
+    <div class="row">
+      <div class="title">RENT RECEIPT<span class="month">${escapeHtml(periodKeyLabel(row.period.key))}</span></div>
+      <div>Receipt No: ${meta.receiptNo}</div>
+    </div>
+    <div class="row sub">
+      <div>Generated on UnitHub</div>
+      <div>Date: ${formatReceiptDate(receiptDate)}</div>
+    </div>
+    <div class="body">
+      Received sum of INR ${formatReceiptAmount(row.paidPaise)} from <strong>${escapeHtml(meta.tenantName)}</strong>
+      towards the rent of property${address ? ` located at ${escapeHtml(address)}` : ''}
+      for the period from ${formatReceiptDate(row.period.from)} to ${formatReceiptDate(row.period.to)}
+    </div>
+    <div class="sign">${landlord} &nbsp; (Landlord)${meta.ownerPan?.trim() ? `<span class="pan">PAN: ${escapeHtml(meta.ownerPan.trim())}</span>` : ''}</div>
   </div>
-
-  <table>
-    <thead>
-      <tr><th>Date</th><th>Method</th><th class="amount">Amount</th></tr>
-    </thead>
-    <tbody>${paymentRows}</tbody>
-  </table>
-
-  <table class="totals">
-    <tr><td class="label">Expected</td><td class="value">${formatINR(row.period.expectedPaise)}</td></tr>
-    <tr><td class="label">Paid</td><td class="value">${formatINR(row.paidPaise)}</td></tr>
-    ${row.pendingPaise > 0 ? `<tr><td class="label">Pending</td><td class="value">${formatINR(row.pendingPaise)}</td></tr>` : ''}
-  </table>
-
-  <div class="disclaimer">This is an informal summary, not a numbered receipt.</div>
 </body>
 </html>`;
 }

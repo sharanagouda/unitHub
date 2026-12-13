@@ -70,6 +70,8 @@ module.exports = {
         '<rootDir>/src/features/**/*.test.tsx',
         '<rootDir>/src/ui/**/*.test.tsx',
         '<rootDir>/src/navigation/**/*.test.tsx',
+        // src/lib modules that import react-native (e.g. netStatus's AppState).
+        '<rootDir>/src/lib/**/*.test.tsx',
       ],
       moduleNameMapper: {
         ...moduleNameMapper,

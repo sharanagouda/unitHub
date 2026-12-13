@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BackHandler, ScrollView, View } from 'react-native';
+import { BackHandler, View } from 'react-native';
 import { asUserId } from '@domain/ids';
 import { userDocRef } from '@data/refs';
 import { useDoc } from '@data/hooks/useDoc';
 import { authInstance } from '@lib/auth';
 import { setRecoveryCredential } from '@lib/functions';
 import { useTheme } from '@ui/ThemeProvider';
+import { NavBar } from '@ui/components/NavBar';
+import { KeyboardAwareScrollView } from '@ui/components/KeyboardAwareScrollView';
 import { Screen } from '@ui/components/Screen';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
@@ -50,7 +52,6 @@ export function SetRecoveryScreen({ navigation, onBack, becomeOwner = false }: P
   const { data: userDoc } = useDoc(userRef);
   const existingPhone = userDoc?.recoveryPhone;
   const isChange = existingPhone !== undefined;
-  const goBack = onBack ?? navigation?.goBack;
 
   const [phoneDigits, setPhoneDigits] = useState<string | null>(null);
   const [pin, setPin] = useState('');
@@ -93,12 +94,17 @@ export function SetRecoveryScreen({ navigation, onBack, becomeOwner = false }: P
     }
   }
 
+  const screenTitle = isChange ? 'Update your recovery PIN' : 'Secure your account';
+
   return (
     <Screen topInset={!navigation}>
-      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <ThemedText variant="title" style={{ marginBottom: theme.spacing.md }}>
-          {isChange ? 'Update your recovery PIN' : 'Secure your account'}
-        </ThemedText>
+      {onBack ? <NavBar title={screenTitle} onBack={onBack} disabled={saving} /> : null}
+      <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        {onBack ? null : (
+          <ThemedText variant="title" style={{ marginBottom: theme.spacing.md }}>
+            {screenTitle}
+          </ThemedText>
+        )}
         <ThemedText variant="muted" style={{ marginBottom: theme.spacing.lg }}>
           {isChange
             ? "You'll need to enter a new PIN below (and the phone number, even if it isn't changing) — nothing is pre-filled for security."
@@ -146,12 +152,14 @@ export function SetRecoveryScreen({ navigation, onBack, becomeOwner = false }: P
         ) : null}
 
         <ThemedButton title={saving ? 'Saving…' : 'Save'} onPress={handleSave} disabled={!canSubmit} />
-        {goBack ? (
+        {/* Outside a navigator the NavBar's arrow is the way back; inside
+            one, the stack header has its own, plus this Cancel. */}
+        {!onBack && navigation ? (
           <View style={{ marginTop: theme.spacing.sm }}>
-            <ThemedButton title={onBack ? 'Back' : 'Cancel'} onPress={goBack} variant="secondary" disabled={saving} />
+            <ThemedButton title="Cancel" onPress={navigation.goBack} variant="secondary" disabled={saving} />
           </View>
         ) : null}
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </Screen>
   );
 }

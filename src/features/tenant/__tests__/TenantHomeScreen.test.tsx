@@ -1,7 +1,8 @@
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { Alert, Linking } from 'react-native';
 import { onSnapshot } from '@react-native-firebase/firestore';
-import { todayIST, toPeriodKey } from '@domain/dates';
+import { todayIST } from '@domain/dates';
+import { collectingPeriodKey } from '@domain/rent/collection';
 import { Badge } from '@ui/components/Badge';
 import { ThemedText } from '@ui/components/ThemedText';
 import { installFakeFirestore } from '../../testUtils/fakeFirestore';
@@ -11,7 +12,8 @@ import { TenantHomeScreen } from '../TenantHomeScreen';
 
 type Nav = Parameters<typeof TenantHomeScreen>[0]['navigation'];
 
-const THIS_MONTH = toPeriodKey(todayIST());
+// The month being collected under the default setting (arrears = last month).
+const THIS_MONTH = collectingPeriodKey(todayIST());
 
 function renderTenantHome() {
   const navigate = jest.fn();

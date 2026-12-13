@@ -22,6 +22,7 @@ interface Props {
   placeholder?: string;
   keyboardType?: KeyboardTypeOptions;
   maxLength?: number;
+  autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
   prefix?: ReactNode;
 }
 
@@ -42,6 +43,7 @@ export function EditableField({
   placeholder,
   keyboardType,
   maxLength,
+  autoCapitalize,
   prefix,
 }: Props) {
   const theme = useTheme();
@@ -83,6 +85,7 @@ export function EditableField({
             {...(placeholder ? { placeholder } : {})}
             {...(keyboardType ? { keyboardType } : {})}
             {...(maxLength ? { maxLength } : {})}
+            {...(autoCapitalize ? { autoCapitalize } : {})}
             {...(prefix ? { prefix } : {})}
             style={{ marginTop: theme.spacing.md, flex: 1 }}
           />

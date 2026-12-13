@@ -248,9 +248,7 @@ refs, rules, and the pure split function), each with its own tests.
   `RentPeriod` is the remaining, still-unbuilt step.
 - **Deposit deductions at move-out.** §60 allows only a full return; partial
   deduction for damages or unpaid rent is the common case.
-- **Receipt numbering scope.** `UH-YYYYMMDD-NNN` — per owner, per property, or
-  global? Needs a transactional counter and a decision before the first receipt
-  is issued, because issued receipts cannot be renumbered.
+- ~~**Receipt numbering scope.**~~ Decided in #19: per tenancy, by month.
 - **Resetting a claim when the tenant's number changes.** docs/tenant-claim.md's
   edge-case table calls for the owner to update `tenantPhone` and clear
   `tenantUserId` for re-claim, but `firestore.rules`' tenancy update rule
@@ -424,3 +422,39 @@ re-authenticate, so if Firebase demands a recent sign-in the Auth user is
 left behind (it holds no data or personal details once step 2 has run);
 and property `summaries` (server-written, never created on the free plan)
 aren't touched.
+
+## 18. Rent collected after the month (arrears) or in advance — `UserDoc.rentCollection`
+
+Many owners collect a month's rent after it ends: November's rent is paid in
+December. The Rent list and Home stat showed the *current* month, so in
+December they reported "December pending" when the owner was actually chasing
+November.
+
+- **`arrears`** (default, also when the field is unset) — the month being
+  collected is the previous calendar month.
+- **`advance`** — the month being collected is the current month.
+
+It is an owner-wide setting (More → "Rent collected"), not per tenancy, and it
+only changes *which period* the Rent list, its filters, and Home's "{Month}
+Rent" card look at (`collectingPeriodKey` in `src/domain/rent/collection.ts`).
+Periods, due dates and the Ledger are unchanged. Tenants can't read the
+owner's user doc, so the tenant home uses the default (arrears).
+
+## 19. Rent receipt format and numbering
+
+The Ledger's share button produces the standard Indian house-rent receipt
+owners already hand out (and tenants submit for HRA): "Received sum of INR
+Rs.7000 from … towards the rent of property located at … for the period from
+… to …", signed "(Landlord)". Built by `formatRentReceiptHtml`
+(`src/domain/export/invoice.ts`).
+
+- **Receipt No** is the period's position within its tenancy (1 = first
+  month). It needs no counter or transaction, and re-sharing a month always
+  gives the same number, because periods are keyed by month and never
+  renumbered. It is not unique across tenancies.
+- **Date** is the latest non-voided payment towards that month (the day the
+  money was received), or the generation date if there is none.
+- **Amount** is what was actually paid towards that month, not the expected rent.
+- **"Provisional"** is printed when the month is only partly paid, or when the
+  receipt is dated before the period ends.
+- No receipt is produced for a month with nothing paid.

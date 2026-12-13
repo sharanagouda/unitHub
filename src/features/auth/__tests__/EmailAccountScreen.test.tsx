@@ -3,6 +3,7 @@ import { linkWithCredential, sendPasswordResetEmail, signInWithEmailAndPassword 
 import { getAuth } from '@react-native-firebase/auth';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
+import { NavBar } from '@ui/components/NavBar';
 import { ThemedText } from '@ui/components/ThemedText';
 import { TestProviders } from '../../testUtils/providers';
 import { EmailAccountScreen, type EmailAccountMode } from '../EmailAccountScreen';
@@ -23,7 +24,7 @@ function render(mode: EmailAccountMode, props: { onBack?: () => void; onAttached
   const button = (title: string) => r.root.findAllByType(ThemedButton).find(b => b.props.title === title);
   const type = (label: string, text: string) => act(() => field(label).props.onChangeText(text));
   const texts = () => r.root.findAllByType(ThemedText).map(n => (typeof n.props.children === 'string' ? n.props.children : ''));
-  return { r, field, button, type, texts };
+  return { r, renderer: r, field, button, type, texts };
 }
 
 describe('EmailAccountScreen', () => {
@@ -81,19 +82,23 @@ describe('EmailAccountScreen', () => {
       expect(button('Create account')!.props.disabled).toBe(false);
     });
 
-    it('"Back" calls onBack', () => {
+    it('shows a top bar whose back arrow calls onBack, instead of a Back button', () => {
       const onBack = jest.fn();
-      const { button } = render('create', { onBack });
-      act(() => button('Back')!.props.onPress());
+      const { button, renderer } = render('create', { onBack });
+      expect(button('Back')).toBeUndefined();
+      const bar = renderer.root.findByType(NavBar);
+      expect(bar.props.title).toBe('Create your owner account');
+      act(() => bar.props.onBack());
       expect(onBack).toHaveBeenCalled();
     });
   });
 
   describe('secure (mandatory for an existing owner)', () => {
-    it('has no Back button', () => {
-      const { button, texts } = render('secure');
+    it('has no way back', () => {
+      const { button, texts, renderer } = render('secure');
       expect(texts()).toContain('Secure your account');
       expect(button('Back')).toBeUndefined();
+      expect(renderer.root.findAllByType(NavBar)).toHaveLength(0);
     });
   });
 

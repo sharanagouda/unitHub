@@ -8,7 +8,7 @@ import { formatINR, type Paise } from '@domain/money';
 import { computeLedger } from '@domain/rent/ledger';
 import { rentChangeLabel } from '@domain/rent/periods';
 import { formatLedgerCsv } from '@domain/export/csv';
-import { formatPeriodInvoiceHtml } from '@domain/export/invoice';
+import { formatRentReceiptHtml } from '@domain/export/invoice';
 import { METHOD_LABEL } from '@domain/export/statement';
 import type { Payment, PeriodLedgerRow, RentPeriodStatus } from '@domain/types';
 import {
@@ -224,10 +224,21 @@ export function LedgerView({
   }
 
   async function handleShareStatement(row: PeriodLedgerRow) {
-    const html = formatPeriodInvoiceHtml(row, payments, {
+    if (row.paidPaise <= 0) {
+      Alert.alert('No payment yet', `Record a payment for ${periodKeyLabel(row.period.key)} to share its rent receipt.`);
+      return;
+    }
+    // Receipt No: the period's position in this tenancy — 1 for its first
+    // month. Periods are keyed by month and never renumbered, so a
+    // re-shared receipt always carries the same number (DECISIONS.md #19).
+    const receiptNo = [...new Set(periods.map(p => p.key))].sort().indexOf(row.period.key) + 1;
+    const html = formatRentReceiptHtml(row, payments, {
       tenantName,
+      receiptNo,
+      generatedOn: todayIST(),
       ...(unit?.label !== undefined ? { unitLabel: unit.label } : {}),
       ...(ownerUser?.name !== undefined ? { ownerName: ownerUser.name } : {}),
+      ...(ownerUser?.pan ? { ownerPan: ownerUser.pan } : {}),
       ...(property ? { propertyAddress: `${property.addressLine}, ${property.city}` } : {}),
     });
     try {
@@ -271,7 +282,7 @@ export function LedgerView({
           <InfoRow
             label="Phone"
             value={formatIndianPhone(tenancy.tenantPhone)}
-            onPress={() => promptCallOrShare(tenancy.tenantPhone)}
+            onPress={() => promptCallOrShare(tenancy.tenantPhone, tenancy.tenantName)}
           />
           <InfoRow label="Move-in" value={formatCalendarDate(tenancy.moveInDate)} />
           <InfoRow label="Deposit paid" value={formatINR(tenancy.depositPaise)} />
@@ -304,7 +315,7 @@ export function LedgerView({
                 <InfoRow
                   label="Phone"
                   value={formatIndianPhone(ownerPhone)}
-                  onPress={() => promptCallOrShare(ownerPhone)}
+                  onPress={() => promptCallOrShare(ownerPhone, ownerUser?.name)}
                 />
               ) : null}
               {property ? <InfoRow label="Address" value={`${property.addressLine}, ${property.city}`} /> : null}

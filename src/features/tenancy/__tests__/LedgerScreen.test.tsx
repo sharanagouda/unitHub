@@ -289,7 +289,7 @@ describe('LedgerScreen', () => {
     );
   });
 
-  it('shares a per-period statement as a PDF that lists each payment individually', async () => {
+  it('shares the period as a rent receipt PDF', async () => {
     installFakeFirestore({
       tenancies: [fakeTenancy()],
       rentPeriods: [fakeRentPeriod()],
@@ -301,32 +301,34 @@ describe('LedgerScreen', () => {
     await act(async () => {
       await (pressable.props as { onPress: () => Promise<void> }).onPress();
     });
-    expect(generatePDF).toHaveBeenCalledWith(expect.objectContaining({ html: expect.stringContaining('UPI') }));
+    const html = jest.mocked(generatePDF).mock.calls.at(-1)?.[0]?.html ?? '';
+    expect(html).toContain('RENT RECEIPT');
+    expect(html).toContain('Receipt No: 1');
+    expect(html).toContain('Received sum of INR Rs.');
     expect(RNShare.open).toHaveBeenCalledWith(
       expect.objectContaining({ url: expect.stringContaining('file://'), type: 'application/pdf' }),
     );
   });
 
-  it('falls back to "Property owner" in the shared PDF when the owner has no name set', async () => {
-    installFakeFirestore({
-      tenancies: [fakeTenancy({ ownerId: 'owner1' })],
-      rentPeriods: [fakeRentPeriod()],
-      rentPayments: [],
-      users: [fakeUser({ id: 'owner1', name: undefined })],
-    });
+  it('explains instead of sharing a receipt for a month with nothing paid', async () => {
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    installFakeFirestore({ tenancies: [fakeTenancy()], rentPeriods: [fakeRentPeriod()], rentPayments: [] });
+    jest.mocked(generatePDF).mockClear();
     const renderer = renderLedger('t1');
     const pressable = findShareReceiptButton(renderer);
     await act(async () => {
       await (pressable.props as { onPress: () => Promise<void> }).onPress();
     });
-    expect(generatePDF).toHaveBeenCalledWith(expect.objectContaining({ html: expect.stringContaining('Property owner') }));
+    expect(alertSpy).toHaveBeenCalledWith('No payment yet', expect.stringContaining('to share its rent receipt'));
+    expect(generatePDF).not.toHaveBeenCalled();
+    alertSpy.mockRestore();
   });
 
   it("includes the owner's name and the property's address in the shared PDF once both load", async () => {
     installFakeFirestore({
       tenancies: [fakeTenancy({ ownerId: 'owner1', unitId: 'unit1' })],
       rentPeriods: [fakeRentPeriod()],
-      rentPayments: [],
+      rentPayments: [fakePayment()],
       units: [fakeUnit({ id: 'unit1', propertyId: 'prop1' })],
       properties: [fakeProperty({ id: 'prop1', addressLine: '12 MG Road', city: 'Bengaluru' })],
       users: [fakeUser({ id: 'owner1', name: 'Suresh Kumar' })],
@@ -338,6 +340,7 @@ describe('LedgerScreen', () => {
     });
     const html = jest.mocked(generatePDF).mock.calls.at(-1)?.[0]?.html ?? '';
     expect(html).toContain('Suresh Kumar');
+    expect(html).toContain('(Landlord)');
     expect(html).toContain('12 MG Road, Bengaluru');
   });
 
@@ -375,9 +378,9 @@ describe('LedgerScreen', () => {
       expect(text).toContain('₹6,000');
     });
 
-    it('tapping the tenant\'s phone number offers Call and Share, wired to the right actions', () => {
+    it("tapping the tenant's phone number shows their name and number with Call, Copy / Share and Cancel", () => {
       installFakeFirestore({
-        tenancies: [fakeTenancy({ tenantPhone: '+919876543210' })],
+        tenancies: [fakeTenancy({ tenantName: 'Rahul Sharma', tenantPhone: '+919876543210' })],
         rentPeriods: [fakeRentPeriod()],
         rentPayments: [],
       });
@@ -388,26 +391,18 @@ describe('LedgerScreen', () => {
       const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
 
       pressPhone(renderer, '+919876543210');
-      expect(alert).toHaveBeenCalledWith(
-        '+919876543210',
-        undefined,
-        expect.arrayContaining([
-          expect.objectContaining({ text: 'Call' }),
-          expect.objectContaining({ text: 'Copy' }),
-          expect.objectContaining({ text: 'Share' }),
-          expect.objectContaining({ text: 'Cancel' }),
-        ]),
-      );
+      const [title, message, buttons = []] = alert.mock.calls[0] ?? [];
+      expect(title).toBe('Rahul Sharma');
+      expect(message).toBe('+91 98765 43210');
+      // Android's Alert shows at most three buttons.
+      expect(buttons.map(b => b.text)).toEqual(['Call', 'Copy / Share', 'Cancel']);
 
-      const buttons = alert.mock.calls[0]?.[2] ?? [];
       buttons.find(b => b.text === 'Call')?.onPress?.();
       expect(openURL).toHaveBeenCalledWith('tel:+919876543210');
 
-      buttons.find(b => b.text === 'Copy')?.onPress?.();
-      expect(Clipboard.setString).toHaveBeenCalledWith('+919876543210');
-
-      buttons.find(b => b.text === 'Share')?.onPress?.();
-      expect(share).toHaveBeenCalledWith({ message: '+919876543210' });
+      buttons.find(b => b.text === 'Copy / Share')?.onPress?.();
+      expect(Clipboard.setString).toHaveBeenCalledWith('Rahul Sharma\n+91 98765 43210');
+      expect(share).toHaveBeenCalledWith({ message: 'Rahul Sharma\n+91 98765 43210' });
     });
 
     it("shows the unit's meter number once linked", () => {

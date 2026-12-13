@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { useDeviceOffline } from '@lib/netStatus';
+import { useAppSettled, useDeviceOffline } from '@lib/netStatus';
 import { useTheme } from '../ThemeProvider';
 import { ThemedText } from './ThemedText';
 
@@ -24,10 +24,13 @@ const STALE_WHILE_ONLINE_MS = 6000;
 export function OfflineBanner({ visible }: { visible: boolean }) {
   const theme = useTheme();
   const deviceOffline = useDeviceOffline();
+  // Backgrounded or just resumed: Firestore is reconnecting and every
+  // snapshot is fromCache for a moment — never the time to cry "offline".
+  const settled = useAppSettled();
   const [shown, setShown] = useState(false);
 
   useEffect(() => {
-    if (!visible) {
+    if (!visible || !settled) {
       setShown(false);
       return;
     }
@@ -37,7 +40,7 @@ export function OfflineBanner({ visible }: { visible: boolean }) {
     // far longer before calling the data stale.
     const timer = setTimeout(() => setShown(true), deviceOffline ? SHOW_DELAY_MS : STALE_WHILE_ONLINE_MS);
     return () => clearTimeout(timer);
-  }, [visible, deviceOffline]);
+  }, [visible, deviceOffline, settled]);
 
   if (!shown) return null;
   return (

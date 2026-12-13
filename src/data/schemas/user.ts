@@ -46,6 +46,15 @@ const rawUserDocSchema = z.object({
   // Free-plan owners' sign-in email (lib/emailAccount.ts), mirrored here
   // for display — the Auth user is the source of truth for signing in.
   email: z.string().optional(),
+
+  // When this owner collects rent — after the month (arrears, the default
+  // when unset) or at its start (advance). See @domain/rent/collection and
+  // docs/DECISIONS.md #18. Owner-editable from More → Settings.
+  rentCollection: z.enum(['advance', 'arrears']).optional(),
+
+  // Owner's PAN, printed on rent receipts (tenants claiming HRA need it).
+  // Optional; an empty string means "cleared" — treat it the same as unset.
+  pan: z.string().optional(),
 });
 
 // See ExactOptional's doc comment: retypes the schema's output without

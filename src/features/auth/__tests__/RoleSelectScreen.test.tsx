@@ -4,6 +4,7 @@ import { setDoc } from '@react-native-firebase/firestore';
 import { httpsCallable } from '@react-native-firebase/functions';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
+import { NavBar } from '@ui/components/NavBar';
 import { ThemedText } from '@ui/components/ThemedText';
 import { TestProviders } from '../../testUtils/providers';
 import { RoleSelectScreen } from '../RoleSelectScreen';
@@ -61,13 +62,13 @@ describe('RoleSelectScreen', () => {
       expect(renderer.root.findAllByType(TextField)).toHaveLength(3); // phone + PIN + confirm
     });
 
-    it('"Back" returns to the role choice with nothing saved', async () => {
+    it('the back arrow returns to the role choice with nothing saved', async () => {
       const renderer = renderScreen();
       await act(async () => {
         await button(renderer, "I'm an Owner").props.onPress();
       });
       act(() => {
-        button(renderer, 'Back').props.onPress();
+        renderer.root.findByType(NavBar).props.onBack();
       });
       expect(allText(renderer)).toContain('Welcome to UnitHub');
       expect(setDoc).not.toHaveBeenCalled();
@@ -173,11 +174,11 @@ describe('RoleSelectScreen', () => {
       expect(renderer.root.findAllByType(TextField)).toHaveLength(2); // phone + PIN
     });
 
-    it('returns to the role choice when "Back" is pressed', () => {
+    it('returns to the role choice from the back arrow', () => {
       const renderer = renderScreen();
       pressByText(renderer, 'Already have an owner account? Recover it');
       act(() => {
-        button(renderer, 'Back').props.onPress();
+        renderer.root.findByType(NavBar).props.onBack();
       });
       expect(allText(renderer)).toContain('Welcome to UnitHub');
     });

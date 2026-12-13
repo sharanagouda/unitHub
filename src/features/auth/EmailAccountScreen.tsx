@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BackHandler, Pressable, ScrollView, View } from 'react-native';
+import { BackHandler, Pressable } from 'react-native';
 import { friendlyAuthError } from '@lib/authErrors';
 import {
   MIN_PASSWORD_LENGTH,
@@ -10,6 +10,8 @@ import {
   signInWithEmail,
 } from '@lib/emailAccount';
 import { useTheme } from '@ui/ThemeProvider';
+import { NavBar } from '@ui/components/NavBar';
+import { KeyboardAwareScrollView } from '@ui/components/KeyboardAwareScrollView';
 import { Screen } from '@ui/components/Screen';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
@@ -127,10 +129,13 @@ export function EmailAccountScreen({ mode, onBack, onAttached }: Props) {
 
   return (
     <Screen topInset>
-      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <ThemedText variant="title" style={{ marginBottom: theme.spacing.md }}>
-          {copy.title}
-        </ThemedText>
+      {onBack ? <NavBar title={copy.title} onBack={back} disabled={busy} /> : null}
+      <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        {onBack ? null : (
+          <ThemedText variant="title" style={{ marginBottom: theme.spacing.md }}>
+            {copy.title}
+          </ThemedText>
+        )}
         <ThemedText variant="muted" style={{ marginBottom: theme.spacing.lg }}>
           {copy.intro}
         </ThemedText>
@@ -185,13 +190,7 @@ export function EmailAccountScreen({ mode, onBack, onAttached }: Props) {
             </ThemedText>
           </Pressable>
         ) : null}
-
-        {onBack ? (
-          <View style={{ marginTop: theme.spacing.md }}>
-            <ThemedButton title="Back" onPress={back} variant="secondary" disabled={busy} />
-          </View>
-        ) : null}
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </Screen>
   );
 }

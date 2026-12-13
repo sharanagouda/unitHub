@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useState } from 'react';
-import { ScrollView } from 'react-native';
+
 import { serverTimestamp, Timestamp, doc } from '@react-native-firebase/firestore';
 import { asTenancyId, asUnitId, asUserId } from '@domain/ids';
 import { addDays, calendarDate, todayIST } from '@domain/dates';
@@ -10,6 +10,7 @@ import { authInstance } from '@lib/auth';
 import { useTheme } from '@ui/ThemeProvider';
 import { sanitizeDecimal, sanitizeDigits } from '@ui/sanitizeInput';
 import { unitLabel } from '@ui/unitLabel';
+import { KeyboardAwareScrollView } from '@ui/components/KeyboardAwareScrollView';
 import { Screen } from '@ui/components/Screen';
 import { DateField } from '@ui/components/DateField';
 import { TextField } from '@ui/components/TextField';
@@ -142,7 +143,7 @@ export function AddTenantScreen({ route, navigation }: Props) {
 
   return (
     <Screen>
-      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {unit ? (
           <ThemedText variant="muted" style={{ marginBottom: theme.spacing.md }}>
             {`${floor ? `${floor.label} · ` : ''}Unit ${unitLabel(unit)}`}
@@ -215,7 +216,7 @@ export function AddTenantScreen({ route, navigation }: Props) {
           onPress={handleSave}
           disabled={!canSubmit}
         />
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </Screen>
   );
 }

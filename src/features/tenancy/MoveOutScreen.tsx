@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { ScrollView } from 'react-native';
+
 import { todayIST } from '@domain/dates';
 import { endTenancy } from '@lib/functions';
 import { useTheme } from '@ui/ThemeProvider';
+import { KeyboardAwareScrollView } from '@ui/components/KeyboardAwareScrollView';
 import { Screen } from '@ui/components/Screen';
 import { DateField } from '@ui/components/DateField';
 import { ThemedButton } from '@ui/components/ThemedButton';
@@ -46,7 +47,7 @@ export function MoveOutScreen({ route, navigation }: Props) {
 
   return (
     <Screen>
-      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <ThemedText variant="muted" style={{ marginBottom: theme.spacing.md }}>
           This ends the tenancy and frees the unit for a new tenant.
         </ThemedText>
@@ -64,7 +65,7 @@ export function MoveOutScreen({ route, navigation }: Props) {
           onPress={handleConfirm}
           disabled={!canSubmit}
         />
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </Screen>
   );
 }

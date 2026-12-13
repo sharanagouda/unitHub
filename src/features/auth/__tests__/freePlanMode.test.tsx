@@ -12,6 +12,7 @@ import { httpsCallable } from '@react-native-firebase/functions';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { ThemedButton } from '@ui/components/ThemedButton';
+import { NavBar } from '@ui/components/NavBar';
 import { ThemedText } from '@ui/components/ThemedText';
 import { useAuthBootstrap } from '@lib/useAuthBootstrap';
 import { Alert } from 'react-native';
@@ -57,13 +58,13 @@ describe('free-plan mode', () => {
       expect(httpsCallable).not.toHaveBeenCalled();
     });
 
-    it('"Back" from the email form returns to the role choice with nothing saved', async () => {
+    it('the back arrow on the email form returns to the role choice with nothing saved', async () => {
       const r = render(<RoleSelectScreen />);
       await act(async () => {
         r.root.findAllByType(ThemedButton).find(b => b.props.title === "I'm an Owner")!.props.onPress();
       });
       act(() => {
-        r.root.findAllByType(ThemedButton).find(b => b.props.title === 'Back')!.props.onPress();
+        r.root.findByType(NavBar).props.onBack();
       });
       expect(texts(r)).toContain('Welcome to UnitHub');
       expect(setDoc).not.toHaveBeenCalled();

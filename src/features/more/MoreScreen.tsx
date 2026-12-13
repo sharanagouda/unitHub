@@ -1,9 +1,12 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { signOut } from '@react-native-firebase/auth';
 import { updateDoc } from '@react-native-firebase/firestore';
 import { asUserId } from '@domain/ids';
 import { userDocRef } from '@data/refs';
+import { isValidPan, sanitizePan } from '@domain/pan';
+import { DEFAULT_RENT_COLLECTION, type RentCollection } from '@domain/rent/collection';
+import { SegmentedControl } from '@ui/components/SegmentedControl';
 import { useDoc } from '@data/hooks/useDoc';
 import { authInstance } from '@lib/auth';
 import { formatIndianPhone } from '@lib/authErrors';
@@ -12,6 +15,7 @@ import { FREE_PLAN_MODE } from '@lib/plan';
 import { selfDeleteAccount } from '@lib/selfDeleteAccount';
 import { useTheme } from '@ui/ThemeProvider';
 import { EditableField } from '@ui/components/EditableField';
+import { KeyboardAwareScrollView } from '@ui/components/KeyboardAwareScrollView';
 import { Screen } from '@ui/components/Screen';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
@@ -26,6 +30,11 @@ interface Props {
    *  what it is, same spirit as canSwitchRole/switchRoleLabel. */
   extraSettingsRow?: ReactNode;
 }
+
+const RENT_COLLECTION_OPTIONS: ReadonlyArray<{ value: RentCollection; label: string }> = [
+  { value: 'arrears', label: 'After month' },
+  { value: 'advance', label: 'In advance' },
+];
 
 const COUNTRY_CODE = '+91';
 
@@ -55,8 +64,10 @@ export function MoreScreen({ canSwitchRole, switchRoleLabel, onSwitchRole, extra
   const savedPhone = userDoc?.phone ?? user?.phoneNumber ?? '';
   const phoneDigits = savedPhone.startsWith(COUNTRY_CODE) ? savedPhone.slice(COUNTRY_CODE.length) : savedPhone;
   const signInEmail = user?.email ?? userDoc?.email;
+  const isOwner = userDoc?.roles.includes('owner') ?? false;
+  const rentCollection = userDoc?.rentCollection ?? DEFAULT_RENT_COLLECTION;
 
-  function saveField(fields: { name?: string; phone?: string }) {
+  function saveField(fields: { name?: string; phone?: string; pan?: string; rentCollection?: RentCollection }) {
     if (!uid) return Promise.reject(new Error('Not signed in.'));
     return updateDoc(userDocRef(asUserId(uid)), fields);
   }
@@ -82,7 +93,6 @@ export function MoreScreen({ canSwitchRole, switchRoleLabel, onSwitchRole, extra
   }
 
   function confirmDeleteAccount() {
-    const isOwner = userDoc?.roles.includes('owner') ?? false;
     Alert.alert(
       'Delete your account?',
       isOwner
@@ -99,7 +109,7 @@ export function MoreScreen({ canSwitchRole, switchRoleLabel, onSwitchRole, extra
 
   return (
     <Screen>
-      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {/* The email an owner signs in with (free-plan mode) — read-only;
             it's their login, changed only through Firebase Auth. */}
         {signInEmail ? (
@@ -146,6 +156,42 @@ export function MoreScreen({ canSwitchRole, switchRoleLabel, onSwitchRole, extra
           onSave={draft => saveField({ phone: `${COUNTRY_CODE}${draft}` })}
         />
 
+        {/* Optional — printed on rent receipts next to "(Landlord)". Saving
+            an empty field clears it. */}
+        {isOwner ? (
+          <EditableField
+            label="PAN (optional)"
+            value={userDoc?.pan ?? ''}
+            emptyText="Not added — shown on rent receipts if added"
+            placeholder="ABCDE1234F"
+            autoCapitalize="characters"
+            maxLength={10}
+            sanitize={sanitizePan}
+            isValid={d => d === '' || isValidPan(d)}
+            onSave={draft => saveField({ pan: draft })}
+          />
+        ) : null}
+
+        {isOwner ? (
+          <View style={{ marginTop: theme.spacing.lg }}>
+            <View style={styles.themeRow}>
+              <ThemedText variant="body">Rent collected</ThemedText>
+              <SegmentedControl
+                options={RENT_COLLECTION_OPTIONS}
+                value={rentCollection}
+                onChange={mode => {
+                  saveField({ rentCollection: mode }).catch(() => {});
+                }}
+              />
+            </View>
+            <ThemedText variant="muted" style={{ marginTop: theme.spacing.xs }}>
+              {rentCollection === 'arrears'
+                ? "After the month — e.g. November's rent is collected in December, so the Rent list shows November."
+                : "In advance — e.g. December's rent is collected in December, so the Rent list shows December."}
+            </ThemedText>
+          </View>
+        ) : null}
+
         <View style={[styles.themeRow, { paddingVertical: theme.spacing.md, marginTop: theme.spacing.lg }]}>
           <ThemedText variant="body">Theme</ThemedText>
           <ThemeToggle />
@@ -180,7 +226,7 @@ export function MoreScreen({ canSwitchRole, switchRoleLabel, onSwitchRole, extra
            *  needs the package's own version string at all. */}
           {`v${(require('../../../package.json') as { version: string }).version}`}
         </ThemedText>
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </Screen>
   );
 }

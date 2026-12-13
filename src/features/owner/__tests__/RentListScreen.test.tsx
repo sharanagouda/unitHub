@@ -1,7 +1,9 @@
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { onSnapshot } from '@react-native-firebase/firestore';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { todayIST, toPeriodKey } from '@domain/dates';
+import { addMonthsToKey, periodKeyLabel, todayIST } from '@domain/dates';
+import { fakeUser } from '../../testUtils/fixtures';
+import { collectingPeriodKey } from '@domain/rent/collection';
 import type { OwnerRentStackParamList } from '@navigation/types';
 import { Badge } from '@ui/components/Badge';
 import { ThemedText } from '@ui/components/ThemedText';
@@ -13,7 +15,8 @@ import { mockDeviceOffline } from '../../testUtils/network';
 
 type Props = NativeStackScreenProps<OwnerRentStackParamList, 'RentList'>;
 
-const THIS_MONTH = toPeriodKey(todayIST());
+// The month being collected under the default setting (arrears = last month).
+const THIS_MONTH = collectingPeriodKey(todayIST());
 
 function renderRentList() {
   const navigation = { navigate: jest.fn() } as unknown as Props['navigation'];
@@ -199,7 +202,7 @@ describe('RentListScreen', () => {
       const { renderer } = renderRentList();
 
       pressByText(renderer, 'Partial');
-      expect(allText(renderer)).toContain('No partial tenancies this month');
+      expect(allText(renderer)).toContain(`No partial tenancies for ${periodKeyLabel(THIS_MONTH)}`);
     });
 
     it('"Ended" shows only ended tenancies, regardless of their last period\'s rent status', () => {
@@ -351,6 +354,41 @@ describe('RentListScreen', () => {
       const text = allText(renderer);
       expect(text).toContain('Shanti Residency · Ground Floor · 101');
       expect(text).toContain('Green Park · Ground Floor · 101');
+    });
+  });
+
+  describe('rent collection setting', () => {
+    function textOf(renderer: ReactTestRenderer): string {
+      return renderer.root
+        .findAllByType(ThemedText)
+        .map(n => [n.props.children].flat().join(''))
+        .join(' | ');
+    }
+
+    it('defaults to collecting last month (after the month)', () => {
+      seedTwoTenanciesWithStatuses();
+      const { renderer } = renderRentList();
+      expect(textOf(renderer)).toContain(`Collecting ${periodKeyLabel(THIS_MONTH)} rent (after the month)`);
+      expect(badgeLabels(renderer)).toEqual(expect.arrayContaining(['Paid', 'Pending']));
+    });
+
+    it('collects the current month when the owner chose in advance', () => {
+      const current = addMonthsToKey(THIS_MONTH, 1);
+      installFakeFirestore({
+        users: [fakeUser({ id: 'owner1', roles: ['owner'], rentCollection: 'advance' })],
+        tenancies: [fakeTenancy({ id: 't1', tenantName: 'Rahul' })],
+        rentPeriods: [
+          fakeRentPeriod({ id: 'last', tenancyId: 't1', key: THIS_MONTH, expectedPaise: 1_800_000 }),
+          fakeRentPeriod({ id: 'now', tenancyId: 't1', key: current, expectedPaise: 1_800_000 }),
+        ],
+        rentPayments: [
+          fakePayment({ id: 'pay1', tenancyId: 't1', amountPaise: 1_800_000, allocations: [{ rentPeriodId: 'last', amountPaise: 1_800_000 }] }),
+        ],
+      });
+      const { renderer } = renderRentList();
+      expect(textOf(renderer)).toContain(`Collecting ${periodKeyLabel(current)} rent (in advance)`);
+      // Last month is paid, but in advance mode the row reflects this month.
+      expect(badgeLabels(renderer)).toEqual(['Pending']);
     });
   });
 });

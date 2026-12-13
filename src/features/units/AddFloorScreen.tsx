@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { ScrollView } from 'react-native';
+
 import { doc, setDoc } from '@react-native-firebase/firestore';
 import { asFloorId, asPropertyId, asUserId } from '@domain/ids';
 import { floorsCol } from '@data/refs';
 import { authInstance } from '@lib/auth';
 import { useTheme } from '@ui/ThemeProvider';
+import { KeyboardAwareScrollView } from '@ui/components/KeyboardAwareScrollView';
 import { Screen } from '@ui/components/Screen';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
@@ -48,7 +49,7 @@ export function AddFloorScreen({ route, navigation }: Props) {
 
   return (
     <Screen>
-      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <TextField label="Floor label" value={label} onChangeText={setLabel} placeholder="Ground Floor" />
 
         {error ? (
@@ -58,7 +59,7 @@ export function AddFloorScreen({ route, navigation }: Props) {
         ) : null}
 
         <ThemedButton title={saving ? 'Saving…' : 'Save floor'} onPress={handleSave} disabled={!canSubmit} />
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </Screen>
   );
 }

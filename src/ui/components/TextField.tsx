@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { StyleSheet, TextInput, View, type KeyboardTypeOptions, type TextInputProps, type ViewStyle } from 'react-native';
 import { useTheme } from '../ThemeProvider';
+import { useRevealOnFocus } from './KeyboardAwareScrollView';
 import { ThemedText } from './ThemedText';
 
 interface Props {
@@ -50,6 +51,8 @@ export function TextField({
 }: Props) {
   const theme = useTheme();
   const [focused, setFocused] = useState(false);
+  const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const revealOnFocus = useRevealOnFocus();
 
   const borderColor = error ? theme.colors.danger : focused ? theme.colors.primary : theme.colors.border;
 
@@ -75,7 +78,13 @@ export function TextField({
           style={[styles.input, { color: theme.colors.text, fontSize: theme.fontSize.md }]}
           value={value}
           onChangeText={onChangeText}
-          onFocus={() => setFocused(true)}
+          ref={inputRef}
+          onFocus={() => {
+            setFocused(true);
+            // Moving between fields while the keyboard is already open
+            // fires no keyboard event — scroll this one into view directly.
+            revealOnFocus(inputRef.current);
+          }}
           onBlur={() => setFocused(false)}
           placeholder={placeholder}
           placeholderTextColor={theme.colors.textMuted}

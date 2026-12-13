@@ -139,4 +139,82 @@ describe('DateField', () => {
     expect(allText(renderer)).not.toContain('Enter a valid date');
     expect(displayValue(renderer)).toBe('01/10/2026');
   });
+
+  describe('editing inside an already-typed date (segment-aware)', () => {
+    it('deleting a day digit keeps month and year where they are — not "11/22/026"', () => {
+      const renderer = render('2026-12-13');
+      expect(displayValue(renderer)).toBe('13/12/2026');
+      type(renderer, '1/12/2026'); // cursor after "13", backspace
+      expect(displayValue(renderer)).toBe('1/12/2026');
+    });
+
+    it('accepts and pads a one-digit day, and retyping the digit restores the full date', () => {
+      const values: string[] = [];
+      function Spy() {
+        const [v, setV] = useState('2026-12-13');
+        return (
+          <DateField
+            label="Date"
+            value={v}
+            onChangeText={next => {
+              values.push(next);
+              setV(next);
+            }}
+          />
+        );
+      }
+      let renderer!: ReactTestRenderer;
+      act(() => {
+        renderer = create(
+          <TestProviders>
+            <Spy />
+          </TestProviders>,
+        );
+      });
+      type(renderer, '1/12/2026');
+      expect(values.at(-1)).toBe('2026-12-01');
+      type(renderer, '14/12/2026');
+      expect(displayValue(renderer)).toBe('14/12/2026');
+      expect(values.at(-1)).toBe('2026-12-14');
+    });
+
+    it('editing the month leaves the day and year alone', () => {
+      const renderer = render('2026-12-13');
+      type(renderer, '13/1/2026');
+      expect(displayValue(renderer)).toBe('13/1/2026');
+      type(renderer, '13/11/2026');
+      expect(displayValue(renderer)).toBe('13/11/2026');
+    });
+
+    it('a 3rd digit typed into a full part is dropped, never pushed into the next part', () => {
+      const renderer = render('2026-12-13');
+      type(renderer, '134/12/2026');
+      expect(displayValue(renderer)).toBe('13/12/2026');
+    });
+
+    it('backspacing over a "/" deletes the digit before it', () => {
+      const renderer = render('2026-12-13');
+      type(renderer, '1312/2026'); // first "/" removed
+      expect(displayValue(renderer)).toBe('1/12/2026');
+      type(renderer, '1/122026'); // second "/" removed
+      expect(displayValue(renderer)).toBe('1/1/2026');
+    });
+
+    it('still flows forward while typing at the end', () => {
+      const renderer = render();
+      type(renderer, '13/12');
+      type(renderer, '13/122');
+      expect(displayValue(renderer)).toBe('13/12/2');
+    });
+
+    it('backspacing the last digit of a part drops the trailing "/"', () => {
+      const renderer = render();
+      type(renderer, '13/12/2');
+      type(renderer, '13/12/');
+      expect(displayValue(renderer)).toBe('13/12');
+      type(renderer, '13/1');
+      type(renderer, '13/');
+      expect(displayValue(renderer)).toBe('13');
+    });
+  });
 });

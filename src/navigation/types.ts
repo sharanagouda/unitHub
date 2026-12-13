@@ -66,6 +66,7 @@ export type OwnerHomeStackParamList = {
 
 export type OwnerRentStackParamList = {
   RentList: undefined;
+  ExportRent: undefined;
   Ledger: { tenancyId: string };
   RecordPayment: { tenancyId: string };
   MoveOut: { tenancyId: string };

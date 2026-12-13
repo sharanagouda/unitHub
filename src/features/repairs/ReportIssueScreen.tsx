@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ScrollView } from 'react-native';
+
 import { doc, serverTimestamp, setDoc, updateDoc } from '@react-native-firebase/firestore';
 import { getDownloadURL, putFile } from '@react-native-firebase/storage';
 import { asRepairId, asTenancyId, asUserId } from '@domain/ids';
@@ -10,6 +10,7 @@ import { CenteredMessage } from '@navigation/CenteredMessage';
 import { useTheme } from '@ui/ThemeProvider';
 import { PhotoPicker, type PickedPhoto } from '@ui/components/PhotoPicker';
 import { FREE_PLAN_MODE } from '@lib/plan';
+import { KeyboardAwareScrollView } from '@ui/components/KeyboardAwareScrollView';
 import { Screen } from '@ui/components/Screen';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
@@ -115,7 +116,7 @@ export function ReportIssueScreen({ route, navigation }: Props) {
 
   return (
     <Screen>
-      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <TextField
           label="What's wrong?"
           value={title}
@@ -141,7 +142,7 @@ export function ReportIssueScreen({ route, navigation }: Props) {
           onPress={awaitingDismiss ? navigation.goBack : handleSave}
           disabled={!awaitingDismiss && !canSubmit}
         />
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </Screen>
   );
 }

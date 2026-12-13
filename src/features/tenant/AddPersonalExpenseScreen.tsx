@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { doc, serverTimestamp, setDoc } from '@react-native-firebase/firestore';
 import { asPersonalExpenseId, asUserId } from '@domain/ids';
 import { calendarDate, todayIST } from '@domain/dates';
@@ -13,6 +13,7 @@ import { personalExpensesCol } from '@data/refs';
 import { authInstance } from '@lib/auth';
 import { useTheme } from '@ui/ThemeProvider';
 import { sanitizeDecimal } from '@ui/sanitizeInput';
+import { KeyboardAwareScrollView } from '@ui/components/KeyboardAwareScrollView';
 import { Screen } from '@ui/components/Screen';
 import { DateField } from '@ui/components/DateField';
 import { TextField } from '@ui/components/TextField';
@@ -98,7 +99,7 @@ export function AddPersonalExpenseScreen({ navigation }: Props) {
 
   return (
     <Screen>
-      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <ThemedText variant="label" style={{ marginBottom: theme.spacing.xs }}>
           Category
         </ThemedText>
@@ -127,7 +128,7 @@ export function AddPersonalExpenseScreen({ navigation }: Props) {
         ) : null}
 
         <ThemedButton title={saving ? 'Saving…' : 'Save expense'} onPress={handleSave} disabled={!canSubmit} />
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </Screen>
   );
 }

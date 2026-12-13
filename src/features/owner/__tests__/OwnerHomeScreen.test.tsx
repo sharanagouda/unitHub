@@ -1,7 +1,8 @@
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { Alert, Image } from 'react-native';
 import { onSnapshot, updateDoc } from '@react-native-firebase/firestore';
-import { todayIST, toPeriodKey } from '@domain/dates';
+import { todayIST } from '@domain/dates';
+import { collectingPeriodKey } from '@domain/rent/collection';
 import { Badge } from '@ui/components/Badge';
 import { StatCard } from '@ui/components/StatCard';
 import { ThemedText } from '@ui/components/ThemedText';
@@ -13,7 +14,8 @@ import { mockDeviceOffline } from '../../testUtils/network';
 
 type Nav = Parameters<typeof OwnerHomeScreen>[0]['navigation'];
 
-const THIS_MONTH = toPeriodKey(todayIST());
+// The month being collected under the default setting (arrears = last month).
+const THIS_MONTH = collectingPeriodKey(todayIST());
 
 function renderOwnerHome() {
   const navigation = { navigate: jest.fn() } as unknown as Nav;

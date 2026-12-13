@@ -19,7 +19,9 @@ export type IconName =
   | 'expandLess'
   | 'share'
   | 'edit'
-  | 'check';
+  | 'check'
+  | 'download'
+  | 'back';
 
 const GLYPH: Record<IconName, Parameters<typeof MaterialIcons>[0]['name']> = {
   home: 'home',
@@ -34,6 +36,8 @@ const GLYPH: Record<IconName, Parameters<typeof MaterialIcons>[0]['name']> = {
   share: 'share',
   edit: 'edit',
   check: 'check',
+  download: 'file-download',
+  back: 'arrow-back',
 };
 
 interface Props {

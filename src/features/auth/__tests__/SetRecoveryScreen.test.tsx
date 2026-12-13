@@ -3,6 +3,7 @@ import { getAuth } from '@react-native-firebase/auth';
 import { httpsCallable } from '@react-native-firebase/functions';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
+import { NavBar } from '@ui/components/NavBar';
 import { ThemedText } from '@ui/components/ThemedText';
 import { installFakeFirestore } from '../../testUtils/fakeFirestore';
 import { fakeUser } from '../../testUtils/fixtures';
@@ -120,13 +121,14 @@ describe('SetRecoveryScreen', () => {
       expect(goBack).toHaveBeenCalled();
     });
 
-    it('shows a "Back" button that calls onBack when rendered outside a navigator', () => {
+    it('shows a top bar with a back arrow (no Back button) when rendered outside a navigator', () => {
       const onBack = jest.fn();
       const renderer = renderScreen(undefined, { onBack, becomeOwner: true });
-      const back = renderer.root.findAllByType(ThemedButton).find(b => b.props.title === 'Back');
-      expect(back).toBeDefined();
+      expect(renderer.root.findAllByType(ThemedButton).find(b => b.props.title === 'Back')).toBeUndefined();
+      const bar = renderer.root.findByType(NavBar);
+      expect(bar.props.title).toBe('Secure your account');
       act(() => {
-        (back?.props as { onPress: () => void }).onPress();
+        bar.props.onBack();
       });
       expect(onBack).toHaveBeenCalled();
     });

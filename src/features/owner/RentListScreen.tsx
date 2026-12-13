@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { asTenancyId, asUserId } from '@domain/ids';
-import { formatCalendarDate, todayIST, toPeriodKey, type CalendarDate } from '@domain/dates';
+import { formatCalendarDate, periodKeyLabel, todayIST, type CalendarDate } from '@domain/dates';
+import { collectingPeriodKey } from '@domain/rent/collection';
 import { tenancyRentBucket, tenancyRentRow } from '@domain/rent/status';
 import {
   floorsByOwner,
@@ -13,10 +14,12 @@ import {
   unitsByOwner,
 } from '@data/refs';
 import { useCollection } from '@data/hooks/useCollection';
+import { useRentCollection } from '@data/hooks/useRentCollection';
 import { CenteredMessage } from '@navigation/CenteredMessage';
 import type { OwnerRentStackParamList } from '@navigation/types';
 import { useTheme } from '@ui/ThemeProvider';
 import { unitLabel } from '@ui/unitLabel';
+import { Icon } from '@ui/components/Icon';
 import { OfflineBanner } from '@ui/components/OfflineBanner';
 import { Screen } from '@ui/components/Screen';
 import { ThemedText } from '@ui/components/ThemedText';
@@ -79,6 +82,7 @@ export function RentListScreen({ navigation, uid }: Props) {
   const { data: units } = useCollection(useMemo(() => unitsByOwner(ownerId), [ownerId]));
   const { data: floors } = useCollection(useMemo(() => floorsByOwner(ownerId), [ownerId]));
   const { data: properties } = useCollection(useMemo(() => propertiesByOwner(ownerId), [ownerId]));
+  const rentCollection = useRentCollection(uid);
 
   if (loading && tenancies.length === 0) {
     return <CenteredMessage text="Loading your tenancies…" />;
@@ -87,7 +91,9 @@ export function RentListScreen({ navigation, uid }: Props) {
     return <CenteredMessage text={`Couldn't load your tenancies: ${error.message}`} />;
   }
 
-  const thisMonthKey = toPeriodKey(todayIST());
+  // The month being collected — last month by default (arrears), see
+  // @domain/rent/collection.
+  const thisMonthKey = collectingPeriodKey(todayIST(), rentCollection);
   const filtered =
     statusFilter === 'all'
       ? tenancies
@@ -131,7 +137,7 @@ export function RentListScreen({ navigation, uid }: Props) {
       ? 'No tenancies yet'
       : statusFilter === 'ended'
         ? 'No ended tenancies yet'
-        : `No ${FILTER_LABEL[statusFilter].toLowerCase()} tenancies this month`;
+        : `No ${FILTER_LABEL[statusFilter].toLowerCase()} tenancies for ${periodKeyLabel(thisMonthKey)}`;
   const emptyMessage =
     statusFilter === 'all'
       ? 'Tenancies you create will show up here.'
@@ -151,6 +157,24 @@ export function RentListScreen({ navigation, uid }: Props) {
         </View>
       </ScrollView>
 
+      <View style={[styles.captionRow, { marginBottom: theme.spacing.sm, gap: theme.spacing.sm }]}>
+        <ThemedText variant="muted" style={styles.caption}>
+          Collecting {periodKeyLabel(thisMonthKey)} rent ({rentCollection === 'arrears' ? 'after the month' : 'in advance'})
+        </ThemedText>
+        <Pressable
+          onPress={() => navigation.navigate('ExportRent')}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Download Excel"
+          style={({ pressed }) => [styles.downloadLink, { opacity: pressed ? 0.6 : 1 }]}
+        >
+          <Icon name="download" size={18} color={theme.colors.primary} />
+          <ThemedText variant="label" style={{ color: theme.colors.primary, marginLeft: 4 }}>
+            Excel
+          </ThemedText>
+        </Pressable>
+      </View>
+
       <TenancyListView
         tenancies={filtered}
         onSelect={tenancyId => navigation.navigate('Ledger', { tenancyId })}
@@ -168,6 +192,9 @@ const styles = StyleSheet.create({
   // flexGrow: 0 is load-bearing — see ExpenseListScreen.tsx's identical
   // chipScroll style for why an unbounded horizontal ScrollView balloons.
   chipScroll: { flexGrow: 0 },
+  captionRow: { flexDirection: 'row', alignItems: 'center' },
+  caption: { flex: 1 },
+  downloadLink: { flexDirection: 'row', alignItems: 'center' },
   chipRow: { flexDirection: 'row', alignItems: 'center' },
   chip: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6 },
 });

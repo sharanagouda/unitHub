@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { doc, serverTimestamp, updateDoc } from '@react-native-firebase/firestore';
 import { asExpenseId, asRepairId } from '@domain/ids';
 import { todayIST } from '@domain/dates';
@@ -11,6 +11,7 @@ import { useTheme } from '@ui/ThemeProvider';
 import { sanitizeDecimal } from '@ui/sanitizeInput';
 import { Badge } from '@ui/components/Badge';
 import { PhotoThumbnail } from '@ui/components/PhotoThumbnail';
+import { KeyboardAwareScrollView } from '@ui/components/KeyboardAwareScrollView';
 import { Screen } from '@ui/components/Screen';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
@@ -113,7 +114,7 @@ export function RepairDetailScreen({ route, navigation, uid }: Props) {
 
   return (
     <Screen>
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <KeyboardAwareScrollView showsVerticalScrollIndicator={false}>
         <ThemedText variant="title" style={{ marginBottom: theme.spacing.sm }}>
           {repair.title}
         </ThemedText>
@@ -163,7 +164,7 @@ export function RepairDetailScreen({ route, navigation, uid }: Props) {
             {`Completed by ${repair.completedBy}`}
           </ThemedText>
         )}
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </Screen>
   );
 }

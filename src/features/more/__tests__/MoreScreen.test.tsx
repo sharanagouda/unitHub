@@ -7,6 +7,7 @@ import { httpsCallable } from '@react-native-firebase/functions';
 import { updateDoc } from '@react-native-firebase/firestore';
 import { Icon } from '@ui/components/Icon';
 import { ThemedButton } from '@ui/components/ThemedButton';
+import { SegmentedControl } from '@ui/components/SegmentedControl';
 import { ThemedText } from '@ui/components/ThemedText';
 import { TextField } from '@ui/components/TextField';
 import { installFakeFirestore } from '../../testUtils/fakeFirestore';
@@ -316,6 +317,56 @@ describe('MoreScreen', () => {
       });
       expect(allText(renderer)).toContain('internal');
       expect(signOut).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('rent collected setting', () => {
+    it('shows "After month" selected by default for an owner, and saves "In advance"', () => {
+      installFakeFirestore({ users: [fakeUser({ id: 'owner1', roles: ['owner'] })] });
+      const { renderer } = renderMoreScreen();
+      const control = renderer.root.findByType(SegmentedControl);
+      expect(control.props.value).toBe('arrears');
+      act(() => control.props.onChange('advance'));
+      expect(updateDoc).toHaveBeenCalledWith(expect.anything(), { rentCollection: 'advance' });
+    });
+
+    it('reflects a saved in-advance choice', () => {
+      installFakeFirestore({ users: [fakeUser({ id: 'owner1', roles: ['owner'], rentCollection: 'advance' })] });
+      const { renderer } = renderMoreScreen();
+      expect(renderer.root.findByType(SegmentedControl).props.value).toBe('advance');
+    });
+
+    it('is hidden for a tenant-only account', () => {
+      installFakeFirestore({ users: [fakeUser({ id: 'owner1', roles: ['tenant'] })] });
+      const { renderer } = renderMoreScreen();
+      expect(renderer.root.findAllByType(SegmentedControl)).toHaveLength(0);
+    });
+  });
+
+  describe('PAN', () => {
+    function panField(renderer: ReturnType<typeof renderMoreScreen>['renderer']) {
+      return renderer.root.findAll(n => n.props.label === 'PAN (optional)' && typeof n.props.onSave === 'function')[0];
+    }
+
+    it('lets an owner save a valid PAN, uppercased', async () => {
+      installFakeFirestore({ users: [fakeUser({ id: 'owner1', roles: ['owner'] })] });
+      const { renderer } = renderMoreScreen();
+      const field = panField(renderer);
+      expect(field).toBeDefined();
+      expect(field?.props.sanitize('abcde1234f')).toBe('ABCDE1234F');
+      expect(field?.props.isValid('ABCDE1234F')).toBe(true);
+      expect(field?.props.isValid('ABC')).toBe(false);
+      expect(field?.props.isValid('')).toBe(true); // clearing is allowed
+      await act(async () => {
+        await field?.props.onSave('ABCDE1234F');
+      });
+      expect(updateDoc).toHaveBeenCalledWith(expect.anything(), { pan: 'ABCDE1234F' });
+    });
+
+    it('is not shown to a tenant-only account', () => {
+      installFakeFirestore({ users: [fakeUser({ id: 'owner1', roles: ['tenant'] })] });
+      const { renderer } = renderMoreScreen();
+      expect(panField(renderer)).toBeUndefined();
     });
   });
 });

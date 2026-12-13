@@ -1,6 +1,7 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { signInWithCustomToken } from '@react-native-firebase/auth';
 import { httpsCallable } from '@react-native-firebase/functions';
+import { NavBar } from '@ui/components/NavBar';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
@@ -82,10 +83,12 @@ describe('RecoverAccountScreen', () => {
     expect(allText(renderer)).toContain('Phone number or PIN is incorrect.');
   });
 
-  it('calls onBack when "Back" is pressed', () => {
+  it('calls onBack from the top bar back arrow', () => {
     const { renderer, onBack } = renderScreen();
+    const bar = renderer.root.findByType(NavBar);
+    expect(bar.props.title).toBe('Recover your account');
     act(() => {
-      button(renderer, 'Back').props.onPress();
+      bar.props.onBack();
     });
     expect(onBack).toHaveBeenCalled();
   });

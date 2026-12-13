@@ -1,136 +1,139 @@
 import { calendarDate, periodKey } from '../../dates';
-import { ZERO, rupees } from '../../money';
+import { ZERO, paise, rupees } from '../../money';
 import { asPaymentId, asRentPeriodId, asTenancyId } from '../../ids';
-import { formatPeriodInvoiceHtml } from '../invoice';
+import { formatReceiptAmount, formatReceiptDate, formatRentReceiptHtml } from '../invoice';
 import type { Payment, PeriodLedgerRow, RentPeriod } from '../../types';
 
 const d = (s: string) => calendarDate(s);
-const PERIOD_ID = asRentPeriodId('t1_2026-03');
+const PERIOD_ID = asRentPeriodId('t1_2021-12');
 
 function period(over: Partial<RentPeriod> = {}): RentPeriod {
   return {
     id: PERIOD_ID,
     tenancyId: asTenancyId('t1'),
-    key: periodKey('2026-03'),
-    from: d('2026-03-01'),
-    to: d('2026-03-31'),
-    dueDate: d('2026-03-05'),
-    rentPaise: rupees(18_000),
+    key: periodKey('2021-12'),
+    from: d('2021-12-01'),
+    to: d('2021-12-31'),
+    dueDate: d('2021-12-05'),
+    rentPaise: rupees(7_000),
     lineItems: [],
-    expectedPaise: rupees(18_000),
+    expectedPaise: rupees(7_000),
     ...over,
   };
 }
 
-function row(over: Partial<PeriodLedgerRow> = {}): PeriodLedgerRow {
-  return {
-    period: period(),
-    paidPaise: ZERO,
-    pendingPaise: rupees(18_000),
-    status: 'pending',
-    ...over,
-  };
+function paidRow(over: Partial<PeriodLedgerRow> = {}): PeriodLedgerRow {
+  return { period: period(), paidPaise: rupees(7_000), pendingPaise: ZERO, status: 'paid', ...over };
 }
 
 function payment(over: Partial<Payment> = {}): Payment {
   return {
     id: asPaymentId('p1'),
     tenancyId: asTenancyId('t1'),
-    amountPaise: rupees(18_000),
-    paidOn: d('2026-03-05'),
-    method: 'upi',
-    allocations: [{ rentPeriodId: PERIOD_ID, amountPaise: rupees(18_000) }],
+    amountPaise: rupees(7_000),
+    paidOn: d('2021-12-29'),
+    method: 'cash',
+    allocations: [{ rentPeriodId: PERIOD_ID, amountPaise: rupees(7_000) }],
     ...over,
   };
 }
 
-const META = { tenantName: 'Rahul' };
+const META = {
+  tenantName: 'K SHASHIKUMAR',
+  unitLabel: '749',
+  propertyAddress: 'Sainagar road, Nerarluru village and post, Anekal tq, Attibele hob, Bangalore 562107',
+  ownerName: 'P Saraswathamma',
+  receiptNo: 1,
+  generatedOn: d('2021-12-29'),
+};
 
-describe('formatPeriodInvoiceHtml', () => {
-  it('never contains an official-looking receipt number, PAN or revenue stamp', () => {
-    const html = formatPeriodInvoiceHtml(row({ paidPaise: rupees(18_000), status: 'paid' }), [payment()], META);
-    expect(html).not.toMatch(/UH-\d{8}-\d{3}/);
-    expect(html).not.toMatch(/PAN/i);
-    expect(html).not.toMatch(/revenue stamp/i);
-    expect(html).toContain('This is an informal summary, not a numbered receipt.');
+const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+
+describe('formatReceiptDate / formatReceiptAmount', () => {
+  it('formats dates as "Dec 01 2021"', () => {
+    expect(formatReceiptDate(d('2021-12-01'))).toBe('Dec 01 2021');
+    expect(formatReceiptDate(d('2026-03-15'))).toBe('Mar 15 2026');
   });
 
-  it('shows "no payments" for a fully pending period', () => {
-    const html = formatPeriodInvoiceHtml(row(), [], META);
-    expect(html).toContain('No payments recorded for this period yet.');
+  it('formats amounts as "Rs.7000", adding paise only when present', () => {
+    expect(formatReceiptAmount(rupees(7_000))).toBe('Rs.7000');
+    expect(formatReceiptAmount(paise(700_050))).toBe('Rs.7000.50');
   });
+});
 
-  it('lists each payment with its own date, method and amount', () => {
-    const cash = payment({
-      id: asPaymentId('p-cash'),
-      method: 'cash',
-      paidOn: d('2026-03-02'),
-      amountPaise: rupees(10_000),
-      allocations: [{ rentPeriodId: PERIOD_ID, amountPaise: rupees(10_000) }],
-    });
-    const upi = payment({
-      id: asPaymentId('p-upi'),
-      method: 'upi',
-      paidOn: d('2026-03-20'),
-      amountPaise: rupees(8_000),
-      allocations: [{ rentPeriodId: PERIOD_ID, amountPaise: rupees(8_000) }],
-    });
-    const html = formatPeriodInvoiceHtml(
-      row({ paidPaise: rupees(18_000), pendingPaise: ZERO, status: 'paid' }),
-      [cash, upi],
-      META,
+describe('formatRentReceiptHtml', () => {
+  it('fills the standard receipt with the dynamic values', () => {
+    const t = text(formatRentReceiptHtml(paidRow(), [payment()], META));
+    expect(t).toContain('RENT RECEIPT December 2021');
+    expect(t).toContain('Receipt No: 1');
+    expect(t).toContain('Generated on UnitHub');
+    expect(t).toContain('Date: Dec 29 2021');
+    expect(t).toContain(
+      'Received sum of INR Rs.7000 from K SHASHIKUMAR towards the rent of property located at 749, Sainagar road, Nerarluru village and post, Anekal tq, Attibele hob, Bangalore 562107 for the period from Dec 01 2021 to Dec 31 2021',
     );
-    expect(html).toContain('Cash');
-    expect(html).toContain('₹10,000');
-    expect(html).toContain('UPI');
-    expect(html).toContain('₹8,000');
+    expect(t).toContain('P Saraswathamma');
+    expect(t).toContain('(Landlord)');
   });
 
-  it('uses only the allocated slice of a lump-sum payment spanning multiple periods', () => {
-    const lumpSum = payment({
-      amountPaise: rupees(36_000),
-      allocations: [
-        { rentPeriodId: PERIOD_ID, amountPaise: rupees(18_000) },
-        { rentPeriodId: asRentPeriodId('t1_2026-04'), amountPaise: rupees(18_000) },
-      ],
+  it('is Provisional when dated before the period ends, as in the paper sample', () => {
+    expect(formatRentReceiptHtml(paidRow(), [payment()], META)).toContain('Provisional');
+  });
+
+  it('is not Provisional once fully paid on or after the period end', () => {
+    const html = formatRentReceiptHtml(paidRow(), [payment({ paidOn: d('2022-01-03') })], META);
+    expect(html).not.toContain('Provisional');
+    expect(text(html)).toContain('Date: Jan 03 2022');
+  });
+
+  it('is Provisional and shows only the amount received when partly paid', () => {
+    const row = paidRow({ paidPaise: rupees(4_000), pendingPaise: rupees(3_000), status: 'partial' });
+    const pay = payment({
+      amountPaise: rupees(4_000),
+      paidOn: d('2022-01-05'),
+      allocations: [{ rentPeriodId: PERIOD_ID, amountPaise: rupees(4_000) }],
     });
-    const html = formatPeriodInvoiceHtml(
-      row({ paidPaise: rupees(18_000), pendingPaise: ZERO, status: 'paid' }),
-      [lumpSum],
-      META,
-    );
-    expect(html).toContain('₹18,000');
-    expect(html).not.toContain('₹36,000');
+    const html = formatRentReceiptHtml(row, [pay], META);
+    expect(html).toContain('Provisional');
+    expect(text(html)).toContain('INR Rs.4000 from');
   });
 
-  it('shows pending only when greater than zero', () => {
-    const paid = formatPeriodInvoiceHtml(row({ paidPaise: rupees(18_000), pendingPaise: ZERO, status: 'paid' }), [payment()], META);
-    expect(paid).not.toContain('Pending');
-
-    const pending = formatPeriodInvoiceHtml(row({ paidPaise: ZERO, pendingPaise: rupees(18_000) }), [], META);
-    expect(pending).toContain('Pending');
-    expect(pending).toContain('₹18,000');
+  it('dates the receipt by the latest non-voided payment towards the period', () => {
+    const early = payment({ id: asPaymentId('a'), paidOn: d('2022-01-02') });
+    const late = payment({ id: asPaymentId('b'), paidOn: d('2022-01-10') });
+    const voided = payment({ id: asPaymentId('c'), paidOn: d('2022-01-20'), voided: true });
+    expect(text(formatRentReceiptHtml(paidRow(), [early, late, voided], META))).toContain('Date: Jan 10 2022');
   });
 
-  it('includes the unit label, owner name and property address when given', () => {
-    const html = formatPeriodInvoiceHtml(row(), [], {
-      tenantName: 'Rahul',
-      unitLabel: 'Flat 2B',
-      ownerName: 'Suresh Kumar',
-      propertyAddress: '12 MG Road, Bengaluru',
-    });
-    expect(html).toContain('Unit Flat 2B');
-    expect(html).toContain('Suresh Kumar');
-    expect(html).toContain('12 MG Road, Bengaluru');
+  it('falls back to the generation date when no payment is recorded', () => {
+    const row = paidRow({ paidPaise: ZERO, pendingPaise: rupees(7_000), status: 'pending' });
+    expect(text(formatRentReceiptHtml(row, [], { ...META, generatedOn: d('2022-01-15') }))).toContain('Date: Jan 15 2022');
   });
 
-  it('falls back to "Property owner" when no owner name is given', () => {
-    const html = formatPeriodInvoiceHtml(row(), [], META);
-    expect(html).toContain('Property owner');
+  it('leaves a blank signature line when the owner has no name', () => {
+    const noOwner = { tenantName: META.tenantName, receiptNo: 1, generatedOn: META.generatedOn };
+    const html = formatRentReceiptHtml(paidRow(), [payment()], noOwner);
+    expect(html).toContain('class="blank"');
+    expect(text(html)).toContain('(Landlord)');
   });
 
-  it('escapes tenant-supplied text to avoid breaking the HTML', () => {
-    const html = formatPeriodInvoiceHtml(row(), [], { tenantName: 'Rahul <script>alert(1)</script>' });
+  it('omits "located at" when no address is known', () => {
+    const t = text(formatRentReceiptHtml(paidRow(), [payment()], { tenantName: 'Rahul', receiptNo: 3, generatedOn: d('2021-12-29') }));
+    expect(t).toContain('towards the rent of property for the period');
+    expect(t).toContain('Receipt No: 3');
+  });
+
+  it("prints the landlord's PAN after (Landlord) when set", () => {
+    const t = text(formatRentReceiptHtml(paidRow(), [payment()], { ...META, ownerPan: 'ABCDE1234F' }));
+    expect(t.replace(/&nbsp;/g, ' ')).toMatch(/P Saraswathamma\s+\(Landlord\)\s+PAN: ABCDE1234F/);
+  });
+
+  it('omits PAN when not set or blank', () => {
+    expect(formatRentReceiptHtml(paidRow(), [payment()], META)).not.toContain('PAN');
+    expect(formatRentReceiptHtml(paidRow(), [payment()], { ...META, ownerPan: '' })).not.toContain('PAN');
+  });
+
+  it('escapes tenant-supplied text', () => {
+    const html = formatRentReceiptHtml(paidRow(), [payment()], { ...META, tenantName: 'Rahul <script>alert(1)</script>' });
     expect(html).not.toContain('<script>alert(1)</script>');
     expect(html).toContain('&lt;script&gt;');
   });

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { doc, setDoc } from '@react-native-firebase/firestore';
 import { asPaymentId, asTenancyId, asUserId, type RentPeriodId } from '@domain/ids';
 import { calendarDate, todayIST } from '@domain/dates';
@@ -20,6 +20,7 @@ import { authInstance } from '@lib/auth';
 import { CenteredMessage } from '@navigation/CenteredMessage';
 import { useTheme } from '@ui/ThemeProvider';
 import { sanitizeDecimal } from '@ui/sanitizeInput';
+import { KeyboardAwareScrollView } from '@ui/components/KeyboardAwareScrollView';
 import { Screen } from '@ui/components/Screen';
 import { DateField } from '@ui/components/DateField';
 import { TextField } from '@ui/components/TextField';
@@ -155,7 +156,7 @@ export function RecordPaymentScreen({ route, navigation }: Props) {
 
   return (
     <Screen>
-      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <ThemedText variant="muted" style={{ marginBottom: theme.spacing.md }}>
           {tenancy.tenantName}
         </ThemedText>
@@ -198,7 +199,7 @@ export function RecordPaymentScreen({ route, navigation }: Props) {
         ) : null}
 
         <ThemedButton title={saving ? 'Saving…' : 'Save payment'} onPress={handleSave} disabled={!canSubmit} />
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </Screen>
   );
 }

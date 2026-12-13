@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { ScrollView } from 'react-native';
+
 import { voidPayment } from '@lib/functions';
 import { useTheme } from '@ui/ThemeProvider';
+import { KeyboardAwareScrollView } from '@ui/components/KeyboardAwareScrollView';
 import { Screen } from '@ui/components/Screen';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
@@ -43,7 +44,7 @@ export function VoidPaymentScreen({ route, navigation }: Props) {
 
   return (
     <Screen>
-      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <ThemedText variant="muted" style={{ marginBottom: theme.spacing.md }}>
           This marks the payment voided — it's never edited or deleted, just excluded from the balance. Once voided,
           record the correct payment separately.
@@ -58,7 +59,7 @@ export function VoidPaymentScreen({ route, navigation }: Props) {
         ) : null}
 
         <ThemedButton title={saving ? 'Voiding…' : 'Void payment'} onPress={handleVoid} disabled={!canSubmit} variant="danger" />
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </Screen>
   );
 }

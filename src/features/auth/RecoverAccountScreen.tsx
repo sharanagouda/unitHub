@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { ScrollView, View } from 'react-native';
 import { signInWithCustomToken } from '@react-native-firebase/auth';
 import { authInstance } from '@lib/auth';
 import { recoverAccount } from '@lib/functions';
 import { useTheme } from '@ui/ThemeProvider';
+import { NavBar } from '@ui/components/NavBar';
+import { KeyboardAwareScrollView } from '@ui/components/KeyboardAwareScrollView';
 import { Screen } from '@ui/components/Screen';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
@@ -46,10 +47,8 @@ export function RecoverAccountScreen({ onBack }: Props) {
 
   return (
     <Screen topInset>
-      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <ThemedText variant="title" style={{ marginBottom: theme.spacing.md }}>
-          Recover your account
-        </ThemedText>
+      <NavBar title="Recover your account" onBack={onBack} disabled={recovering} />
+      <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <ThemedText variant="muted" style={{ marginBottom: theme.spacing.lg }}>
           Enter the phone number and PIN you set up earlier.
         </ThemedText>
@@ -88,10 +87,7 @@ export function RecoverAccountScreen({ onBack }: Props) {
           onPress={handleRecover}
           disabled={!canSubmit}
         />
-        <View style={{ marginTop: theme.spacing.sm }}>
-          <ThemedButton title="Back" onPress={onBack} variant="secondary" disabled={recovering} />
-        </View>
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </Screen>
   );
 }

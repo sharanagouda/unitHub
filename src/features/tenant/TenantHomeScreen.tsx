@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { asUserId } from '@domain/ids';
-import { formatCalendarDate, todayIST, toPeriodKey, type CalendarDate } from '@domain/dates';
+import { formatCalendarDate, todayIST, type CalendarDate } from '@domain/dates';
+import { collectingPeriodKey } from '@domain/rent/collection';
 import { formatINR, ZERO } from '@domain/money';
 import { tenancyRentRow } from '@domain/rent/status';
 import type { PeriodLedgerRow } from '@domain/types';
@@ -120,7 +121,7 @@ function TenancySummaryCard({
       {ownerPhone !== undefined ? (
         <View style={{ marginTop: theme.spacing.xs }}>
           <ThemedText variant="muted">{tenancy.status === 'ended' ? 'Previous owner' : 'Owner'}</ThemedText>
-          <Pressable onPress={() => promptCallOrShare(ownerPhone)} hitSlop={8}>
+          <Pressable onPress={() => promptCallOrShare(ownerPhone, ownerUser?.name)} hitSlop={8}>
             <ThemedText variant="body" style={{ color: theme.colors.primary }}>
               {`${ownerUser?.name || 'Owner'} · ${ownerPhone}`}
             </ThemedText>
@@ -214,7 +215,9 @@ export function TenantHomeScreen({ navigation, uid }: Props) {
     navigation.navigate('Issues', { screen: 'ReportIssue', params: { tenancyId } });
   }
 
-  const thisMonthKey = toPeriodKey(todayIST());
+  // Tenants can't read the owner's user doc, so this follows the default
+  // collection setting (arrears) — see @domain/rent/collection.
+  const thisMonthKey = collectingPeriodKey(todayIST());
 
   // Most recent paidOn across a tenancy's payments — same "Last paid"
   // phrasing/logic as the owner's RentListScreen.

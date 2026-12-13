@@ -8,6 +8,7 @@ import { ExpenseListScreen } from '@features/expenses/ExpenseListScreen';
 import { OwnerHomeScreen } from '@features/owner/OwnerHomeScreen';
 import { RecordPaymentScreen } from '@features/owner/RecordPaymentScreen';
 import { RentListScreen } from '@features/owner/RentListScreen';
+import { ExportRentScreen } from '@features/owner/ExportRentScreen';
 import { MoreScreen } from '@features/more/MoreScreen';
 import { RedeemCodeScreen } from '@features/tenant/RedeemCodeScreen';
 import { AddFloorScreen } from '@features/units/AddFloorScreen';
@@ -108,6 +109,9 @@ function RentStackNavigator({ uid }: { uid: string }) {
     <RentStack.Navigator>
       <RentStack.Screen name="RentList" options={{ title: 'Rent' }}>
         {props => <RentListScreen {...props} uid={uid} />}
+      </RentStack.Screen>
+      <RentStack.Screen name="ExportRent" options={{ title: 'Download rent report' }}>
+        {() => <ExportRentScreen uid={uid} />}
       </RentStack.Screen>
       <RentStack.Screen name="Ledger" options={{ title: 'Rent ledger' }}>
         {props => (

@@ -23,10 +23,10 @@ import { useTheme } from '../ThemeProvider';
  *
  * `KeyboardAvoidingView` wraps every screen here, not just the ones that
  * currently have a text field — so a form added later doesn't need to
- * remember this. iOS-only: Android already resizes the window itself
- * (`android:windowSoftInputMode="adjustResize"` in AndroidManifest.xml), so
- * a second adjustment here would just double the gap, the same reason the
- * top inset is skipped above.
+ * remember this. iOS-only: on Android the app is edge-to-edge, where the
+ * window isn't resized for the keyboard at all; forms there get their room
+ * from KeyboardAwareScrollView instead (which also scrolls the focused
+ * field into view on both platforms).
  */
 export function Screen({ children, topInset = false }: { children: ReactNode; topInset?: boolean }) {
   const theme = useTheme();

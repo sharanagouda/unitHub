@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { ScrollView } from 'react-native';
+
 import { redeemLinkCode } from '@lib/functions';
 import { useTheme } from '@ui/ThemeProvider';
+import { KeyboardAwareScrollView } from '@ui/components/KeyboardAwareScrollView';
 import { Screen } from '@ui/components/Screen';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
@@ -44,7 +45,7 @@ export function RedeemCodeScreen({ navigation }: Props) {
 
   return (
     <Screen>
-      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <ThemedText variant="muted" style={{ marginBottom: theme.spacing.md }}>
           Enter the code your owner shared with you.
         </ThemedText>
@@ -65,7 +66,7 @@ export function RedeemCodeScreen({ navigation }: Props) {
         ) : null}
 
         <ThemedButton title={saving ? 'Linking…' : 'Link'} onPress={handleRedeem} disabled={!canSubmit} />
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </Screen>
   );
 }

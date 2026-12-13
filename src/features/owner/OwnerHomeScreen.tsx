@@ -2,7 +2,8 @@ import { useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { updateDoc } from '@react-native-firebase/firestore';
 import { asUserId, type FloorId } from '@domain/ids';
-import { todayIST, toPeriodKey, periodKeyLabel } from '@domain/dates';
+import { todayIST, periodKeyLabel } from '@domain/dates';
+import { collectingPeriodKey } from '@domain/rent/collection';
 import { formatINR, sub, sum, floorZero, ZERO, type Paise } from '@domain/money';
 import { activeTenancyForUnit } from '@domain/occupancy';
 import { computeLedger } from '@domain/rent/ledger';
@@ -18,6 +19,7 @@ import {
   unitsByOwner,
 } from '@data/refs';
 import { useCollection } from '@data/hooks/useCollection';
+import { useRentCollection } from '@data/hooks/useRentCollection';
 import { CenteredMessage } from '@navigation/CenteredMessage';
 import { greeting } from '@ui/greeting';
 import { useTheme } from '@ui/ThemeProvider';
@@ -130,6 +132,7 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
     fromCache: tenanciesCached,
   } = useCollection(useMemo(() => tenanciesByOwner(ownerId), [ownerId]));
   const { data: periods, loading: periodsLoading } = useCollection(useMemo(() => rentPeriodsByOwner(ownerId), [ownerId]));
+  const rentCollection = useRentCollection(uid);
   // Additive to the "this month" stat below, not its own loading gate —
   // same reasoning as units/repairs. Needed because RentPeriodDoc.paidPaise
   // is a write-once-at-creation cache, never updated when a payment is
@@ -244,7 +247,7 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
   const propertyTenancyIds = new Set(
     tenancies.filter(t => units.find(u => u.id === t.unitId)?.propertyId === selectedProperty.id).map(t => t.id),
   );
-  const thisMonthKey = toPeriodKey(todayIST());
+  const thisMonthKey = collectingPeriodKey(todayIST(), rentCollection);
   const thisMonthPeriods = periods.filter(p => p.key === thisMonthKey && propertyTenancyIds.has(p.tenancyId));
   // computeLedger, not thisMonthPeriods' own paidPaise field directly — see
   // the `payments` fetch above's own comment.

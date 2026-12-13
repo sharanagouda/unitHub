@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { ScrollView } from 'react-native';
+
 import { doc } from '@react-native-firebase/firestore';
 import { asFloorId, asMeterId, asPropertyId, asUnitId, asUserId } from '@domain/ids';
 import { metersCol, newBatch, unitsCol } from '@data/refs';
 import { authInstance } from '@lib/auth';
 import { useTheme } from '@ui/ThemeProvider';
+import { KeyboardAwareScrollView } from '@ui/components/KeyboardAwareScrollView';
 import { Screen } from '@ui/components/Screen';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
@@ -87,7 +88,7 @@ export function AddUnitScreen({ route, navigation }: Props) {
 
   return (
     <Screen>
-      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <TextField label="Unit label (optional)" value={label} onChangeText={setLabel} placeholder="101" />
 
         <TextField label="Type" value={bhkType} onChangeText={setBhkType} placeholder="2 BHK" />
@@ -106,7 +107,7 @@ export function AddUnitScreen({ route, navigation }: Props) {
         ) : null}
 
         <ThemedButton title={saving ? 'Saving…' : 'Save unit'} onPress={handleSave} disabled={!canSubmit} />
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </Screen>
   );
 }

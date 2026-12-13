@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import NetInfo from '@react-native-community/netinfo';
-import { isDefinitelyOffline } from '@lib/netStatus';
+import { useDeviceOffline } from '@lib/netStatus';
 import { useTheme } from '../ThemeProvider';
 import { ThemedText } from './ThemedText';
 
@@ -33,63 +32,64 @@ export function NetworkStatusBanner() {
   const showTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [status, setStatus] = useState<Status>('hidden');
 
+  // Already debounced against background/resume blips — see useDeviceOffline.
+  const offline = useDeviceOffline();
+
   useEffect(() => {
-    const unsubscribe = NetInfo.addEventListener(state => {
-      const offline = isDefinitelyOffline(state);
-
-      if (offline) {
-        if (hideTimer.current) {
-          clearTimeout(hideTimer.current);
-          hideTimer.current = null;
-        }
-        if (wasOffline.current || showTimer.current) return; // already showing / pending
-        showTimer.current = setTimeout(() => {
-          showTimer.current = null;
-          wasOffline.current = true;
-          setStatus('offline');
-          Animated.timing(slideAnim, {
-            toValue: 0,
-            duration: SLIDE_DURATION_MS,
-            easing: Easing.out(Easing.ease),
-            useNativeDriver: true,
-          }).start();
-        }, OFFLINE_CONFIRM_MS);
-        return;
+    if (offline) {
+      if (hideTimer.current) {
+        clearTimeout(hideTimer.current);
+        hideTimer.current = null;
       }
-
-      // Online (or not yet known): a pending, unconfirmed offline blip never shows.
-      if (showTimer.current) {
-        clearTimeout(showTimer.current);
+      if (wasOffline.current || showTimer.current) return; // already showing / pending
+      showTimer.current = setTimeout(() => {
         showTimer.current = null;
-      }
-      if (wasOffline.current) {
-        // Only flash "Back online" after a genuine offline stretch — never
-        // on initial mount, when there was nothing to recover from.
-        wasOffline.current = false;
-        setStatus('back');
-        hideTimer.current = setTimeout(() => {
-          // A plain setTimeout for the actual unmount, not Animated's own
-          // completion callback — Animated schedules its progression via
-          // requestAnimationFrame, which doesn't advance together with
-          // fake timers in tests, so gating removal on it would leave the
-          // banner stuck "back online" forever under jest.useFakeTimers().
-          Animated.timing(slideAnim, {
-            toValue: -BANNER_HEIGHT,
-            duration: SLIDE_DURATION_MS,
-            easing: Easing.in(Easing.ease),
-            useNativeDriver: true,
-          }).start();
-          hideTimer.current = setTimeout(() => setStatus('hidden'), SLIDE_DURATION_MS);
-        }, BACK_ONLINE_HOLD_MS);
-      }
-    });
+        wasOffline.current = true;
+        setStatus('offline');
+        Animated.timing(slideAnim, {
+          toValue: 0,
+          duration: SLIDE_DURATION_MS,
+          easing: Easing.out(Easing.ease),
+          useNativeDriver: true,
+        }).start();
+      }, OFFLINE_CONFIRM_MS);
+      return;
+    }
 
-    return () => {
-      unsubscribe();
+    // Online (or not yet known): a pending, unconfirmed offline blip never shows.
+    if (showTimer.current) {
+      clearTimeout(showTimer.current);
+      showTimer.current = null;
+    }
+    if (wasOffline.current) {
+      // Only flash "Back online" after a genuine offline stretch — never
+      // on initial mount, when there was nothing to recover from.
+      wasOffline.current = false;
+      setStatus('back');
+      hideTimer.current = setTimeout(() => {
+        // A plain setTimeout for the actual unmount, not Animated's own
+        // completion callback — Animated schedules its progression via
+        // requestAnimationFrame, which doesn't advance together with
+        // fake timers in tests, so gating removal on it would leave the
+        // banner stuck "back online" forever under jest.useFakeTimers().
+        Animated.timing(slideAnim, {
+          toValue: -BANNER_HEIGHT,
+          duration: SLIDE_DURATION_MS,
+          easing: Easing.in(Easing.ease),
+          useNativeDriver: true,
+        }).start();
+        hideTimer.current = setTimeout(() => setStatus('hidden'), SLIDE_DURATION_MS);
+      }, BACK_ONLINE_HOLD_MS);
+    }
+  }, [offline, slideAnim]);
+
+  useEffect(
+    () => () => {
       if (hideTimer.current) clearTimeout(hideTimer.current);
       if (showTimer.current) clearTimeout(showTimer.current);
-    };
-  }, [slideAnim]);
+    },
+    [],
+  );
 
   if (status === 'hidden') return null;
 

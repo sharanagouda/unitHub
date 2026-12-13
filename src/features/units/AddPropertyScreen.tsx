@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { ScrollView } from 'react-native';
+
 import { doc, serverTimestamp, setDoc } from '@react-native-firebase/firestore';
 import { asPropertyId, asUserId } from '@domain/ids';
 import { propertiesCol } from '@data/refs';
 import { authInstance } from '@lib/auth';
 import { useTheme } from '@ui/ThemeProvider';
+import { KeyboardAwareScrollView } from '@ui/components/KeyboardAwareScrollView';
 import { Screen } from '@ui/components/Screen';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
@@ -53,7 +54,7 @@ export function AddPropertyScreen({ navigation }: Props) {
 
   return (
     <Screen>
-      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <TextField label="Property name" value={name} onChangeText={setName} placeholder="Shanti Residency" />
         <TextField label="Address" value={addressLine} onChangeText={setAddressLine} placeholder="12 MG Road" />
         <TextField label="City" value={city} onChangeText={setCity} placeholder="Bengaluru" />
@@ -65,7 +66,7 @@ export function AddPropertyScreen({ navigation }: Props) {
         ) : null}
 
         <ThemedButton title={saving ? 'Saving…' : 'Save property'} onPress={handleSave} disabled={!canSubmit} />
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </Screen>
   );
 }

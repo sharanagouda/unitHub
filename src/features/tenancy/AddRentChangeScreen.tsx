@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ScrollView } from 'react-native';
+
 import { updateDoc } from '@react-native-firebase/firestore';
 import { asTenancyId } from '@domain/ids';
 import { formatINR, rupees } from '@domain/money';
@@ -11,6 +11,7 @@ import { CenteredMessage } from '@navigation/CenteredMessage';
 import { useTheme } from '@ui/ThemeProvider';
 import { sanitizeDecimal } from '@ui/sanitizeInput';
 import { DateField } from '@ui/components/DateField';
+import { KeyboardAwareScrollView } from '@ui/components/KeyboardAwareScrollView';
 import { Screen } from '@ui/components/Screen';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
@@ -77,7 +78,7 @@ export function AddRentChangeScreen({ route, navigation }: Props) {
 
   return (
     <Screen>
-      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <ThemedText variant="muted" style={{ marginBottom: theme.spacing.md }}>
           {`Current rent: ${formatINR(currentRentPaise)}. This adds a new rate effective from a given date — it never changes what's already been billed.`}
         </ThemedText>
@@ -99,7 +100,7 @@ export function AddRentChangeScreen({ route, navigation }: Props) {
         ) : null}
 
         <ThemedButton title={saving ? 'Saving…' : 'Save rent change'} onPress={handleSave} disabled={!canSubmit} />
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </Screen>
   );
 }
