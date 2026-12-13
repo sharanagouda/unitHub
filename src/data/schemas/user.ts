@@ -42,6 +42,10 @@ const rawUserDocSchema = z.object({
   // only lets an owner hard-delete their own docs once this is true
   // (docs/DECISIONS.md #17). Never set anywhere else.
   deletionRequested: z.boolean().optional(),
+
+  // Free-plan owners' sign-in email (lib/emailAccount.ts), mirrored here
+  // for display — the Auth user is the source of truth for signing in.
+  email: z.string().optional(),
 });
 
 // See ExactOptional's doc comment: retypes the schema's output without

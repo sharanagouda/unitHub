@@ -11,9 +11,8 @@ import { deleteAccount } from '@lib/functions';
 import { FREE_PLAN_MODE } from '@lib/plan';
 import { selfDeleteAccount } from '@lib/selfDeleteAccount';
 import { useTheme } from '@ui/ThemeProvider';
-import { Icon } from '@ui/components/Icon';
+import { EditableField } from '@ui/components/EditableField';
 import { Screen } from '@ui/components/Screen';
-import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
 import { ThemeToggle } from '@ui/components/ThemeToggle';
@@ -27,6 +26,8 @@ interface Props {
    *  what it is, same spirit as canSwitchRole/switchRoleLabel. */
   extraSettingsRow?: ReactNode;
 }
+
+const COUNTRY_CODE = '+91';
 
 const ROLE_LABEL: Record<string, string> = { owner: 'Owner', tenant: 'Tenant' };
 
@@ -46,33 +47,18 @@ export function MoreScreen({ canSwitchRole, switchRoleLabel, onSwitchRole, extra
   const ref = useMemo(() => (uid ? userDocRef(asUserId(uid)) : null), [uid]);
   const { data: userDoc } = useDoc(ref);
 
-  const [name, setName] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [editingName, setEditingName] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  const displayName = name ?? userDoc?.name ?? '';
-  const canSaveName = displayName.trim().length > 0 && !saving;
-  const hasSavedName = (userDoc?.name ?? '').trim().length > 0;
-  // Nothing to display yet for a brand-new user — the field opens straight
-  // into edit mode until a first name is saved, same as toggling it
-  // manually afterwards.
-  const isEditingName = editingName || !hasSavedName;
+  // userDoc.phone is the contact number shown to tenants ("call owner");
+  // a phone-verified sign-in (dormant) is the fallback if nothing's saved.
+  const savedPhone = userDoc?.phone ?? user?.phoneNumber ?? '';
+  const phoneDigits = savedPhone.startsWith(COUNTRY_CODE) ? savedPhone.slice(COUNTRY_CODE.length) : savedPhone;
+  const signInEmail = user?.email ?? userDoc?.email;
 
-  async function handleSaveName() {
-    if (!uid || !canSaveName) return;
-    setSaving(true);
-    setError(null);
-    try {
-      await updateDoc(userDocRef(asUserId(uid)), { name: displayName.trim() });
-      setEditingName(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save your name. Try again.');
-    } finally {
-      setSaving(false);
-    }
+  function saveField(fields: { name?: string; phone?: string }) {
+    if (!uid) return Promise.reject(new Error('Not signed in.'));
+    return updateDoc(userDocRef(asUserId(uid)), fields);
   }
 
   async function doDeleteAccount() {
@@ -114,10 +100,16 @@ export function MoreScreen({ canSwitchRole, switchRoleLabel, onSwitchRole, extra
   return (
     <Screen>
       <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <ThemedText variant="label">Phone number</ThemedText>
-        <ThemedText variant="body" style={{ marginTop: theme.spacing.xs }}>
-          {user?.phoneNumber ? formatIndianPhone(user.phoneNumber) : 'Not available'}
-        </ThemedText>
+        {/* The email an owner signs in with (free-plan mode) — read-only;
+            it's their login, changed only through Firebase Auth. */}
+        {signInEmail ? (
+          <>
+            <ThemedText variant="label">Email</ThemedText>
+            <ThemedText variant="body" style={{ marginTop: theme.spacing.xs, marginBottom: theme.spacing.xs }}>
+              {signInEmail}
+            </ThemedText>
+          </>
+        ) : null}
 
         <ThemedText variant="label" style={labelStyle}>
           Role{(userDoc?.roles.length ?? 0) > 1 ? 's' : ''}
@@ -126,54 +118,33 @@ export function MoreScreen({ canSwitchRole, switchRoleLabel, onSwitchRole, extra
           {(userDoc?.roles ?? []).map(r => ROLE_LABEL[r] ?? r).join(', ') || 'None yet'}
         </ThemedText>
 
-        {isEditingName ? (
-          <View style={[styles.nameEditRow, { gap: theme.spacing.sm }]}>
-            <TextField
-              label="Display name"
-              value={displayName}
-              onChangeText={setName}
-              placeholder="Your name"
-              style={{ marginTop: theme.spacing.md, flex: 1 }}
-            />
-            <Pressable
-              onPress={handleSaveName}
-              disabled={!canSaveName}
-              hitSlop={8}
-              style={({ pressed }) => [
-                styles.saveNameButton,
-                // Matches TextField's own default marginBottom exactly (left
-                // unoverridden above) — flex-end on the row then aligns each
-                // sibling's own *box* bottom, margin included, so giving both
-                // the same trailing margin is what makes their visible
-                // content (the circle vs. the input's own border) land on
-                // the same line, rather than guessing a pixel offset.
-                { marginBottom: theme.spacing.md, backgroundColor: theme.colors.primary, opacity: !canSaveName ? 0.4 : pressed ? 0.8 : 1 },
-              ]}
-            >
-              <Icon name="check" size={20} color={theme.colors.onPrimary} />
-            </Pressable>
-          </View>
-        ) : (
-          <>
-            <ThemedText variant="label" style={labelStyle}>
-              Display name
-            </ThemedText>
-            <View style={[styles.nameRow, { marginTop: theme.spacing.xs }]}>
-              <ThemedText variant="body" style={styles.nameText} numberOfLines={1}>
-                {displayName}
-              </ThemedText>
-              <Pressable onPress={() => setEditingName(true)} hitSlop={8}>
-                <Icon name="edit" size={18} color={theme.colors.textMuted} />
-              </Pressable>
-            </View>
-          </>
-        )}
+        <EditableField
+          label="Display name"
+          value={userDoc?.name ?? ''}
+          placeholder="Your name"
+          // Nothing to display yet for a brand-new user — open straight into
+          // the field until a first name is saved.
+          startEditing={(userDoc?.name ?? '').trim().length === 0}
+          onSave={draft => saveField({ name: draft.trim() })}
+        />
 
-        {error ? (
-          <ThemedText variant="error" style={{ marginTop: theme.spacing.sm }}>
-            {error}
-          </ThemedText>
-        ) : null}
+        <EditableField
+          label="Phone number"
+          value={phoneDigits}
+          displayValue={savedPhone ? formatIndianPhone(savedPhone) : ''}
+          emptyText="Not added — tap the pencil to add"
+          placeholder="98765 43210"
+          keyboardType="number-pad"
+          maxLength={10}
+          sanitize={t => t.replace(/\D/g, '').slice(0, 10)}
+          isValid={d => d.length === 10}
+          prefix={
+            <ThemedText variant="body" style={{ marginRight: theme.spacing.sm }}>
+              {COUNTRY_CODE}
+            </ThemedText>
+          }
+          onSave={draft => saveField({ phone: `${COUNTRY_CODE}${draft}` })}
+        />
 
         <View style={[styles.themeRow, { paddingVertical: theme.spacing.md, marginTop: theme.spacing.lg }]}>
           <ThemedText variant="body">Theme</ThemedText>
@@ -218,18 +189,4 @@ const styles = StyleSheet.create({
   version: { textAlign: 'center', marginTop: 24, marginBottom: 8 },
   deleteLink: { alignSelf: 'center' },
   themeRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  nameRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  nameText: { flex: 1 },
-  // alignItems: 'flex-end' on the row lines the check button up with the
-  // bottom of TextField's own input box — TextField is a whole block (its
-  // own label sits above the box), so "same line" means level with the
-  // input itself, not the block's label.
-  nameEditRow: { flexDirection: 'row', alignItems: 'flex-end' },
-  saveNameButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
 });

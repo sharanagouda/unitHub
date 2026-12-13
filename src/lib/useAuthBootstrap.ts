@@ -4,6 +4,7 @@ import type { User } from '@react-native-firebase/auth';
 import { asUserId } from '@domain/ids';
 import { userDocRef } from '@data/refs';
 import { useDoc } from '@data/hooks/useDoc';
+import { authInstance } from './auth';
 import { claimTenantInvite } from './functions';
 import { FREE_PLAN_MODE } from './plan';
 import { usePendingInviteStore } from './pendingInvite';
@@ -12,6 +13,7 @@ export type BootstrapStatus =
   | { phase: 'idle' | 'running' }
   | { phase: 'needsRole' }
   | { phase: 'needsRecovery' }
+  | { phase: 'needsEmail' }
   | { phase: 'ready' }
   | { phase: 'error'; message: string };
 
@@ -99,13 +101,21 @@ export function useAuthBootstrap(user: User | null): BootstrapStatus {
   // they're on. That's intended: no owner, new or upgraded, skips this.
   // Free-plan mode can't save a PIN (it's a callable) — see lib/plan.ts.
   if (!FREE_PLAN_MODE && userDoc.roles.includes('owner') && !userDoc.recoveryPhone) return { phase: 'needsRecovery' };
+  // Its equivalent there: an owner still on a bare anonymous login has
+  // nothing to sign back in with after a reinstall, so they must attach an
+  // email first (EmailAccountScreen, `secure` mode). Read off the live
+  // currentUser, not the `user` prop: linking an email doesn't fire
+  // onAuthStateChanged, but it does update currentUser, and the email
+  // written to the user doc right after re-renders this.
+  const anonymous = authInstance().currentUser?.isAnonymous ?? user.isAnonymous;
+  if (FREE_PLAN_MODE && userDoc.roles.includes('owner') && anonymous) return { phase: 'needsEmail' };
   return { phase: 'ready' };
 }
 
 /** Called once by RoleSelectScreen — the only write a brand-new anonymous
  *  sign-in needs before anything else works. No `phone` field: there's
  *  nothing verified to record anymore. */
-export async function chooseRole(uid: string, role: 'owner' | 'tenant'): Promise<void> {
+export async function chooseRole(uid: string, role: 'owner' | 'tenant', extra: { email?: string } = {}): Promise<void> {
   const id = asUserId(uid);
-  await setDoc(userDocRef(id), { id, roles: [role] });
+  await setDoc(userDocRef(id), { id, roles: [role], ...extra });
 }

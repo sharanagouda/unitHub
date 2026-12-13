@@ -41,9 +41,11 @@ function renderMoreScreen(opts: { canSwitchRole?: boolean; onSwitchRole?: () => 
   return { renderer, onSwitchRole };
 }
 
-function pressIcon(renderer: ReactTestRenderer, iconName: string) {
+/** Presses an EditableField's pencil/check by its accessibility label,
+ *  e.g. "Edit display name" / "Save phone number". */
+function pressLabeled(renderer: ReactTestRenderer, label: string) {
   const node = renderer.root.find(
-    (n: ReactTestInstance) => typeof n.props.onPress === 'function' && n.findAllByType(Icon).some(i => i.props.name === iconName),
+    (n: ReactTestInstance) => typeof n.props.onPress === 'function' && n.props.accessibilityLabel === label,
   );
   act(() => {
     (node.props as { onPress: () => void }).onPress();
@@ -79,7 +81,9 @@ describe('MoreScreen', () => {
       installFakeFirestore({ users: [fakeUser({ id: 'owner1', roles: ['owner'] })] });
       const { renderer } = renderMoreScreen();
       const text = allText(renderer);
-      expect(text).toContain('+91 98765 43210');
+      // The user doc's contact phone (fixture: +919000000000) wins over the
+      // sign-in phone — it's the number tenants are shown.
+      expect(text).toContain('+91 90000 00000');
       expect(text).toContain('Owner');
     });
 
@@ -101,7 +105,7 @@ describe('MoreScreen', () => {
     it('opens the field, prefilled with the saved name, once the edit icon is pressed', () => {
       installFakeFirestore({ users: [fakeUser({ id: 'owner1', name: 'Suresh Kumar' })] });
       const { renderer } = renderMoreScreen();
-      pressIcon(renderer, 'edit');
+      pressLabeled(renderer, 'Edit display name');
       const field = renderer.root.findByType(TextField);
       expect(field.props.value).toBe('Suresh Kumar');
     });
@@ -115,7 +119,7 @@ describe('MoreScreen', () => {
     it('saves a trimmed name via the check icon and returns to plain-text display', async () => {
       installFakeFirestore({ users: [fakeUser({ id: 'owner1', name: 'Old Name' })] });
       const { renderer } = renderMoreScreen();
-      pressIcon(renderer, 'edit');
+      pressLabeled(renderer, 'Edit display name');
 
       const field = renderer.root.findByType(TextField);
       act(() => {
@@ -123,27 +127,28 @@ describe('MoreScreen', () => {
       });
 
       await act(async () => {
-        pressIcon(renderer, 'check');
+        pressLabeled(renderer, 'Save display name');
         await Promise.resolve();
       });
 
       expect(updateDoc).toHaveBeenCalledWith(expect.anything(), { name: 'New Name' });
+      // Back to display mode. (Showing the new value relies on Firestore's
+      // local-write snapshot, which the fake doesn't emit.)
       expect(renderer.root.findAllByType(TextField)).toHaveLength(0);
-      expect(allText(renderer)).toContain('New Name');
     });
 
     it('shows an error message when saving the name fails, and stays in edit mode', async () => {
       installFakeFirestore({ users: [fakeUser({ id: 'owner1', name: 'Old Name' })] });
       jest.mocked(updateDoc).mockRejectedValueOnce(new Error('Network error'));
       const { renderer } = renderMoreScreen();
-      pressIcon(renderer, 'edit');
+      pressLabeled(renderer, 'Edit display name');
 
       const field = renderer.root.findByType(TextField);
       act(() => {
         field.props.onChangeText('New Name');
       });
       await act(async () => {
-        pressIcon(renderer, 'check');
+        pressLabeled(renderer, 'Save display name');
         await Promise.resolve();
       });
 
@@ -158,6 +163,54 @@ describe('MoreScreen', () => {
         (n: ReactTestInstance) => typeof n.props.onPress === 'function' && n.findAllByType(Icon).some(i => i.props.name === 'check'),
       );
       expect(check.props.disabled).toBe(true);
+    });
+  });
+
+  describe('phone number (editable contact number)', () => {
+    it('shows a saved contact phone from the user doc, formatted', () => {
+      fakeAuth.currentUser = { uid: 'owner1', phoneNumber: '' };
+      installFakeFirestore({ users: [fakeUser({ id: 'owner1', name: 'A', phone: '+919900011122' })] });
+      const { renderer } = renderMoreScreen();
+      expect(allText(renderer)).toContain('+91 99000 11122');
+    });
+
+    it('invites adding one when none is saved, instead of a dead "Not available"', () => {
+      fakeAuth.currentUser = { uid: 'owner1', phoneNumber: '' };
+      const noPhone = fakeUser({ id: 'owner1', name: 'A' });
+      delete (noPhone as { phone?: string }).phone;
+      installFakeFirestore({ users: [noPhone] });
+      const { renderer } = renderMoreScreen();
+      expect(allText(renderer)).toContain('Not added — tap the pencil to add');
+      expect(allText(renderer)).not.toContain('Not available');
+    });
+
+    it('saves exactly 10 digits as +91…, ignoring non-digits, and only enables save at 10', async () => {
+      fakeAuth.currentUser = { uid: 'owner1', phoneNumber: '' };
+      installFakeFirestore({ users: [fakeUser({ id: 'owner1', name: 'A' })] });
+      const { renderer } = renderMoreScreen();
+      pressLabeled(renderer, 'Edit phone number');
+
+      const field = renderer.root.findAllByType(TextField).find(f => f.props.label === 'Phone number')!;
+      act(() => field.props.onChangeText('98765-4321'));
+      const save = () =>
+        renderer.root.find((n: ReactTestInstance) => n.props.accessibilityLabel === 'Save phone number' && typeof n.props.onPress === 'function');
+      expect(save().props.disabled).toBe(true); // 9 digits
+
+      act(() => renderer.root.findAllByType(TextField).find(f => f.props.label === 'Phone number')!.props.onChangeText('98765 43210'));
+      expect(save().props.disabled).toBe(false);
+      await act(async () => {
+        pressLabeled(renderer, 'Save phone number');
+        await Promise.resolve();
+      });
+      expect(updateDoc).toHaveBeenCalledWith(expect.anything(), { phone: '+919876543210' });
+    });
+
+    it('shows the sign-in email read-only for an email account', () => {
+      fakeAuth.currentUser = { uid: 'owner1', phoneNumber: '', email: 'me@example.com' } as typeof fakeAuth.currentUser;
+      installFakeFirestore({ users: [fakeUser({ id: 'owner1', name: 'A' })] });
+      const { renderer } = renderMoreScreen();
+      expect(allText(renderer)).toContain('me@example.com');
+      expect(renderer.root.findAll((n: ReactTestInstance) => n.props.accessibilityLabel === 'Edit email')).toHaveLength(0);
     });
   });
 

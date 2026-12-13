@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { StyleSheet, TextInput, View, type KeyboardTypeOptions, type ViewStyle } from 'react-native';
+import { StyleSheet, TextInput, View, type KeyboardTypeOptions, type TextInputProps, type ViewStyle } from 'react-native';
 import { useTheme } from '../ThemeProvider';
 import { ThemedText } from './ThemedText';
 
@@ -13,6 +13,11 @@ interface Props {
   maxLength?: number;
   editable?: boolean;
   autoFocus?: boolean;
+  /** For password fields. */
+  secureTextEntry?: boolean;
+  autoCapitalize?: TextInputProps['autoCapitalize'];
+  /** Lets the OS offer saved emails/passwords (autofill / password managers). */
+  autoComplete?: TextInputProps['autoComplete'];
   /** A fixed leading element inside the bordered row, e.g. a "+91" country
    *  code — generalizes what AddTenantScreen's phone field needed. */
   prefix?: ReactNode;
@@ -37,6 +42,9 @@ export function TextField({
   maxLength,
   editable = true,
   autoFocus,
+  secureTextEntry,
+  autoCapitalize,
+  autoComplete,
   prefix,
   style,
 }: Props) {
@@ -75,6 +83,9 @@ export function TextField({
           maxLength={maxLength}
           editable={editable}
           autoFocus={autoFocus}
+          secureTextEntry={secureTextEntry}
+          autoCapitalize={autoCapitalize}
+          autoComplete={autoComplete}
         />
       </View>
       {error ? (

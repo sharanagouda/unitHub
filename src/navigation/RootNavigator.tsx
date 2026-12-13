@@ -6,7 +6,11 @@ import {
   NavigationContainer,
   type Theme as NavTheme,
 } from '@react-navigation/native';
+import { updateDoc } from '@react-native-firebase/firestore';
+import { EmailAccountScreen } from '@features/auth/EmailAccountScreen';
 import { RoleSelectScreen } from '@features/auth/RoleSelectScreen';
+import { asUserId } from '@domain/ids';
+import { userDocRef } from '@data/refs';
 import { SetRecoveryScreen } from '@features/auth/SetRecoveryScreen';
 import { useAuthBootstrap } from '@lib/useAuthBootstrap';
 import { useAuthUser } from '@lib/useAuthUser';
@@ -59,6 +63,15 @@ export function RootNavigator() {
     content = <RoleSelectScreen />;
   } else if (bootstrap.phase === 'needsRecovery') {
     content = <SetRecoveryScreen />;
+  } else if (bootstrap.phase === 'needsEmail') {
+    // Free-plan owner with no email yet — mandatory, no way back (see
+    // EmailAccountScreen). Writing the email re-renders the bootstrap.
+    content = (
+      <EmailAccountScreen
+        mode="secure"
+        onAttached={email => updateDoc(userDocRef(asUserId(user.uid)), { email })}
+      />
+    );
   } else if (bootstrap.phase === 'error') {
     content = <CenteredMessage text={bootstrap.message} />;
   } else if (bootstrap.phase !== 'ready') {

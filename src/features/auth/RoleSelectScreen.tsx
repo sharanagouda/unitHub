@@ -9,6 +9,7 @@ import { useTheme } from '@ui/ThemeProvider';
 import { Screen } from '@ui/components/Screen';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
+import { EmailAccountScreen } from './EmailAccountScreen';
 import { RecoverAccountScreen } from './RecoverAccountScreen';
 import { SetRecoveryScreen } from './SetRecoveryScreen';
 
@@ -41,6 +42,9 @@ export function RoleSelectScreen() {
   // long-press on the title reveals it (e2e/devSignIn.yaml does this).
   const [showDevTools, setShowDevTools] = useState(false);
   const backToRoleChoice = useCallback(() => setSettingUpOwner(false), []);
+  // Free-plan mode: owners use email + password instead of phone + PIN.
+  const [emailMode, setEmailMode] = useState<'create' | 'signIn' | null>(null);
+  const closeEmail = useCallback(() => setEmailMode(null), []);
   const [choosing, setChoosing] = useState<'owner' | 'tenant' | null>(null);
   const [devBusy, setDevBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -50,6 +54,18 @@ export function RoleSelectScreen() {
   }
   if (settingUpOwner) {
     return <SetRecoveryScreen becomeOwner onBack={backToRoleChoice} />;
+  }
+  if (emailMode) {
+    return (
+      <EmailAccountScreen
+        mode={emailMode}
+        onBack={closeEmail}
+        onAttached={async email => {
+          const uid = authInstance().currentUser?.uid;
+          if (uid) await chooseRole(uid, 'owner', { email });
+        }}
+      />
+    );
   }
 
   async function pick(role: 'owner' | 'tenant') {
@@ -96,10 +112,11 @@ export function RoleSelectScreen() {
         <ThemedButton
           title={choosing === 'owner' ? 'Setting up…' : "I'm an Owner"}
           onPress={() => {
-            // Free-plan mode has no callable to save a PIN with, so the
-            // owner role is a plain client write — see lib/plan.ts.
+            // Free-plan mode has no callable to save a PIN with — the
+            // owner signs up with email + password instead (lib/plan.ts).
             if (FREE_PLAN_MODE) {
-              void pick('owner');
+              setError(null);
+              setEmailMode('create');
               return;
             }
             setError(null);
@@ -107,9 +124,15 @@ export function RoleSelectScreen() {
           }}
           disabled={choosing !== null}
         />
-        {/* Tenants can only link to a unit, and accounts only be recovered,
-            through callables — neither exists in free-plan mode. */}
-        {FREE_PLAN_MODE ? null : (
+        {/* Tenants can only link to a unit, and PIN recovery only works,
+            through callables — free-plan owners sign back in by email. */}
+        {FREE_PLAN_MODE ? (
+          <Pressable onPress={() => setEmailMode('signIn')} hitSlop={8} style={{ alignSelf: 'center' }}>
+            <ThemedText variant="label" style={{ color: theme.colors.primary }}>
+              Already have an account? Sign in
+            </ThemedText>
+          </Pressable>
+        ) : (
           <>
             <ThemedButton
               title={choosing === 'tenant' ? 'Setting up…' : "I'm a Tenant"}

@@ -14,6 +14,17 @@ const MESSAGES: Record<string, string> = {
   'auth/quota-exceeded': "We can't send codes right now. Please try again later.",
   'auth/network-request-failed': "You're offline. Check your internet connection and try again.",
   'auth/user-disabled': 'This account has been disabled. Contact support.',
+  // Email + password (free-plan owner accounts — lib/emailAccount.ts).
+  'auth/email-already-in-use': 'This email already has an account. Tap "Sign in" instead.',
+  'auth/credential-already-in-use': 'This email already has an account. Tap "Sign in" instead.',
+  'auth/invalid-email': "That doesn't look like a valid email address.",
+  'auth/weak-password': 'Choose a password with at least 6 characters.',
+  'auth/missing-password': 'Enter your password.',
+  'auth/wrong-password': "That email and password don't match.",
+  'auth/invalid-credential': "That email and password don't match.",
+  'auth/invalid-login-credentials': "That email and password don't match.",
+  'auth/user-not-found': 'No account uses this email. Check it, or create a new account.',
+  'auth/operation-not-allowed': "Email sign-in isn't switched on for this app yet. Please try again later.",
 };
 
 export function friendlyAuthError(err: unknown, fallback: string): string {

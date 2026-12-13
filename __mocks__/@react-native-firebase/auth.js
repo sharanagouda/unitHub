@@ -16,5 +16,9 @@ module.exports = {
   signInWithCustomToken: jest.fn(() => Promise.resolve({ user: { uid: 'custom-token-user' } })),
   signOut: jest.fn(() => Promise.resolve()),
   deleteUser: jest.fn(() => Promise.resolve()),
+  linkWithCredential: jest.fn(() => Promise.resolve({ user: { uid: 'anon-user' } })),
+  signInWithEmailAndPassword: jest.fn(() => Promise.resolve({ user: { uid: 'email-user' } })),
+  sendPasswordResetEmail: jest.fn(() => Promise.resolve()),
+  EmailAuthProvider: { credential: jest.fn((email, password) => ({ providerId: 'password', email, password })) },
   connectAuthEmulator: jest.fn(),
 };

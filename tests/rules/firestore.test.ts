@@ -603,6 +603,15 @@ describe('role escalation', () => {
     await assertFails(updateDoc(doc(asTenant(), `users/${TENANT}`), { roles: ['owner'] }));
   });
 
+  it('a user can save their own contact phone and sign-in email, but not another user\'s', async () => {
+    await env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(), `users/${OWNER_A}`), { id: OWNER_A, roles: ['owner'] });
+      await setDoc(doc(ctx.firestore(), `users/${OWNER_B}`), { id: OWNER_B, roles: ['owner'] });
+    });
+    await assertSucceeds(updateDoc(doc(asOwnerA(), `users/${OWNER_A}`), { phone: '+919876543210', email: 'a@example.com' }));
+    await assertFails(updateDoc(doc(asOwnerA(), `users/${OWNER_B}`), { phone: '+919876543210' }));
+  });
+
   it('a user cannot set their own recovery credential directly — only a callable (Admin SDK) may', async () => {
     await env.withSecurityRulesDisabled(async ctx => {
       await setDoc(doc(ctx.firestore(), `users/${TENANT}`), { roles: ['owner'], phone: TENANT_PHONE });

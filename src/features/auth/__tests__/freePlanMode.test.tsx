@@ -5,7 +5,8 @@
  */
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import type { User } from '@react-native-firebase/auth';
-import { getAuth } from '@react-native-firebase/auth';
+import { getAuth, linkWithCredential } from '@react-native-firebase/auth';
+import { TextField } from '@ui/components/TextField';
 import { setDoc } from '@react-native-firebase/firestore';
 import { httpsCallable } from '@react-native-firebase/functions';
 import { NavigationContainer } from '@react-navigation/native';
@@ -24,7 +25,7 @@ import { RoleSelectScreen } from '../RoleSelectScreen';
 jest.mock('@lib/plan', () => ({ FREE_PLAN_MODE: true }));
 jest.mock('@lib/selfDeleteAccount', () => ({ selfDeleteAccount: jest.fn(() => Promise.resolve()) }));
 
-const fakeAuth = { currentUser: { uid: 'user1' } as { uid: string } | null };
+const fakeAuth = { currentUser: { uid: 'user1' } as { uid: string; isAnonymous?: boolean } | null };
 jest.mocked(getAuth).mockReturnValue(fakeAuth as unknown as ReturnType<typeof getAuth>);
 
 function render(element: React.ReactElement): ReactTestRenderer {
@@ -45,21 +46,50 @@ describe('free-plan mode', () => {
   });
 
   describe('RoleSelectScreen', () => {
-    it('makes "I\'m an Owner" a direct client write — no PIN form, no callable', async () => {
+    it('"I\'m an Owner" opens the email form — nothing is written until the email is attached', async () => {
       const r = render(<RoleSelectScreen />);
       const owner = r.root.findAllByType(ThemedButton).find(b => b.props.title === "I'm an Owner")!;
       await act(async () => {
         owner.props.onPress();
       });
-      expect(setDoc).toHaveBeenCalledWith(expect.anything(), { id: 'user1', roles: ['owner'] });
+      expect(texts(r)).toContain('Create your owner account');
+      expect(setDoc).not.toHaveBeenCalled();
       expect(httpsCallable).not.toHaveBeenCalled();
-      expect(texts(r)).not.toContain('Secure your account');
     });
 
-    it('offers neither the tenant role nor account recovery', () => {
+    it('"Back" from the email form returns to the role choice with nothing saved', async () => {
+      const r = render(<RoleSelectScreen />);
+      await act(async () => {
+        r.root.findAllByType(ThemedButton).find(b => b.props.title === "I'm an Owner")!.props.onPress();
+      });
+      act(() => {
+        r.root.findAllByType(ThemedButton).find(b => b.props.title === 'Back')!.props.onPress();
+      });
+      expect(texts(r)).toContain('Welcome to UnitHub');
+      expect(setDoc).not.toHaveBeenCalled();
+    });
+
+    it('creating the account links the email, then writes the owner role with that email', async () => {
+      const r = render(<RoleSelectScreen />);
+      await act(async () => {
+        r.root.findAllByType(ThemedButton).find(b => b.props.title === "I'm an Owner")!.props.onPress();
+      });
+      const field = (label: string) => r.root.findAllByType(TextField).find(f => f.props.label === label)!;
+      act(() => field('Email').props.onChangeText(' Owner@Example.com '));
+      act(() => field('Password').props.onChangeText('secret1'));
+      act(() => field('Confirm password').props.onChangeText('secret1'));
+      await act(async () => {
+        await r.root.findAllByType(ThemedButton).find(b => b.props.title === 'Create account')!.props.onPress();
+      });
+      expect(linkWithCredential).toHaveBeenCalled();
+      expect(setDoc).toHaveBeenCalledWith(expect.anything(), { id: 'user1', roles: ['owner'], email: 'owner@example.com' });
+    });
+
+    it('offers "Sign in" for an existing account, and neither the tenant role nor PIN recovery', () => {
       const r = render(<RoleSelectScreen />);
       expect(buttonTitles(r)).not.toContain("I'm a Tenant");
       expect(texts(r)).not.toContain('Already have an owner account? Recover it');
+      expect(texts(r)).toContain('Already have an account? Sign in');
     });
   });
 
@@ -68,7 +98,15 @@ describe('free-plan mode', () => {
       return <ThemedText>{JSON.stringify(useAuthBootstrap(user))}</ThemedText>;
     }
 
-    it('lets an owner with no recovery PIN straight in (ready, not needsRecovery)', () => {
+    it('asks an owner still on an anonymous login to add an email (needsEmail)', () => {
+      fakeAuth.currentUser = { uid: 'user1', isAnonymous: true };
+      installFakeFirestore({ users: [fakeUser({ id: 'user1', roles: ['owner'] })] });
+      const r = render(<Harness user={{ uid: 'user1', isAnonymous: true } as User} />);
+      expect(JSON.parse(r.root.findByType(ThemedText).props.children as string)).toEqual({ phase: 'needsEmail' });
+    });
+
+    it('lets an email-linked owner straight in — no PIN needed (ready, not needsRecovery)', () => {
+      fakeAuth.currentUser = { uid: 'user1', isAnonymous: false };
       installFakeFirestore({ users: [fakeUser({ id: 'user1', roles: ['owner'] })] });
       const r = render(<Harness user={{ uid: 'user1' } as User} />);
       expect(JSON.parse(r.root.findByType(ThemedText).props.children as string)).toEqual({ phase: 'ready' });
