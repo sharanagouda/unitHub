@@ -458,3 +458,22 @@ Rs.7000 from … towards the rent of property located at … for the period from
 - **"Provisional"** is printed when the month is only partly paid, or when the
   receipt is dated before the period ends.
 - No receipt is produced for a month with nothing paid.
+
+## 20. "Rent I pay" — owners who are also tenants elsewhere
+
+An owner can also be renting a place themselves. The linked tenant role
+("I'm also a tenant" + an invite code from the landlord) needs Cloud
+Functions and a landlord on UnitHub, so it's unavailable on the free plan.
+Instead, More → **Rent I pay** is a private tracker on the payer's side:
+
+- `myRentals` — landlord name, optional phone and PAN, address, monthly rent,
+  start date, due day, optional move-out date.
+- `myRentPayments` — amount, date, method and note, for one month
+  (`monthKey`) of one rental.
+
+Both carry `userId`; firestore.rules lets only that user read or write them.
+They're deleted with the account. Months are calendar months, billed in
+full; status comes from `myRentMonths` (`src/domain/rent/myRent.ts`).
+Receipts reuse the standard rent-receipt layout (#19): the payer's own name
+as the tenant, the landlord's name and PAN, and the receipt number as the
+month's position in the rental.

@@ -37,6 +37,7 @@ module.exports = {
   getDocs: jest.fn(() => Promise.resolve({ docs: [] })),
   setDoc: jest.fn(() => Promise.resolve()),
   updateDoc: jest.fn(() => Promise.resolve()),
+  deleteDoc: jest.fn(() => Promise.resolve()),
   writeBatch: jest.fn(() => ({
     set: jest.fn(),
     update: jest.fn(),

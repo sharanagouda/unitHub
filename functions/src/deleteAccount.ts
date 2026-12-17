@@ -52,6 +52,12 @@ export const deleteAccount = onCall(CALLABLE_OPTIONS, async request => {
   const personal = await db.collection('personalExpenses').where('tenantUserId', '==', uid).get();
   for (const doc of personal.docs) void writer.delete(doc.ref);
 
+  // "Rent I pay" records — private to this user (docs/DECISIONS.md #20).
+  for (const name of ['myRentPayments', 'myRentals']) {
+    const snap = await db.collection(name).where('userId', '==', uid).get();
+    for (const doc of snap.docs) void writer.delete(doc.ref);
+  }
+
   for (const name of TENANT_UNLINK_COLLECTIONS) {
     const snap = await db.collection(name).where('tenantUserId', '==', uid).get();
     for (const doc of snap.docs) void writer.update(doc.ref, { tenantUserId: null });

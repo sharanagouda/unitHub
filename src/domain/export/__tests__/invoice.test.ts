@@ -127,9 +127,13 @@ describe('formatRentReceiptHtml', () => {
     expect(t.replace(/&nbsp;/g, ' ')).toMatch(/P Saraswathamma\s+\(Landlord\)\s+PAN: ABCDE1234F/);
   });
 
-  it('omits PAN when not set or blank', () => {
-    expect(formatRentReceiptHtml(paidRow(), [payment()], META)).not.toContain('PAN');
-    expect(formatRentReceiptHtml(paidRow(), [payment()], { ...META, ownerPan: '' })).not.toContain('PAN');
+  it('prints a blank PAN line to fill in by hand when not set or blank', () => {
+    for (const html of [
+      formatRentReceiptHtml(paidRow(), [payment()], META),
+      formatRentReceiptHtml(paidRow(), [payment()], { ...META, ownerPan: '  ' }),
+    ]) {
+      expect(html).toContain('PAN: <span class="blank pan-blank"></span>');
+    }
   });
 
   it('escapes tenant-supplied text', () => {

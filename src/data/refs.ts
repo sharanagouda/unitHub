@@ -30,6 +30,7 @@ import { floorDocSchema, type FloorDoc } from './schemas/floor';
 import { meterDocSchema, type MeterDoc } from './schemas/meter';
 import { paymentDocSchema, type PaymentDoc } from './schemas/payment';
 import { personalExpenseDocSchema, type PersonalExpenseDoc } from './schemas/personalExpense';
+import { myRentalDocSchema, myRentPaymentDocSchema, type MyRentalDoc, type MyRentPaymentDoc } from './schemas/myRent';
 import { propertyDocSchema, type PropertyDoc } from './schemas/property';
 import { repairDocSchema, type RepairDoc } from './schemas/repair';
 import { rentPeriodDocSchema, type RentPeriodDoc } from './schemas/rentPeriod';
@@ -264,3 +265,24 @@ export const repairPhotoRef = (repairId: RepairId, imageId: string): StorageRefe
  *  unit+meter, RepairDetailScreen's repair+expense) reaches for it, same
  *  @data/refs boundary every other screen already respects. */
 export const newBatch = () => writeBatch(firestoreDb());
+
+// --- Rent I pay (docs/DECISIONS.md #20) — private to the paying user ---
+
+const myRentalsConverter = docConverter(myRentalDocSchema);
+const myRentPaymentsConverter = docConverter(myRentPaymentDocSchema);
+
+export const myRentalsCol = (): CollectionReference<MyRentalDoc> =>
+  collection(firestoreDb(), 'myRentals').withConverter(myRentalsConverter);
+
+export const myRentalDocRef = (id: string): DocumentReference<MyRentalDoc> => doc(myRentalsCol(), id);
+
+export const myRentalsByUser = (userId: UserId): Query<MyRentalDoc> =>
+  query(myRentalsCol(), where('userId', '==', userId));
+
+export const myRentPaymentsCol = (): CollectionReference<MyRentPaymentDoc> =>
+  collection(firestoreDb(), 'myRentPayments').withConverter(myRentPaymentsConverter);
+
+export const myRentPaymentDocRef = (id: string): DocumentReference<MyRentPaymentDoc> => doc(myRentPaymentsCol(), id);
+
+export const myRentPaymentsByUser = (userId: UserId): Query<MyRentPaymentDoc> =>
+  query(myRentPaymentsCol(), where('userId', '==', userId));

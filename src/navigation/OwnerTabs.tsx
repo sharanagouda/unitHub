@@ -1,5 +1,6 @@
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { tabIcon, useTabBarOptions } from './tabBar';
 import { View } from 'react-native';
 import { FREE_PLAN_MODE } from '@lib/plan';
 import { SetRecoveryScreen } from '@features/auth/SetRecoveryScreen';
@@ -10,6 +11,10 @@ import { RecordPaymentScreen } from '@features/owner/RecordPaymentScreen';
 import { RentListScreen } from '@features/owner/RentListScreen';
 import { ExportRentScreen } from '@features/owner/ExportRentScreen';
 import { MoreScreen } from '@features/more/MoreScreen';
+import { AddMyRentalScreen } from '@features/myRent/AddMyRentalScreen';
+import { MyRentalScreen } from '@features/myRent/MyRentalScreen';
+import { MyRentalsScreen } from '@features/myRent/MyRentalsScreen';
+import { RecordMyRentPaymentScreen } from '@features/myRent/RecordMyRentPaymentScreen';
 import { RedeemCodeScreen } from '@features/tenant/RedeemCodeScreen';
 import { AddFloorScreen } from '@features/units/AddFloorScreen';
 import { AddPropertyScreen } from '@features/units/AddPropertyScreen';
@@ -23,7 +28,6 @@ import { TenantLinksScreen } from '@features/tenancy/TenantLinksScreen';
 import { VoidPaymentScreen } from '@features/tenancy/VoidPaymentScreen';
 import { EditTenantScreen } from '@features/units/EditTenantScreen';
 import { useTheme } from '@ui/ThemeProvider';
-import { Icon, type IconName } from '@ui/components/Icon';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import type {
   OwnerExpensesStackParamList,
@@ -36,9 +40,6 @@ import type {
 // Built once per icon at module scope, not inline in options — a fresh
 // arrow function there on every render trips
 // react/no-unstable-nested-components.
-function tabIcon(name: IconName) {
-  return ({ color, size }: { color: string; size: number }) => <Icon name={name} size={size} color={color} />;
-}
 const HOME_ICON = tabIcon('home');
 const RENT_ICON = tabIcon('rent');
 const EXPENSES_ICON = tabIcon('expenses');
@@ -157,6 +158,12 @@ function MoreStackNavigator({ uid, canSwitch, onSwitchRole }: { uid: string; can
             onSwitchRole={onSwitchRole}
             extraSettingsRow={
               <View style={{ gap: theme.spacing.sm }}>
+                {/* Works on the free plan — private records, no callable. */}
+                <ThemedButton
+                  title="Rent I pay"
+                  onPress={() => props.navigation.navigate('MyRentals')}
+                  variant="secondary"
+                />
                 {/* Tenant links, recovery and redeeming a code are all
                     callables — nothing to show in free-plan mode. */}
                 {FREE_PLAN_MODE ? null : (
@@ -190,6 +197,27 @@ function MoreStackNavigator({ uid, canSwitch, onSwitchRole }: { uid: string; can
       </MoreStack.Screen>
       <MoreStack.Screen name="ChangeRecovery" component={SetRecoveryScreen} options={{ title: 'Account recovery' }} />
       <MoreStack.Screen name="RedeemCode" component={RedeemCodeScreen} options={{ title: 'Link a property' }} />
+      <MoreStack.Screen name="MyRentals" options={{ title: 'Rent I pay' }}>
+        {props => <MyRentalsScreen uid={uid} navigation={props.navigation} />}
+      </MoreStack.Screen>
+      <MoreStack.Screen name="MyRental" options={{ title: 'My rental' }}>
+        {props => <MyRentalScreen uid={uid} rentalId={props.route.params.rentalId} navigation={props.navigation} />}
+      </MoreStack.Screen>
+      <MoreStack.Screen
+        name="AddMyRental"
+        options={({ route }) => ({ title: route.params?.rentalId ? 'Edit rental' : 'Add a rental' })}
+      >
+        {props => (
+          <AddMyRentalScreen
+            uid={uid}
+            navigation={{ goBack: props.navigation.goBack, popToTop: () => props.navigation.navigate('MyRentals') }}
+            {...(props.route.params?.rentalId ? { rentalId: props.route.params.rentalId } : {})}
+          />
+        )}
+      </MoreStack.Screen>
+      <MoreStack.Screen name="RecordMyRentPayment" options={{ title: 'Record payment' }}>
+        {props => <RecordMyRentPaymentScreen uid={uid} rentalId={props.route.params.rentalId} navigation={props.navigation} />}
+      </MoreStack.Screen>
     </MoreStack.Navigator>
   );
 }
@@ -205,8 +233,9 @@ export function OwnerTabs({ uid, canSwitch, onSwitchRole }: Props) {
   // returns to Home first from any other tab, then exits on a second
   // press — the default "history" behavior instead jumps to whichever tab
   // was last visited, which reads as random rather than "back".
+  const tabBarOptions = useTabBarOptions();
   return (
-    <Tab.Navigator screenOptions={{ headerShown: false }} backBehavior="initialRoute">
+    <Tab.Navigator screenOptions={tabBarOptions} backBehavior="initialRoute">
       <Tab.Screen name="Home" options={{ title: 'Home', tabBarIcon: HOME_ICON }}>
         {() => <HomeStackNavigator uid={uid} />}
       </Tab.Screen>

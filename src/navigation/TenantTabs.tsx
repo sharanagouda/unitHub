@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { tabIcon, useTabBarOptions } from './tabBar';
 import { Alert, StyleSheet, View } from 'react-native';
 import { SetRecoveryScreen } from '@features/auth/SetRecoveryScreen';
 import { TenantHomeScreen } from '@features/tenant/TenantHomeScreen';
@@ -18,7 +19,6 @@ import { useDoc } from '@data/hooks/useDoc';
 import { becomeOwner } from '@lib/functions';
 import { useTheme } from '@ui/ThemeProvider';
 import { DefaultTabToggle, useTenantDefaultTab } from '@ui/components/DefaultTabToggle';
-import { Icon, type IconName } from '@ui/components/Icon';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
 import type {
@@ -32,9 +32,6 @@ import type {
 // Built once per icon at module scope, not inline in options — a fresh
 // arrow function there on every render trips
 // react/no-unstable-nested-components.
-function tabIcon(name: IconName) {
-  return ({ color, size }: { color: string; size: number }) => <Icon name={name} size={size} color={color} />;
-}
 const HOME_ICON = tabIcon('home');
 const ISSUES_ICON = tabIcon('issues');
 const EXPENSES_ICON = tabIcon('expenses');
@@ -204,8 +201,9 @@ export function TenantTabs({ uid, canSwitch, onSwitchRole }: Props) {
   // then exits on a second press — the default "history" behavior instead
   // jumps to whichever tab was last visited, which reads as random rather
   // than "back".
+  const tabBarOptions = useTabBarOptions();
   return (
-    <Tab.Navigator screenOptions={{ headerShown: false }} initialRouteName={defaultTab} backBehavior="initialRoute">
+    <Tab.Navigator screenOptions={tabBarOptions} initialRouteName={defaultTab} backBehavior="initialRoute">
       <Tab.Screen name="Home" options={{ title: 'Home', tabBarIcon: HOME_ICON }}>
         {() => <HomeStackNavigator uid={uid} />}
       </Tab.Screen>

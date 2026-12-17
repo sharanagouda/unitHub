@@ -17,6 +17,11 @@ export type OwnerMoreStackParamList = MoreStackParamList & {
   TenantLinks: undefined;
   ChangeRecovery: undefined;
   RedeemCode: undefined;
+  // "Rent I pay" (docs/DECISIONS.md #20)
+  MyRentals: undefined;
+  MyRental: { rentalId: string };
+  AddMyRental: { rentalId?: string } | undefined;
+  RecordMyRentPayment: { rentalId: string };
 };
 
 // Tenant's own extension of the shared More stack — ChangeRecovery is

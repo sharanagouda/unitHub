@@ -187,6 +187,22 @@ service cloud.firestore {
       allow create: if signedIn() && request.resource.data.tenantUserId == uid();
     }
 
+    // --- Rent I pay (docs/DECISIONS.md #20) --------------------------------
+    // The payer's own records of rent paid to some other landlord. Private:
+    // only the user they belong to can see them, and `userId` can't move.
+    match /myRentals/{rentalId} {
+      allow read, delete: if signedIn() && resource.data.userId == uid();
+      allow create: if signedIn() && request.resource.data.userId == uid();
+      allow update: if signedIn() && resource.data.userId == uid()
+                    && request.resource.data.userId == uid();
+    }
+    match /myRentPayments/{paymentId} {
+      allow read, delete: if signedIn() && resource.data.userId == uid();
+      allow create: if signedIn() && request.resource.data.userId == uid();
+      allow update: if signedIn() && resource.data.userId == uid()
+                    && request.resource.data.userId == uid();
+    }
+
     // --- repairs ---------------------------------------------------------
     match /repairs/{repairId} {
       // isTenantOf() (not an ad-hoc tenantUserId check) so a moved-out

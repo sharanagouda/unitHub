@@ -595,6 +595,41 @@ describe('personal expenses — tenant-owned, no owner visibility', () => {
   });
 });
 
+describe('Rent I pay — private to the paying user (DECISIONS #20)', () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async ctx => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'myRentals/r1'), { id: 'r1', userId: OWNER_A, landlordName: 'L', address: 'A', rentPaise: 700000, startDate: '2026-09-01', dueDay: 5 });
+      await setDoc(doc(db, 'myRentPayments/p1'), { id: 'p1', userId: OWNER_A, rentalId: 'r1', monthKey: '2026-09', amountPaise: 700000, paidOn: '2026-09-03', method: 'upi' });
+    });
+  });
+
+  it('the user can create, read, update and delete their own records', async () => {
+    const db = asOwnerA();
+    await assertSucceeds(setDoc(doc(db, 'myRentals/r2'), { id: 'r2', userId: OWNER_A, landlordName: 'L2', address: 'B', rentPaise: 1, startDate: '2026-01-01', dueDay: 1 }));
+    await assertSucceeds(getDoc(doc(db, 'myRentals/r1')));
+    await assertSucceeds(updateDoc(doc(db, 'myRentals/r1'), { rentPaise: 800000 }));
+    await assertSucceeds(getDocs(query(collection(db, 'myRentPayments'), where('userId', '==', OWNER_A))));
+    await assertSucceeds(deleteDoc(doc(db, 'myRentPayments/p1')));
+    await assertSucceeds(deleteDoc(doc(db, 'myRentals/r1')));
+  });
+
+  it('nobody else can read, write or delete them', async () => {
+    for (const db of [asOwnerB(), asTenant(), asPublic()]) {
+      await assertFails(getDoc(doc(db, 'myRentals/r1')));
+      await assertFails(getDoc(doc(db, 'myRentPayments/p1')));
+      await assertFails(updateDoc(doc(db, 'myRentals/r1'), { rentPaise: 1 }));
+      await assertFails(deleteDoc(doc(db, 'myRentPayments/p1')));
+    }
+  });
+
+  it("can't be created for, or handed over to, another user", async () => {
+    await assertFails(setDoc(doc(asOwnerA(), 'myRentals/x'), { id: 'x', userId: OWNER_B, landlordName: 'L', address: 'A', rentPaise: 1, startDate: '2026-01-01', dueDay: 1 }));
+    await assertFails(updateDoc(doc(asOwnerA(), 'myRentals/r1'), { userId: OWNER_B }));
+    await assertFails(updateDoc(doc(asOwnerA(), 'myRentPayments/p1'), { userId: OWNER_B }));
+  });
+});
+
 describe('role escalation', () => {
   it('a user cannot grant themselves roles', async () => {
     await env.withSecurityRulesDisabled(async ctx => {

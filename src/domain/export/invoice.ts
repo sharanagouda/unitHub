@@ -10,7 +10,8 @@ export interface ReceiptMeta {
   unitLabel?: string;
   /** Printed above "(Landlord)"; a blank signature line when unset. */
   ownerName?: string;
-  /** Landlord's PAN — printed after "(Landlord)" only when set. */
+  /** Landlord's PAN, printed after "(Landlord)". When unset, a blank
+   *  "PAN: ______" line is printed so the owner can write it in by hand. */
   ownerPan?: string;
   /** "addressLine, city" — undefined until the property fetch resolves. */
   propertyAddress?: string;
@@ -51,7 +52,7 @@ export function formatReceiptAmount(p: Paise): string {
  *   Generated on UnitHub                        Date: Dec 29 2021
  *   Received sum of INR Rs.7000 from … towards the rent of property located
  *   at … for the period from Dec 01 2021 to Dec 31 2021
- *   P Saraswathamma (Landlord)   PAN: ABCDE1234F (PAN only when set)
+ *   P Saraswathamma (Landlord)   PAN: ABCDE1234F (or a blank line to fill in)
  */
 export function formatRentReceiptHtml(row: PeriodLedgerRow, payments: readonly Payment[], meta: ReceiptMeta): string {
   const allocations = allocationsForPeriod(
@@ -84,6 +85,7 @@ export function formatRentReceiptHtml(row: PeriodLedgerRow, payments: readonly P
   .body { margin-top: 32px; font-size: 15px; line-height: 1.6; }
   .sign { margin-top: 48px; font-size: 15px; }
   .pan { margin-left: 32px; }
+  .pan-blank { width: 140px; }
   .blank { display: inline-block; width: 180px; border-bottom: 1px solid #172B2A; }
 </style>
 </head>
@@ -103,7 +105,7 @@ export function formatRentReceiptHtml(row: PeriodLedgerRow, payments: readonly P
       towards the rent of property${address ? ` located at ${escapeHtml(address)}` : ''}
       for the period from ${formatReceiptDate(row.period.from)} to ${formatReceiptDate(row.period.to)}
     </div>
-    <div class="sign">${landlord} &nbsp; (Landlord)${meta.ownerPan?.trim() ? `<span class="pan">PAN: ${escapeHtml(meta.ownerPan.trim())}</span>` : ''}</div>
+    <div class="sign">${landlord} &nbsp; (Landlord)<span class="pan">PAN: ${meta.ownerPan?.trim() ? escapeHtml(meta.ownerPan.trim()) : '<span class="blank pan-blank"></span>'}</span></div>
   </div>
 </body>
 </html>`;
