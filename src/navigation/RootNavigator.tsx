@@ -6,7 +6,9 @@ import {
   NavigationContainer,
   type Theme as NavTheme,
 } from '@react-navigation/native';
+import { useEffect } from 'react';
 import { updateDoc } from '@react-native-firebase/firestore';
+import { setNavigationBarStyle } from '@lib/systemBars';
 import { EmailAccountScreen } from '@features/auth/EmailAccountScreen';
 import { RoleSelectScreen } from '@features/auth/RoleSelectScreen';
 import { asUserId } from '@domain/ids';
@@ -50,6 +52,12 @@ export function RootNavigator() {
   const theme = useTheme();
   const { user, initializing, signInError } = useAuthUser();
   const bootstrap = useAuthBootstrap(user);
+
+  // Match Android's navigation-bar buttons to the in-app theme (not the
+  // phone's system theme), whenever it changes.
+  useEffect(() => {
+    setNavigationBarStyle(theme.mode);
+  }, [theme.mode]);
 
   let content;
   if (initializing) {
