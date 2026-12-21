@@ -12,6 +12,24 @@ export interface CollectionState<T> {
 }
 
 /**
+ * Each doc goes through its converter's schema as it's read. A doc that
+ * fails it (written by an older app version, hand-edited, …) is skipped —
+ * thrown here, inside the snapshot callback, the error would be uncaught
+ * and close the app in a release build.
+ */
+function parseDocs<T>(docs: ReadonlyArray<{ id: string; data: () => T }>): T[] {
+  const out: T[] = [];
+  for (const d of docs) {
+    try {
+      out.push(d.data());
+    } catch (err) {
+      if (__DEV__) console.warn(`Skipping unreadable doc ${d.id}:`, err);
+    }
+  }
+  return out;
+}
+
+/**
  * Subscribes to a query (a collection ref from `@data/refs`, or a `query(...)`
  * built on top of one). Pass `null` to skip subscribing.
  *
@@ -42,7 +60,7 @@ export function useCollection<T extends DocumentData>(query: Query<T> | null): C
       { includeMetadataChanges: true },
       snapshot =>
         setState({
-          data: snapshot.docs.map(d => d.data()),
+          data: parseDocs(snapshot.docs),
           loading: false,
           error: null,
           fromCache: snapshot.metadata.fromCache,

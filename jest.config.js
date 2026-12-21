@@ -72,6 +72,8 @@ module.exports = {
         '<rootDir>/src/navigation/**/*.test.tsx',
         // src/lib modules that import react-native (e.g. netStatus's AppState).
         '<rootDir>/src/lib/**/*.test.tsx',
+        // Firestore hooks (React state, so the app project's renderer).
+        '<rootDir>/src/data/**/*.test.tsx',
       ],
       moduleNameMapper: {
         ...moduleNameMapper,

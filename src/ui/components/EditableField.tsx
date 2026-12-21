@@ -87,6 +87,11 @@ export function EditableField({
             {...(maxLength ? { maxLength } : {})}
             {...(autoCapitalize ? { autoCapitalize } : {})}
             {...(prefix ? { prefix } : {})}
+            // Focus when opened by its pencil, so typing lands here — not in
+            // another field already open on the screen (e.g. an empty
+            // display name, which starts open). Not for `startEditing`, which
+            // would pop the keyboard just by opening the screen.
+            autoFocus={editing}
             style={{ marginTop: theme.spacing.md, flex: 1 }}
           />
           <Pressable

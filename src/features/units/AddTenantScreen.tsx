@@ -54,7 +54,7 @@ export function AddTenantScreen({ route, navigation }: Props) {
   // Additive-only too — just for the floor line below, so whichever path
   // got you here (the dashboard's quick action, or a specific floor's own
   // "+" row) you can confirm you're on the unit you meant.
-  const { data: floor } = useDoc(useMemo(() => (unit?.floorId ? floorDocRef(unit.floorId) : null), [unit]));
+  const { data: floor } = useDoc(useMemo(() => (unit?.floorId ? floorDocRef(unit.floorId) : null), [unit?.floorId]));
 
   const [tenantName, setTenantName] = useState('');
   const [phoneDigits, setPhoneDigits] = useState('');

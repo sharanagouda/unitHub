@@ -157,7 +157,7 @@ function MoreStackNavigator({ uid, canSwitch, onSwitchRole }: { uid: string; can
   const theme = useTheme();
   return (
     <MoreStack.Navigator>
-      <MoreStack.Screen name="More" options={{ title: 'More' }}>
+      <MoreStack.Screen name="MoreHome" options={{ title: 'More' }}>
         {props => (
           <MoreScreen
             canSwitchRole={canSwitch}

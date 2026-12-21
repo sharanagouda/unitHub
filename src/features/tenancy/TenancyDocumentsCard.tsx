@@ -78,8 +78,8 @@ export function TenancyDocumentsCard({ tenancyId, ownerId }: { tenancyId: string
   function handleAdd() {
     if (full) return;
     Alert.alert('Add a document', 'For a PDF or a multi-page document, add a photo of each page.', [
-      { text: 'Camera', onPress: () => void pick('camera') },
-      { text: 'Choose from gallery', onPress: () => void pick('gallery') },
+      { text: 'Camera', onPress: () => pick('camera') },
+      { text: 'Choose from gallery', onPress: () => pick('gallery') },
       { text: 'Cancel', style: 'cancel' },
     ]);
   }
@@ -199,7 +199,7 @@ export function TenancyDocumentsCard({ tenancyId, ownerId }: { tenancyId: string
           {sorted.map(d => (
             <Pressable
               key={d.id}
-              onPress={() => void handleOpen(d)}
+              onPress={() => handleOpen(d)}
               onLongPress={() => handleDelete(d)}
               accessibilityRole="button"
               accessibilityLabel={`Open ${d.label}`}
@@ -232,7 +232,7 @@ export function TenancyDocumentsCard({ tenancyId, ownerId }: { tenancyId: string
               <View style={styles.col}>
                 <ThemedButton
                   title="Download / Share"
-                  onPress={() => void shareTenancyDocument(opened.doc.label, opened.base64).catch(() => {})}
+                  onPress={() => shareTenancyDocument(opened.doc.label, opened.base64).catch(() => {})}
                 />
               </View>
               <View style={styles.col}>

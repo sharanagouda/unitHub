@@ -168,16 +168,23 @@ export function LedgerView({
   // loading/error on these, since the ledger's core value (periods/
   // payments) doesn't depend on them. A unit with meterId: null simply
   // never fetches a meter, so the "Meter no." line falls out naturally.
-  const { data: unit, fromCache: unitCached } = useDoc(
-    useMemo(() => (tenancy ? unitDocRef(tenancy.unitId) : null), [tenancy]),
-  );
+  //
+  // Keyed on the ids, not the docs: every snapshot of the tenancy/unit (even
+  // a metadata-only one, e.g. cache → server) is a new object, and keying on
+  // it tore these listeners down and back up — their data blinking to null,
+  // so a receipt shared at that moment lost the owner's name and PAN.
+  const unitId = tenancy?.unitId;
+  const ownerId = tenancy?.ownerId;
+  const { data: unit, fromCache: unitCached } = useDoc(useMemo(() => (unitId ? unitDocRef(unitId) : null), [unitId]));
+  const meterId = unit?.meterId;
+  const propertyId = unit?.propertyId;
   const { data: meter, fromCache: meterCached } = useDoc(
-    useMemo(() => (unit?.meterId ? meterDocRef(unit.meterId) : null), [unit]),
+    useMemo(() => (meterId ? meterDocRef(meterId) : null), [meterId]),
   );
   // Also additive-only, for the PDF invoice's header — never gates loading,
   // same reasoning as unit/meter above.
-  const { data: property } = useDoc(useMemo(() => (unit ? propertyDocRef(unit.propertyId) : null), [unit]));
-  const { data: ownerUser } = useDoc(useMemo(() => (tenancy ? userDocRef(tenancy.ownerId) : null), [tenancy]));
+  const { data: property } = useDoc(useMemo(() => (propertyId ? propertyDocRef(propertyId) : null), [propertyId]));
+  const { data: ownerUser } = useDoc(useMemo(() => (ownerId ? userDocRef(ownerId) : null), [ownerId]));
 
   // Lazily materializes any missing rent periods for the owner's own view —
   // see ensureRentPeriods' own doc comment. Fire-and-forget: a failure here

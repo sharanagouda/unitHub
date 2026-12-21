@@ -40,13 +40,25 @@ export function useDoc<T extends DocumentData>(ref: DocumentReference<T> | null)
     return onSnapshot(
       ref,
       { includeMetadataChanges: true },
-      snapshot =>
-        setState({
-          data: snapshot.exists() ? snapshot.data() : null,
-          loading: false,
-          error: null,
-          fromCache: snapshot.metadata.fromCache,
-        }),
+      snapshot => {
+        // A doc failing its schema becomes an error state, not a throw:
+        // uncaught inside this callback it would close a release build.
+        try {
+          setState({
+            data: snapshot.exists() ? (snapshot.data() ?? null) : null,
+            loading: false,
+            error: null,
+            fromCache: snapshot.metadata.fromCache,
+          });
+        } catch (err) {
+          setState({
+            data: null,
+            loading: false,
+            error: err instanceof Error ? err : new Error('This record could not be read.'),
+            fromCache: snapshot.metadata.fromCache,
+          });
+        }
+      },
       error => setState({ data: null, loading: false, error, fromCache: false }),
     );
   }, [ref]);

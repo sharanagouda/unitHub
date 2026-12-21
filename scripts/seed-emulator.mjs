@@ -334,7 +334,12 @@ async function main() {
   }
 
   const docs = [
-    ...USERS.map(u => ['users', { id: u.uid, roles: u.roles, phone: u.phone }]),
+    // Owners have a recovery phone, like any real owner past sign-up —
+    // without it the app stops at the mandatory "Secure your account" step.
+    ...USERS.map(u => [
+      'users',
+      { id: u.uid, roles: u.roles, phone: u.phone, ...(u.roles.includes('owner') ? { recoveryPhone: u.phone } : {}) },
+    ]),
     ...PROPERTIES.map(p => ['properties', p]),
     ...FLOORS.map(f => ['floors', f]),
     ...UNITS.map(u => ['units', u]),

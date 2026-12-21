@@ -87,7 +87,7 @@ function TenancySummaryCard({
   const currentRent = tenancy.rentRevisions.at(-1)?.rentPaise;
 
   const { data: unit } = useDoc(useMemo(() => unitDocRef(tenancy.unitId), [tenancy.unitId]));
-  const { data: floor } = useDoc(useMemo(() => (unit?.floorId ? floorDocRef(unit.floorId) : null), [unit]));
+  const { data: floor } = useDoc(useMemo(() => (unit?.floorId ? floorDocRef(unit.floorId) : null), [unit?.floorId]));
   const floorBhkLine = [floor?.label, unit?.bhkType].filter((s): s is string => s !== undefined).join(' • ');
 
   // Additive-only, same precedent as LedgerScreen's own ownerUser fetch:

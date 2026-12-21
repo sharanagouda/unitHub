@@ -6,8 +6,10 @@ export type AuthStackParamList = {
 
 // Identical on both roles' tab bar, so one shared type rather than two
 // separately-named-but-structurally-identical ones.
+// Not "More": the tab is already called that, and a nested screen of the
+// same name makes React Navigation's name lookups ambiguous.
 export type MoreStackParamList = {
-  More: undefined;
+  MoreHome: undefined;
 };
 
 // Owner-only extension of the shared More stack — a tenant must never be
