@@ -53,12 +53,6 @@ export function RootNavigator() {
   const { user, initializing, signInError } = useAuthUser();
   const bootstrap = useAuthBootstrap(user);
 
-  // Match Android's navigation-bar buttons to the in-app theme (not the
-  // phone's system theme), whenever it changes.
-  useEffect(() => {
-    setNavigationBarStyle(theme.mode);
-  }, [theme.mode]);
-
   let content;
   if (initializing) {
     content = <SplashScreen />;
@@ -89,6 +83,15 @@ export function RootNavigator() {
   } else {
     content = <AppNavigator user={user} />;
   }
+
+  // Match Android's navigation-bar buttons to the in-app theme (not the
+  // phone's system theme), whenever it changes — except on the splash,
+  // which is brand green in both themes and so always needs light buttons.
+  const showingSplash = content.type === SplashScreen;
+  const navBarMode = showingSplash ? 'dark' : theme.mode;
+  useEffect(() => {
+    setNavigationBarStyle(navBarMode);
+  }, [navBarMode]);
 
   return (
     <NavigationContainer ref={navigationRef} theme={toNavigationTheme(theme)}>

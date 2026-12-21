@@ -167,16 +167,24 @@ describe('RoleSelectScreen', () => {
   });
 
   describe('account recovery link', () => {
-    it('shows RecoverAccountScreen\'s fields when "Already have an owner account? Recover it" is pressed', () => {
+    it('shows RecoverAccountScreen\'s fields when "Recover with phone number and PIN" is pressed', () => {
       const renderer = renderScreen();
-      pressByText(renderer, 'Already have an owner account? Recover it');
+      pressByText(renderer, 'Recover with phone number and PIN');
       expect(allText(renderer)).toContain('Recover your account');
       expect(renderer.root.findAllByType(TextField)).toHaveLength(2); // phone + PIN
     });
 
+    it('also offers email sign-in for owners who secured their account with email', () => {
+      const renderer = renderScreen();
+      pressByText(renderer, 'Already have an account? Sign in with email');
+      expect(renderer.root.findAllByType(TextField).map(f => f.props.label)).toEqual(
+        expect.arrayContaining([expect.stringMatching(/email/i), expect.stringMatching(/password/i)]),
+      );
+    });
+
     it('returns to the role choice from the back arrow', () => {
       const renderer = renderScreen();
-      pressByText(renderer, 'Already have an owner account? Recover it');
+      pressByText(renderer, 'Recover with phone number and PIN');
       act(() => {
         renderer.root.findByType(NavBar).props.onBack();
       });

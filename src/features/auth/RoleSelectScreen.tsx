@@ -141,9 +141,16 @@ export function RoleSelectScreen() {
               variant="secondary"
             />
 
+            {/* Two ways back into an existing owner account: the email +
+                password it was secured with, or the recovery phone + PIN. */}
+            <Pressable onPress={() => setEmailMode('signIn')} hitSlop={8} style={{ alignSelf: 'center' }}>
+              <ThemedText variant="label" style={{ color: theme.colors.primary }}>
+                Already have an account? Sign in with email
+              </ThemedText>
+            </Pressable>
             <Pressable onPress={() => setRecovering(true)} hitSlop={8} style={{ alignSelf: 'center' }}>
               <ThemedText variant="label" style={{ color: theme.colors.primary }}>
-                Already have an owner account? Recover it
+                Recover with phone number and PIN
               </ThemedText>
             </Pressable>
           </>

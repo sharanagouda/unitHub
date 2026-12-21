@@ -159,10 +159,14 @@ useful error.
 > `demo-unithub` placeholder; it needs its own real plist from the same
 > project, added through Xcode as above, plus the matching phone-auth URL
 > scheme in `Info.plist` (see §4 below), before an iOS build can point at the
-> real project. Neither change affects local dev or tests:
-> `connectEmulatorsInDev()` redirects every Auth/Firestore/Functions call to
-> localhost whenever `__DEV__` is true, regardless of which project the
-> native config names.
+> real project.
+>
+> Debug builds use `android/app/src/debug/google-services.json` instead, a
+> committed placeholder for `demo-unithub` (fake key). The project ID *does*
+> matter: `connectEmulatorsInDev()` sends calls to localhost, but a callable's
+> emulator URL includes the project ID, and `npm run emulators` serves only
+> `demo-unithub` — a debug build stamped `unithub-a4b55` gets NOT_FOUND from
+> every Cloud Function. Release builds keep the real file.
 
 ### 3. Native wiring
 

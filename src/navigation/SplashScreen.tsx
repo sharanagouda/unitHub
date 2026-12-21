@@ -2,10 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, StatusBar, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@ui/ThemeProvider';
+import { lightColors } from '@ui/tokens/colors';
 import { Icon } from '@ui/components/Icon';
 import { ThemedText } from '@ui/components/ThemedText';
 
 const DOT_COUNT = 3;
+/** Always the brand green, in light and dark mode alike: it must match the
+ *  native launch window (android `splash_background`) exactly, or the
+ *  background visibly jumps colour at the native → JS hand-off. */
+const BRAND = lightColors.primary;
+const ON_BRAND = lightColors.onPrimary;
 
 /**
  * The branded screen shown from launch until the app knows who's signed in
@@ -15,7 +21,9 @@ const DOT_COUNT = 3;
  *
  * Its background is the same brand green as the native launch window
  * (android `splash_background`, iOS LaunchScreen.storyboard), so the
- * hand-off from native to JS doesn't flash. Built from plain Views and
+ * hand-off from native to JS doesn't flash. It also appears fully drawn —
+ * no fade-in — since Android 12+ has just shown its own system splash, and
+ * fading in from invisible made the icon blink out and back. Built from plain Views and
  * Animated — no SVG/gradient dependency. Honors the OS "reduce motion"
  * setting by skipping the looping animations.
  */
@@ -24,7 +32,6 @@ export function SplashScreen() {
   const insets = useSafeAreaInsets();
   const [reduceMotion, setReduceMotion] = useState(false);
 
-  const enter = useRef(new Animated.Value(0)).current;
   const breathe = useRef(new Animated.Value(0)).current;
   const dots = useRef(Array.from({ length: DOT_COUNT }, () => new Animated.Value(0))).current;
 
@@ -39,12 +46,6 @@ export function SplashScreen() {
   }, []);
 
   useEffect(() => {
-    Animated.timing(enter, {
-      toValue: 1,
-      duration: reduceMotion ? 0 : 520,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    }).start();
     if (reduceMotion) return;
 
     const breatheLoop = Animated.loop(
@@ -70,16 +71,15 @@ export function SplashScreen() {
       breatheLoop.stop();
       dotsLoop.stop();
     };
-  }, [enter, breathe, dots, reduceMotion]);
+  }, [breathe, dots, reduceMotion]);
 
-  const onPrimary = theme.colors.onPrimary;
-  const rise = enter.interpolate({ inputRange: [0, 1], outputRange: [16, 0] });
+  const onPrimary = ON_BRAND;
   const tileScale = breathe.interpolate({ inputRange: [0, 1], outputRange: [1, 1.05] });
   const version = (require('../../package.json') as { version: string }).version;
 
   return (
     <View
-      style={[styles.container, { backgroundColor: theme.colors.primary }]}
+      style={[styles.container, { backgroundColor: BRAND }]}
       accessibilityRole="progressbar"
       accessibilityLabel="UnitHub is loading"
     >
@@ -89,10 +89,10 @@ export function SplashScreen() {
       <View pointerEvents="none" style={[styles.blob, styles.blobTop, { backgroundColor: onPrimary }]} />
       <View pointerEvents="none" style={[styles.blob, styles.blobBottom, { backgroundColor: onPrimary }]} />
 
-      <Animated.View style={[styles.center, { opacity: enter, transform: [{ translateY: rise }] }]}>
+      <View style={styles.center}>
         <Animated.View style={[styles.halo, { backgroundColor: onPrimary, transform: [{ scale: tileScale }] }]} />
         <Animated.View style={[styles.tile, { backgroundColor: onPrimary, transform: [{ scale: tileScale }] }]}>
-          <Icon name="units" size={48} color={theme.colors.primary} />
+          <Icon name="units" size={48} color={BRAND} />
         </Animated.View>
 
         <ThemedText style={{ ...styles.wordmark, color: onPrimary, fontWeight: theme.fontWeight.bold }}>
@@ -117,7 +117,7 @@ export function SplashScreen() {
             />
           ))}
         </View>
-      </Animated.View>
+      </View>
 
       <View style={[styles.footer, { bottom: insets.bottom + theme.spacing.xl }]}>
         <ThemedText variant="label" style={{ ...styles.footerText, color: onPrimary }}>

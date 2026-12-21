@@ -9,7 +9,7 @@ appId: com.unithub.app
     visible: "Welcome to UnitHub"
     timeout: 60000
 
-- tapOn: "Already have an owner account\\? Recover it"
+- tapOn: "Recover with phone number and PIN"
 - assertVisible: "Recover your account"
 # "Back" now matches only the arrow's accessibility label.
 - tapOn: "Back"

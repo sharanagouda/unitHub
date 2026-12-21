@@ -91,3 +91,4 @@ android/app/google-services.json
 
 # Maestro screenshots
 e2e/shots/
+android/app/src/main/google-services.json

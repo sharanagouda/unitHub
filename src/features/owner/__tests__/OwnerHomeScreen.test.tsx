@@ -342,10 +342,16 @@ describe('OwnerHomeScreen', () => {
 
     describe('Quick actions', () => {
       it('"+ Add Rent" crosses to the Rent tab', () => {
-        installFakeFirestore({ properties: [fakeProperty({ id: 'prop1' })], tenancies: [] });
+        installFakeFirestore({ properties: [fakeProperty({ id: 'prop1' })], tenancies: [fakeTenancy()] });
         const { renderer, navigation } = renderOwnerHome();
         pressByText(renderer, '+ Add Rent');
         expect(navigation.navigate).toHaveBeenCalledWith('Rent');
+      });
+
+      it('"+ Add Rent" is hidden with no tenancies — there is no Rent tab then', () => {
+        installFakeFirestore({ properties: [fakeProperty({ id: 'prop1' })], tenancies: [] });
+        const { renderer } = renderOwnerHome();
+        expect(allText(renderer)).not.toContain('+ Add Rent');
       });
 
       it('"+ Add Repair" opens the expenses form, pre-defaulted to the Repairs category', () => {

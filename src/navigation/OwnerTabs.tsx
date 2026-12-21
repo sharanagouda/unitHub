@@ -1,3 +1,7 @@
+import { useMemo } from 'react';
+import { asUserId } from '@domain/ids';
+import { tenanciesByOwner } from '@data/refs';
+import { useCollection } from '@data/hooks/useCollection';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { tabIcon, useTabBarOptions } from './tabBar';
@@ -234,14 +238,20 @@ export function OwnerTabs({ uid, canSwitch, onSwitchRole }: Props) {
   // press — the default "history" behavior instead jumps to whichever tab
   // was last visited, which reads as random rather than "back".
   const tabBarOptions = useTabBarOptions();
+  // The Rent tab is pointless with no tenants — it appears with the first
+  // tenancy (ended ones count: their rent history still lives there).
+  const { data: tenancies } = useCollection(useMemo(() => tenanciesByOwner(asUserId(uid)), [uid]));
+  const hasTenancies = tenancies.length > 0;
   return (
     <Tab.Navigator screenOptions={tabBarOptions} backBehavior="initialRoute">
       <Tab.Screen name="Home" options={{ title: 'Home', tabBarIcon: HOME_ICON }}>
         {() => <HomeStackNavigator uid={uid} />}
       </Tab.Screen>
-      <Tab.Screen name="Rent" options={{ title: 'Rent', tabBarIcon: RENT_ICON }}>
-        {() => <RentStackNavigator uid={uid} />}
-      </Tab.Screen>
+      {hasTenancies ? (
+        <Tab.Screen name="Rent" options={{ title: 'Rent', tabBarIcon: RENT_ICON }}>
+          {() => <RentStackNavigator uid={uid} />}
+        </Tab.Screen>
+      ) : null}
       <Tab.Screen name="Expenses" options={{ title: 'Expenses', tabBarIcon: EXPENSES_ICON }}>
         {() => <ExpensesStackNavigator uid={uid} />}
       </Tab.Screen>

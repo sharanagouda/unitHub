@@ -17,8 +17,8 @@ interface Props {
 }
 
 /**
- * Reached from RoleSelectScreen's "Already have an owner account? Recover
- * it" link. Phone + PIN → a custom token for the original uid (see
+ * Reached from RoleSelectScreen's "Recover with phone number and PIN" link
+ * (email owners use "Sign in with email" there instead). Phone + PIN → a custom token for the original uid (see
  * functions/src/recoverAccount.ts) — the counterpart to SetRecoveryScreen.
  * No navigation on success — signing in with the recovered token updates
  * the current user, and RootNavigator swaps content on its own.

@@ -344,6 +344,21 @@ describe('LedgerScreen', () => {
     expect(html).toContain('12 MG Road, Bengaluru');
   });
 
+  it("prints the owner's PAN from their settings on the receipt", async () => {
+    installFakeFirestore({
+      tenancies: [fakeTenancy({ ownerId: 'owner1' })],
+      rentPeriods: [fakeRentPeriod()],
+      rentPayments: [fakePayment()],
+      users: [fakeUser({ id: 'owner1', name: 'Suresh Kumar', pan: 'ABCDE1234F' })],
+    });
+    const renderer = renderLedger('t1');
+    await act(async () => {
+      await (findShareReceiptButton(renderer).props as { onPress: () => Promise<void> }).onPress();
+    });
+    const html = jest.mocked(generatePDF).mock.calls.at(-1)?.[0]?.html ?? '';
+    expect(html).toContain('PAN: ABCDE1234F');
+  });
+
   // Firestore rules aren't filters: a bare `tenancyId ==` query is denied for
   // everyone, so the ledger must also constrain on the field the rule checks.
   it("constrains the owner's period/payment queries by ownerId", () => {

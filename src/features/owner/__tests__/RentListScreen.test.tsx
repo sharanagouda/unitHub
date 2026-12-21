@@ -390,5 +390,11 @@ describe('RentListScreen', () => {
       // Last month is paid, but in advance mode the row reflects this month.
       expect(badgeLabels(renderer)).toEqual(['Pending']);
     });
+
+    it('shows no "Collecting" caption when no tenancy is active', () => {
+      installFakeFirestore({ tenancies: [fakeTenancy({ id: 't1', status: 'ended' })] });
+      const { renderer } = renderRentList();
+      expect(textOf(renderer)).not.toContain('Collecting');
+    });
   });
 });

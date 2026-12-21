@@ -323,9 +323,12 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
         </ThemedText>
         <View style={{ gap: theme.spacing.sm, marginBottom: theme.spacing.lg }}>
           <View style={[styles.quickRow, { gap: theme.spacing.sm }]}>
-            <View style={styles.quickCol}>
-              <QuickActionTile label="+ Add Rent" onPress={() => navigation.navigate('Rent')} />
-            </View>
+            {/* The Rent tab only exists once there's a tenancy (OwnerTabs). */}
+            {tenancies.length > 0 ? (
+              <View style={styles.quickCol}>
+                <QuickActionTile label="+ Add Rent" onPress={() => navigation.navigate('Rent')} />
+              </View>
+            ) : null}
             <View style={styles.quickCol}>
               <QuickActionTile label="+ Add Repair" onPress={() => navigation.navigate('AddExpense')} />
             </View>

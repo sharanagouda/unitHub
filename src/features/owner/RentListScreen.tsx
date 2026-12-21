@@ -159,7 +159,10 @@ export function RentListScreen({ navigation, uid }: Props) {
 
       <View style={[styles.captionRow, { marginBottom: theme.spacing.sm, gap: theme.spacing.sm }]}>
         <ThemedText variant="muted" style={styles.caption}>
-          Collecting {periodKeyLabel(thisMonthKey)} rent ({rentCollection === 'arrears' ? 'after the month' : 'in advance'})
+          {/* Nothing is being collected without an active tenancy. */}
+          {tenancies.some(t => t.status === 'active')
+            ? `Collecting ${periodKeyLabel(thisMonthKey)} rent (${rentCollection === 'arrears' ? 'after the month' : 'in advance'})`
+            : ''}
         </ThemedText>
         <Pressable
           onPress={() => navigation.navigate('ExportRent')}

@@ -89,7 +89,7 @@ describe('free-plan mode', () => {
     it('offers "Sign in" for an existing account, and neither the tenant role nor PIN recovery', () => {
       const r = render(<RoleSelectScreen />);
       expect(buttonTitles(r)).not.toContain("I'm a Tenant");
-      expect(texts(r)).not.toContain('Already have an owner account? Recover it');
+      expect(texts(r)).not.toContain('Recover with phone number and PIN');
       expect(texts(r)).toContain('Already have an account? Sign in');
     });
   });
