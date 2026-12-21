@@ -5,7 +5,7 @@ import {
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'fs';
-import { collection, doc, getDoc, getDocs, query, setDoc, updateDoc, deleteDoc, where } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, deleteDoc, where } from 'firebase/firestore';
 
 let env: RulesTestEnvironment;
 
@@ -139,6 +139,46 @@ describe('payment immutability (Rules 3 & 5)', () => {
 
   it('nobody may delete a recorded payment', async () => {
     await assertFails(deleteDoc(doc(asOwnerA(), 'rentPayments/p1')));
+  });
+
+  // Free-plan voiding / move-out (DECISIONS #21)
+  const VOID = { voided: true, voidReason: 'Entered twice', voidedBy: OWNER_A, voidedAt: serverTimestamp() };
+
+  it('the owner may void their payment once, with a reason', async () => {
+    await assertSucceeds(updateDoc(doc(asOwnerA(), 'rentPayments/p1'), VOID));
+    await assertFails(updateDoc(doc(asOwnerA(), 'rentPayments/p1'), { ...VOID, voidReason: 'again' }));
+  });
+
+  it('voiding cannot change the amount, skip the reason, or name someone else', async () => {
+    await assertFails(updateDoc(doc(asOwnerA(), 'rentPayments/p1'), { ...VOID, amountPaise: 1 }));
+    await assertFails(updateDoc(doc(asOwnerA(), 'rentPayments/p1'), { ...VOID, voidReason: '' }));
+    await assertFails(updateDoc(doc(asOwnerA(), 'rentPayments/p1'), { ...VOID, voidedBy: OWNER_B }));
+  });
+
+  it('another owner or the tenant cannot void it', async () => {
+    await assertFails(updateDoc(doc(asOwnerB(), 'rentPayments/p1'), { ...VOID, voidedBy: OWNER_B }));
+    await assertFails(updateDoc(doc(asTenant(), 'rentPayments/p1'), { ...VOID, voidedBy: TENANT }));
+  });
+
+  it('the owner may stamp accessExpiresAt (move-out) and nothing else with it', async () => {
+    await assertSucceeds(updateDoc(doc(asOwnerA(), 'rentPayments/p1'), { accessExpiresAt: new Date('2027-12-31') }));
+    await assertFails(updateDoc(doc(asOwnerA(), 'rentPayments/p1'), { accessExpiresAt: new Date('2028-01-01'), amountPaise: 1 }));
+  });
+});
+
+describe('rent period ownership', () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(), 'rentPeriods/x_2026-01'), { ownerId: OWNER_A, tenancyId: 't1', key: '2026-01' });
+    });
+  });
+
+  it('the owner may update their period', async () => {
+    await assertSucceeds(updateDoc(doc(asOwnerA(), 'rentPeriods/x_2026-01'), { accessExpiresAt: new Date('2027-01-01') }));
+  });
+
+  it("another owner cannot take it over by rewriting ownerId", async () => {
+    await assertFails(updateDoc(doc(asOwnerB(), 'rentPeriods/x_2026-01'), { ownerId: OWNER_B }));
   });
 });
 
@@ -627,6 +667,65 @@ describe('Rent I pay — private to the paying user (DECISIONS #20)', () => {
     await assertFails(setDoc(doc(asOwnerA(), 'myRentals/x'), { id: 'x', userId: OWNER_B, landlordName: 'L', address: 'A', rentPaise: 1, startDate: '2026-01-01', dueDay: 1 }));
     await assertFails(updateDoc(doc(asOwnerA(), 'myRentals/r1'), { userId: OWNER_B }));
     await assertFails(updateDoc(doc(asOwnerA(), 'myRentPayments/p1'), { userId: OWNER_B }));
+  });
+});
+
+describe('tenant documents — owner-only photos (DECISIONS #22)', () => {
+  const meta = (over: Record<string, unknown> = {}) => ({
+    ownerId: OWNER_A,
+    tenancyId: 't1',
+    label: 'Aadhaar',
+    mimeType: 'image/jpeg',
+    sizeBytes: 1234,
+    createdAt: serverTimestamp(),
+    ...over,
+  });
+  const file = (over: Record<string, unknown> = {}) => ({ ownerId: OWNER_A, tenancyId: 't1', data: 'abcd', ...over });
+
+  beforeEach(async () => {
+    await seed();
+    await env.withSecurityRulesDisabled(async ctx => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenancies/tEnded'), { ownerId: OWNER_A, tenantUserId: null, status: 'ended' });
+      await setDoc(doc(db, 'tenancyDocuments/d1'), { ...meta(), createdAt: new Date() });
+      await setDoc(doc(db, 'tenancyDocumentFiles/d1'), file());
+    });
+  });
+
+  it('the owner can add, read and delete documents on their active tenancy', async () => {
+    const db = asOwnerA();
+    await assertSucceeds(setDoc(doc(db, 'tenancyDocuments/d2'), meta()));
+    await assertSucceeds(setDoc(doc(db, 'tenancyDocumentFiles/d2'), file()));
+    await assertSucceeds(getDocs(query(collection(db, 'tenancyDocuments'), where('ownerId', '==', OWNER_A), where('tenancyId', '==', 't1'))));
+    await assertSucceeds(getDoc(doc(db, 'tenancyDocumentFiles/d1')));
+    await assertSucceeds(deleteDoc(doc(db, 'tenancyDocumentFiles/d1')));
+    await assertSucceeds(deleteDoc(doc(db, 'tenancyDocuments/d1')));
+  });
+
+  it('nobody else — the tenant included — can read, edit or delete them', async () => {
+    for (const db of [asOwnerB(), asTenant(), asPublic()]) {
+      await assertFails(getDoc(doc(db, 'tenancyDocuments/d1')));
+      await assertFails(getDoc(doc(db, 'tenancyDocumentFiles/d1')));
+      await assertFails(deleteDoc(doc(db, 'tenancyDocumentFiles/d1')));
+    }
+    await assertFails(updateDoc(doc(asOwnerA(), 'tenancyDocuments/d1'), { label: 'Renamed' }));
+  });
+
+  it("can't be added to another owner's tenancy, an ended one, or for someone else", async () => {
+    const db = asOwnerA();
+    await assertFails(setDoc(doc(db, 'tenancyDocuments/x1'), meta({ tenancyId: 't2' })));
+    await assertFails(setDoc(doc(db, 'tenancyDocumentFiles/x1'), file({ tenancyId: 't2' })));
+    await assertFails(setDoc(doc(db, 'tenancyDocuments/x2'), meta({ tenancyId: 'tEnded' })));
+    await assertFails(setDoc(doc(db, 'tenancyDocuments/x3'), meta({ ownerId: OWNER_B })));
+  });
+
+  it('rejects oversized images, other file types and extra fields', async () => {
+    const db = asOwnerA();
+    await assertFails(setDoc(doc(db, 'tenancyDocumentFiles/big'), file({ data: 'a'.repeat(950001) })));
+    await assertSucceeds(setDoc(doc(db, 'tenancyDocumentFiles/max'), file({ data: 'a'.repeat(950000) })));
+    await assertFails(setDoc(doc(db, 'tenancyDocuments/pdf'), meta({ mimeType: 'application/pdf' })));
+    await assertFails(setDoc(doc(db, 'tenancyDocuments/extra'), meta({ tenantUserId: TENANT })));
+    await assertFails(setDoc(doc(db, 'tenancyDocuments/nolabel'), meta({ label: '' })));
   });
 });
 

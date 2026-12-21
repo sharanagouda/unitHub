@@ -477,3 +477,51 @@ full; status comes from `myRentMonths` (`src/domain/rent/myRent.ts`).
 Receipts reuse the standard rent-receipt layout (#19): the payer's own name
 as the tenant, the landlord's name and PAN, and the receipt number as the
 month's position in the rental.
+
+## 21. Move-out and voiding a payment on the free plan
+
+Without Cloud Functions, an owner couldn't end a tenancy (rent kept
+accruing after a tenant left) or correct a mistyped payment. On the free
+plan the client now makes the same writes as the `endTenancy` /
+`voidPayment` callables (`src/lib/freePlanActions.ts`), with the same
+checks. firestore.rules keeps payments' amounts and allocations immutable
+and allows only:
+
+- voiding, once: `voided: true` plus a non-empty `voidReason` and
+  `voidedBy == caller`, and nothing else changed;
+- stamping `accessExpiresAt` when the tenancy ends.
+
+No audit event is written on the free plan: `auditEvents` stay server-only
+so the owner can't fabricate one. The void fields on the payment itself
+record who voided it, when and why.
+
+Rent-period updates now also require the existing doc to be the caller's
+(`ownsExisting()`), closing a hole where any signed-in user could rewrite
+another owner's period into their own account.
+
+## 22. Tenant documents as compressed photos in Firestore
+
+Owners collect the tenant's ID proof, agreement and similar papers and want
+them in the app, with preview, download and share. The free plan has no
+Cloud Storage, so each document is a photo shrunk on the device (long edge
+≤ 1600 px, JPEG quality 0.6) and stored as base64 in Firestore. A Firestore
+doc is capped at 1 MiB, so photos whose base64 is over 950,000 characters
+(~700 KB) are refused, and firestore.rules enforces the same limit. A PDF or
+multi-page paper is added as one photo per page. There is a limit of 20
+documents per tenancy.
+
+Each document is two docs with the same id:
+
+- `tenancyDocuments` holds the metadata (label, size, createdAt). This is
+  what the list subscribes to.
+- `tenancyDocumentFiles` holds the image. It is read only when the document
+  is opened, so the list never downloads the images.
+
+Both are owner-only. The tenant can't see them. They can be created only on
+the owner's own *active* tenancy, can never be edited, and can be deleted at
+any time.
+
+Unlike rent records, the documents are not archived. They are deleted when
+the tenant moves out, both by `endTenancyDirect` and by the `endTenancy`
+callable. The deletion runs after the tenancy write, so a failure never
+blocks the move-out. Account deletion also sweeps both collections.

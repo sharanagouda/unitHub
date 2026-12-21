@@ -11,8 +11,9 @@ information the app stores, why, and how you can delete it.
 
 ## Information the app stores
 
-You enter all of this yourself. The app does not read your contacts, location,
-photos or any other data on your phone.
+You enter all of this yourself. The app does not read your contacts, location
+or any other data on your phone. It only uses the camera or a photo when you
+choose to add a tenant document.
 
 | What | Why |
 |---|---|
@@ -21,6 +22,7 @@ photos or any other data on your phone.
 | Your properties, floors, units and their addresses | To organise your rentals |
 | Your tenants' names, phone numbers, move-in dates, deposits and rent | To keep your rent records |
 | Rent payments, rent changes and expenses | To work out what is paid and pending |
+| Photos of tenant documents you add (for example ID proof or the rental agreement), compressed | So you can keep and share your tenants' papers. They are deleted automatically when the tenant moves out |
 | "Rent I pay" records: your landlord's name, phone, PAN and address, and your payments | To track rent you pay and create receipts |
 | App settings such as theme and rent collection mode | To remember your preferences |
 

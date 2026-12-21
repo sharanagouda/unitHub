@@ -38,6 +38,7 @@ import { OfflineBanner } from '@ui/components/OfflineBanner';
 import { Screen } from '@ui/components/Screen';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
+import { TenancyDocumentsCard } from './TenancyDocumentsCard';
 
 // Loose on purpose: LedgerScreen is registered in more than one tab's own
 // stack (Owner Home, Tenant Home, and eventually both Rent tabs), each with
@@ -358,6 +359,10 @@ export function LedgerView({
             </View>
           ) : null}
         </Card>
+
+        {viewerRole === 'owner' && uid && tenancy.status === 'active' ? (
+          <TenancyDocumentsCard tenancyId={tenancyId} ownerId={uid} />
+        ) : null}
 
         <View style={{ paddingTop: theme.spacing.md }}>
           {ledger.rows.length === 0 ? (

@@ -143,7 +143,10 @@ service cloud.firestore {
     // --- rent ------------------------------------------------------------
     match /rentPeriods/{periodId} {
       allow read: if ownsExisting() || isTenantOf(resource.data);
-      allow create, update: if ownsIncoming();
+      allow create: if ownsIncoming();
+      // ownsExisting too: an update must not move someone else's period
+      // into the caller's account.
+      allow update: if ownsExisting() && ownsIncoming();
       allow delete: if ownerDeletingAccount();
     }
 
@@ -151,9 +154,19 @@ service cloud.firestore {
       allow read: if ownsExisting() || isTenantOf(resource.data);
       allow create: if ownsIncoming();
 
-      // Rules 3 and 5: payments are immutable from the client. A correction is
-      // a server-written reversal plus an audit event, never an edit in place.
-      allow update: if false;
+      // Rules 3 and 5: amounts and allocations are immutable from the client.
+      // The only client edits (free plan, docs/DECISIONS.md #21) are:
+      //  - voiding it once, with a reason, stamped with the owner's uid;
+      //  - stamping accessExpiresAt when its tenancy ends (move-out).
+      allow update: if ownsExisting() && ownsIncoming() && (
+        (resource.data.get('voided', false) == false
+          && request.resource.data.voided == true
+          && request.resource.data.voidedBy == uid()
+          && request.resource.data.voidReason is string
+          && request.resource.data.voidReason.size() > 0
+          && changedKeys().hasOnly(['voided', 'voidedAt', 'voidReason', 'voidedBy']))
+        || changedKeys().hasOnly(['accessExpiresAt'])
+      );
       allow delete: if ownerDeletingAccount();
     }
 
@@ -188,6 +201,39 @@ service cloud.firestore {
     }
 
     // --- Rent I pay (docs/DECISIONS.md #20) --------------------------------
+    // Tenant document photos (docs/DECISIONS.md #22), owner-only. The
+    // metadata doc is what lists read; the compressed JPEG (base64) lives in
+    // tenancyDocumentFiles under the same id. Created only on the owner's
+    // own active tenancy (one get(), on create only), never edited, and
+    // deletable at any time — they're removed on move-out, unlike the
+    // archive-only rent records above. The size cap keeps a doc under
+    // Firestore's 1 MiB limit (~700 KB of JPEG).
+    function onOwnActiveTenancy() {
+      let t = get(/databases/$(database)/documents/tenancies/$(request.resource.data.tenancyId)).data;
+      return t.ownerId == uid() && t.status == 'active';
+    }
+    match /tenancyDocuments/{docId} {
+      allow read, delete: if ownsExisting();
+      allow create: if ownsIncoming()
+                    && request.resource.data.keys().hasOnly(['ownerId', 'tenancyId', 'label', 'mimeType', 'sizeBytes', 'createdAt'])
+                    && request.resource.data.label is string
+                    && request.resource.data.label.size() > 0
+                    && request.resource.data.label.size() <= 60
+                    && request.resource.data.mimeType == 'image/jpeg'
+                    && request.resource.data.sizeBytes is int
+                    && request.resource.data.createdAt == request.time
+                    && onOwnActiveTenancy();
+    }
+    match /tenancyDocumentFiles/{docId} {
+      allow read, delete: if ownsExisting();
+      allow create: if ownsIncoming()
+                    && request.resource.data.keys().hasOnly(['ownerId', 'tenancyId', 'data'])
+                    && request.resource.data.data is string
+                    && request.resource.data.data.size() > 0
+                    && request.resource.data.data.size() <= 950000
+                    && onOwnActiveTenancy();
+    }
+
     // The payer's own records of rent paid to some other landlord. Private:
     // only the user they belong to can see them, and `userId` can't move.
     match /myRentals/{rentalId} {

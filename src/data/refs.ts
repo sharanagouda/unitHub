@@ -35,6 +35,12 @@ import { propertyDocSchema, type PropertyDoc } from './schemas/property';
 import { repairDocSchema, type RepairDoc } from './schemas/repair';
 import { rentPeriodDocSchema, type RentPeriodDoc } from './schemas/rentPeriod';
 import { tenancyDocSchema, type TenancyDoc } from './schemas/tenancy';
+import {
+  tenancyDocumentFileSchema,
+  tenancyDocumentSchema,
+  type TenancyDocumentDoc,
+  type TenancyDocumentFileDoc,
+} from './schemas/tenancyDocument';
 import { unitDocSchema, type UnitDoc } from './schemas/unit';
 import { userDocSchema, type UserDoc } from './schemas/user';
 
@@ -286,3 +292,20 @@ export const myRentPaymentDocRef = (id: string): DocumentReference<MyRentPayment
 
 export const myRentPaymentsByUser = (userId: UserId): Query<MyRentPaymentDoc> =>
   query(myRentPaymentsCol(), where('userId', '==', userId));
+
+// --- tenancyDocuments (free-plan document photos, DECISIONS #22) ----------
+
+const tenancyDocumentsConverter = docConverter(tenancyDocumentSchema);
+const tenancyDocumentFilesConverter = docConverter(tenancyDocumentFileSchema);
+
+export const tenancyDocumentsCol = (): CollectionReference<TenancyDocumentDoc> =>
+  collection(firestoreDb(), 'tenancyDocuments').withConverter(tenancyDocumentsConverter);
+
+export const tenancyDocumentRef = (id: string): DocumentReference<TenancyDocumentDoc> => doc(tenancyDocumentsCol(), id);
+
+export const tenancyDocumentFileRef = (id: string): DocumentReference<TenancyDocumentFileDoc> =>
+  doc(collection(firestoreDb(), 'tenancyDocumentFiles').withConverter(tenancyDocumentFilesConverter), id);
+
+/** Owner-scoped (rules require ownerId to match) plus the tenancy. */
+export const tenancyDocumentsByTenancy = (tenancyId: TenancyId, ownerId: UserId): Query<TenancyDocumentDoc> =>
+  query(tenancyDocumentsCol(), where('ownerId', '==', ownerId), where('tenancyId', '==', tenancyId));

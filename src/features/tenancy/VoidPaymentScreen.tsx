@@ -1,6 +1,8 @@
 import { useState } from 'react';
 
 import { voidPayment } from '@lib/functions';
+import { voidPaymentDirect } from '@lib/freePlanActions';
+import { FREE_PLAN_MODE } from '@lib/plan';
 import { useTheme } from '@ui/ThemeProvider';
 import { KeyboardAwareScrollView } from '@ui/components/KeyboardAwareScrollView';
 import { Screen } from '@ui/components/Screen';
@@ -33,7 +35,8 @@ export function VoidPaymentScreen({ route, navigation }: Props) {
     setSaving(true);
     setError(null);
     try {
-      await voidPayment({ paymentId: route.params.paymentId, reason: reason.trim() });
+      if (FREE_PLAN_MODE) await voidPaymentDirect(route.params.paymentId, reason);
+      else await voidPayment({ paymentId: route.params.paymentId, reason: reason.trim() });
       navigation.goBack();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not void this payment. Try again.');

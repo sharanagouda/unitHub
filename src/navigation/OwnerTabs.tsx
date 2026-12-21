@@ -84,8 +84,8 @@ function HomeStackNavigator({ uid }: { uid: string }) {
           <LedgerView
             tenancyId={props.route.params.tenancyId}
             onRecordPayment={() => props.navigation.navigate('RecordPayment', { tenancyId: props.route.params.tenancyId })}
-            // Move-out and voiding are callables — hidden in free-plan mode.
-            {...(FREE_PLAN_MODE ? {} : ledgerCallableActions(props.navigation, props.route.params.tenancyId))}
+            // Move-out and voiding: callables, or direct writes on the free plan (lib/freePlanActions).
+            {...ledgerCallableActions(props.navigation, props.route.params.tenancyId)}
             onEditTenant={() => props.navigation.navigate('EditTenant', { tenancyId: props.route.params.tenancyId })}
             onAddRentChange={() => props.navigation.navigate('AddRentChange', { tenancyId: props.route.params.tenancyId })}
           />
@@ -119,8 +119,8 @@ function RentStackNavigator({ uid }: { uid: string }) {
           <LedgerView
             tenancyId={props.route.params.tenancyId}
             onRecordPayment={() => props.navigation.navigate('RecordPayment', { tenancyId: props.route.params.tenancyId })}
-            // Move-out and voiding are callables — hidden in free-plan mode.
-            {...(FREE_PLAN_MODE ? {} : ledgerCallableActions(props.navigation, props.route.params.tenancyId))}
+            // Move-out and voiding: callables, or direct writes on the free plan (lib/freePlanActions).
+            {...ledgerCallableActions(props.navigation, props.route.params.tenancyId)}
             onEditTenant={() => props.navigation.navigate('EditTenant', { tenancyId: props.route.params.tenancyId })}
             onAddRentChange={() => props.navigation.navigate('AddRentChange', { tenancyId: props.route.params.tenancyId })}
           />

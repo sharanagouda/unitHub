@@ -10,6 +10,8 @@ import { authInstance } from './auth';
  *  rent history while that history still exists elsewhere. Same set as
  *  functions/src/logic/deleteAccount.ts's OWNER_COLLECTIONS. */
 export const OWNER_COLLECTIONS = [
+  'tenancyDocumentFiles',
+  'tenancyDocuments',
   'rentPayments',
   'rentPeriods',
   'auditEvents',

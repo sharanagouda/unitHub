@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Dimensions, Image, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { ReactNativeZoomableView } from '@openspacelabs/react-native-zoomable-view';
 import { useTheme } from '../ThemeProvider';
@@ -9,6 +9,10 @@ interface Props {
   initialIndex: number;
   visible: boolean;
   onClose: () => void;
+  /** Optional buttons under the image (e.g. Share / Delete). */
+  actions?: ReactNode;
+  /** Header text instead of "1 / N". */
+  title?: string;
 }
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
@@ -21,7 +25,7 @@ const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
  * callers with more than one photo (a repair's photoUrls) get swiping
  * between them for free, not just a single-image viewer.
  */
-export function ZoomableImageViewer({ uris, initialIndex, visible, onClose }: Props) {
+export function ZoomableImageViewer({ uris, initialIndex, visible, onClose, actions, title }: Props) {
   const theme = useTheme();
   const [index, setIndex] = useState(initialIndex);
 
@@ -39,7 +43,7 @@ export function ZoomableImageViewer({ uris, initialIndex, visible, onClose }: Pr
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={[styles.overlay, { backgroundColor: theme.colors.background }]}>
         <View style={[styles.header, { paddingHorizontal: theme.spacing.lg, paddingTop: theme.spacing.xl }]}>
-          <ThemedText variant="subtitle">{`${safeIndex + 1} / ${uris.length}`}</ThemedText>
+          <ThemedText variant="subtitle">{title ?? `${safeIndex + 1} / ${uris.length}`}</ThemedText>
           <Pressable onPress={onClose} hitSlop={12}>
             <ThemedText variant="label" style={{ color: theme.colors.primary }}>
               ✕ Close
@@ -82,6 +86,9 @@ export function ZoomableImageViewer({ uris, initialIndex, visible, onClose }: Pr
               </ThemedText>
             </Pressable>
           </View>
+        ) : null}
+        {actions ? (
+          <View style={{ paddingHorizontal: theme.spacing.lg, paddingBottom: theme.spacing.xl }}>{actions}</View>
         ) : null}
       </View>
     </Modal>

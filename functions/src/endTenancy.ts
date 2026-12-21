@@ -73,5 +73,15 @@ export const endTenancy = onCall<EndTenancyData>(CALLABLE_OPTIONS, async request
   batch.update(tenancyRef, { status: 'ended', moveOutDate, accessExpiresAt });
   await batch.commit();
 
+  // The tenant's document photos aren't kept past move-out (DECISIONS #22).
+  for (const name of ['tenancyDocumentFiles', 'tenancyDocuments']) {
+    const snap = await db.collection(name).where('ownerId', '==', uid).where('tenancyId', '==', tenancyId).get();
+    for (let i = 0; i < snap.docs.length; i += 400) {
+      const del = db.batch();
+      for (const doc of snap.docs.slice(i, i + 400)) del.delete(doc.ref);
+      await del.commit();
+    }
+  }
+
   return { tenancyId };
 });

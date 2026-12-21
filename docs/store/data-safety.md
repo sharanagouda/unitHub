@@ -19,8 +19,12 @@
 | Personal info → Address | Yes | No | Required (property address) | App functionality |
 | Personal info → Other info (PAN) | Yes | No | Optional | App functionality |
 | Financial info → Other financial info (rent, payments, expenses) | Yes | No | Required | App functionality |
+| Photos and videos → Photos (tenant document photos the owner takes or picks) | Yes | No | Optional | App functionality |
 | App info and performance | No | — | — | — |
 | Device or other IDs | No* | — | — | — |
+
+Photos are only the ones the owner chooses to add as tenant documents; the app
+never scans the gallery. They are deleted when the tenant moves out.
 
 For every type: "Processed ephemerally?" No. "Is this data required?" as in the table.
 
@@ -28,7 +32,7 @@ For every type: "Processed ephemerally?" No. "Is this data required?" as in the 
 against the user. If the console asks about them, declare "Device or other IDs
 → Collected, App functionality / Fraud prevention, security".
 
-Not collected: location, contacts, photos/videos, audio, files, calendar, health,
+Not collected: location, contacts, videos, audio, files, calendar, health,
 messages, web history, app activity or analytics.
 
 ## Other declarations

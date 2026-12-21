@@ -2,6 +2,8 @@ import { useState } from 'react';
 
 import { todayIST } from '@domain/dates';
 import { endTenancy } from '@lib/functions';
+import { endTenancyDirect } from '@lib/freePlanActions';
+import { FREE_PLAN_MODE } from '@lib/plan';
 import { useTheme } from '@ui/ThemeProvider';
 import { KeyboardAwareScrollView } from '@ui/components/KeyboardAwareScrollView';
 import { Screen } from '@ui/components/Screen';
@@ -36,7 +38,8 @@ export function MoveOutScreen({ route, navigation }: Props) {
     setSaving(true);
     setError(null);
     try {
-      await endTenancy({ tenancyId: route.params.tenancyId, moveOutDate });
+      if (FREE_PLAN_MODE) await endTenancyDirect(route.params.tenancyId, moveOutDate);
+      else await endTenancy({ tenancyId: route.params.tenancyId, moveOutDate });
       navigation.goBack();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not end the tenancy. Try again.');

@@ -52,5 +52,6 @@ module.exports = {
   // throw and to be inspectable via toHaveBeenCalledWith(expect.anything()).
   Timestamp: {
     fromDate: jest.fn(date => ({ __mockTimestamp: true, toDate: () => date })),
+    fromMillis: jest.fn(ms => ({ __mockTimestamp: true, toDate: () => new Date(ms) })),
   },
 };

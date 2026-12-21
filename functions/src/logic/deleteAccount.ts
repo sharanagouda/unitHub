@@ -28,6 +28,8 @@ export const OWNER_COLLECTIONS = [
   'expenses',
   'repairs',
   'listings',
+  'tenancyDocumentFiles',
+  'tenancyDocuments',
 ] as const;
 
 /** Root collections where a tenant is linked by `tenantUserId` on someone
