@@ -1,0 +1,45 @@
+# Play Console answers — UnitHub (free-plan build)
+
+## Data safety
+
+**Does your app collect or share any of the required user data types?** Yes
+
+**Is all of the user data collected by your app encrypted in transit?** Yes
+
+**Do you provide a way for users to request that their data is deleted?** Yes
+(in the app, and via the account-deletion web page)
+
+### Data types — all "Collected", none "Shared"
+
+| Category → type | Collected | Shared | Optional? | Purpose |
+|---|---|---|---|---|
+| Personal info → Name | Yes | No | Optional | App functionality |
+| Personal info → Email address | Yes | No | Required | App functionality, Account management |
+| Personal info → Phone number | Yes | No | Optional | App functionality |
+| Personal info → Address | Yes | No | Required (property address) | App functionality |
+| Personal info → Other info (PAN) | Yes | No | Optional | App functionality |
+| Financial info → Other financial info (rent, payments, expenses) | Yes | No | Required | App functionality |
+| App info and performance | No | — | — | — |
+| Device or other IDs | No* | — | — | — |
+
+For every type: "Processed ephemerally?" No. "Is this data required?" as in the table.
+
+\* App Check / Play Integrity tokens prove the app is genuine but aren't stored
+against the user. If the console asks about them, declare "Device or other IDs
+→ Collected, App functionality / Fraud prevention, security".
+
+Not collected: location, contacts, photos/videos, audio, files, calendar, health,
+messages, web history, app activity or analytics.
+
+## Other declarations
+- **Content rating questionnaire:** Utility/productivity; no violence, sexual
+  content, gambling, user-to-user chat, or location sharing → expect "Everyone"
+  or "3+"
+- **Target audience:** 18 and over
+- **Ads:** No ads
+- **Government app:** No · **Financial features:** No loans, banking or
+  payments processed in the app (it only records payments made elsewhere)
+- **Health:** No
+- **Account deletion URL:** the hosted account-deletion page
+- **App access:** "All or some functionality is restricted" → give Google a
+  test account (email + password) with sample data

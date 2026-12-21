@@ -1,0 +1,21 @@
+# Sign-in / recovery screens use a top bar with a back arrow, not a
+# "Back" button (dev build — full mode, so recovery is available).
+appId: com.unithub.app
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- extendedWaitUntil:
+    visible: "Welcome to UnitHub"
+    timeout: 60000
+
+- tapOn: "Already have an owner account\\? Recover it"
+- assertVisible: "Recover your account"
+# "Back" now matches only the arrow's accessibility label.
+- tapOn: "Back"
+- assertVisible: "Welcome to UnitHub"
+
+- tapOn: "I'm an Owner"
+- assertVisible: "Secure your account"
+- tapOn: "Back"
+- assertVisible: "Welcome to UnitHub"

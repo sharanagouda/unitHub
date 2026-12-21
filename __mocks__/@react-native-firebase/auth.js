@@ -16,6 +16,7 @@ module.exports = {
   signInWithCustomToken: jest.fn(() => Promise.resolve({ user: { uid: 'custom-token-user' } })),
   signOut: jest.fn(() => Promise.resolve()),
   deleteUser: jest.fn(() => Promise.resolve()),
+  reauthenticateWithCredential: jest.fn(() => Promise.resolve({ user: { uid: 'email-user' } })),
   linkWithCredential: jest.fn(() => Promise.resolve({ user: { uid: 'anon-user' } })),
   signInWithEmailAndPassword: jest.fn(() => Promise.resolve({ user: { uid: 'email-user' } })),
   sendPasswordResetEmail: jest.fn(() => Promise.resolve()),

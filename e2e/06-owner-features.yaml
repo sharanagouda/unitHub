@@ -1,0 +1,90 @@
+# Owner features added for v1: rent-collection setting, Rent list caption,
+# Excel report, phone popup, receipt share, PAN, theme + tab bar.
+appId: com.unithub.app
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- extendedWaitUntil:
+    visible: "Welcome to UnitHub"
+    timeout: 60000
+- runFlow:
+    file: devSignIn.yaml
+    env:
+      LABEL: "owner-demo"
+- extendedWaitUntil:
+    visible: "Home"
+    timeout: 30000
+
+# --- More: rent collection defaults to "after the month", PAN saves ---
+- tapOn: "More"
+- assertVisible: "Rent collected"
+- assertVisible: "After month"
+- assertVisible: ".*November's rent is collected in December.*"
+- tapOn: "Edit pan \\(optional\\)"
+- inputText: "abcde1234f"
+- assertVisible: "ABCDE1234F"
+- tapOn: "Save pan \\(optional\\)"
+- extendedWaitUntil:
+    visible: "ABCDE1234F"
+    timeout: 10000
+- takeScreenshot: shots/06-more
+
+# --- Rent list: caption names the month being collected ---
+- tapOn: "Rent"
+- extendedWaitUntil:
+    visible: "Collecting .* rent \\(after the month\\)"
+    timeout: 20000
+- takeScreenshot: shots/06-rent-after-month
+
+# Switch to "In advance" and back — the caption follows.
+- tapOn: "More"
+- tapOn: "In advance"
+- tapOn: "Rent"
+- assertVisible: "Collecting .* rent \\(in advance\\)"
+- tapOn: "More"
+- tapOn: "After month"
+
+# --- Excel report ---
+- tapOn: "Rent"
+- tapOn: "Download Excel"
+- assertVisible: "Download rent report"
+- tapOn: "Last month"
+- assertVisible:
+    text: "Download Excel"
+    enabled: true
+- tapOn:
+    text: "Download Excel"
+    index: 0
+- extendedWaitUntil:
+    visible: ".*(Share|Drive|Files|Gmail|Copy).*"
+    timeout: 20000
+- takeScreenshot: shots/06-excel-share
+- back
+- back
+
+# --- Ledger: phone popup shows name + number, 3 buttons ---
+- tapOn: "Ravi Kumar.*"
+- tapOn: "\\+91 90000 00002"
+- assertVisible: "Ravi Kumar"
+- assertVisible: "Call"
+- assertVisible: "Copy / Share"
+- assertVisible: "Cancel"
+- takeScreenshot: shots/06-phone-popup
+- tapOn: "Cancel"
+
+# --- Receipt share from a paid month ---
+# The share icon has no text; the Ledger's first paid period is the
+# receipt target. A paid month opens the share sheet with a PDF.
+- scrollUntilVisible:
+    element: "Paid.*"
+    direction: DOWN
+- takeScreenshot: shots/06-ledger
+- back
+
+# --- Dark theme: tab bar + nav bar follow ---
+- tapOn: "More"
+- tapOn: "Dark"
+- takeScreenshot: shots/06-dark
+- tapOn: "System"
+- runFlow: signOut.yaml

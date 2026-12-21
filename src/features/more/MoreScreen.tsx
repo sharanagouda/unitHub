@@ -9,7 +9,7 @@ import { DEFAULT_RENT_COLLECTION, type RentCollection } from '@domain/rent/colle
 import { SegmentedControl } from '@ui/components/SegmentedControl';
 import { useDoc } from '@data/hooks/useDoc';
 import { authInstance } from '@lib/auth';
-import { formatIndianPhone } from '@lib/authErrors';
+import { formatIndianPhone, friendlyAuthError } from '@lib/authErrors';
 import { deleteAccount } from '@lib/functions';
 import { FREE_PLAN_MODE } from '@lib/plan';
 import { selfDeleteAccount } from '@lib/selfDeleteAccount';
@@ -18,6 +18,7 @@ import { EditableField } from '@ui/components/EditableField';
 import { KeyboardAwareScrollView } from '@ui/components/KeyboardAwareScrollView';
 import { Screen } from '@ui/components/Screen';
 import { ThemedButton } from '@ui/components/ThemedButton';
+import { TextField } from '@ui/components/TextField';
 import { ThemedText } from '@ui/components/ThemedText';
 import { ThemeToggle } from '@ui/components/ThemeToggle';
 
@@ -58,6 +59,9 @@ export function MoreScreen({ canSwitchRole, switchRoleLabel, onSwitchRole, extra
 
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  // Email accounts (free plan) confirm with their password before deleting.
+  const [askPassword, setAskPassword] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
 
   // userDoc.phone is the contact number shown to tenants ("call owner");
   // a phone-verified sign-in (dormant) is the fallback if nothing's saved.
@@ -79,7 +83,7 @@ export function MoreScreen({ canSwitchRole, switchRoleLabel, onSwitchRole, extra
       if (FREE_PLAN_MODE) {
         // No callable on the free plan — the client deletes its own data
         // under firestore.rules' deletionRequested gate, then signs out.
-        await selfDeleteAccount();
+        await selfDeleteAccount(deletePassword || undefined);
       } else {
         await deleteAccount();
         // The Auth user no longer exists server-side; signing out locally
@@ -87,10 +91,12 @@ export function MoreScreen({ canSwitchRole, switchRoleLabel, onSwitchRole, extra
         await signOut(authInstance()).catch(() => {});
       }
     } catch (err) {
-      setDeleteError(err instanceof Error ? err.message : 'Could not delete your account. Try again.');
+      setDeleteError(friendlyAuthError(err, err instanceof Error ? err.message : 'Could not delete your account. Try again.'));
       setDeleting(false);
     }
   }
+
+  const needsPassword = FREE_PLAN_MODE && !!user?.email;
 
   function confirmDeleteAccount() {
     Alert.alert(
@@ -100,7 +106,18 @@ export function MoreScreen({ canSwitchRole, switchRoleLabel, onSwitchRole, extra
         : 'This permanently deletes your account, your personal expenses and the issues you reported. Your landlord keeps their own rent records. This cannot be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete', style: 'destructive', onPress: doDeleteAccount },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            if (needsPassword) {
+              setDeleteError(null);
+              setAskPassword(true);
+            } else {
+              doDeleteAccount();
+            }
+          },
+        },
       ],
     );
   }
@@ -204,9 +221,40 @@ export function MoreScreen({ canSwitchRole, switchRoleLabel, onSwitchRole, extra
           <ThemedButton title="Sign out" onPress={() => signOut(authInstance())} variant="danger" disabled={deleting} />
         </View>
 
+        {askPassword ? (
+          <View style={{ marginTop: theme.spacing.lg }}>
+            <TextField
+              label="Enter your password to confirm"
+              value={deletePassword}
+              onChangeText={setDeletePassword}
+              secureTextEntry
+              autoCapitalize="none"
+              autoComplete="current-password"
+            />
+            <View style={{ gap: theme.spacing.sm }}>
+              <ThemedButton
+                title={deleting ? 'Deleting account…' : 'Delete my account permanently'}
+                onPress={doDeleteAccount}
+                variant="danger"
+                disabled={deleting || deletePassword.length === 0}
+              />
+              <ThemedButton
+                title="Cancel"
+                onPress={() => {
+                  setAskPassword(false);
+                  setDeletePassword('');
+                  setDeleteError(null);
+                }}
+                variant="secondary"
+                disabled={deleting}
+              />
+            </View>
+          </View>
+        ) : null}
+
         <Pressable
           onPress={confirmDeleteAccount}
-          disabled={deleting}
+          disabled={deleting || askPassword}
           hitSlop={8}
           style={[styles.deleteLink, { marginTop: theme.spacing.lg }]}
         >

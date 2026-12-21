@@ -1,8 +1,8 @@
-import { deleteUser, getAuth, signOut } from '@react-native-firebase/auth';
+import { deleteUser, getAuth, reauthenticateWithCredential, signOut } from '@react-native-firebase/auth';
 import { getDocs, updateDoc, where, writeBatch } from '@react-native-firebase/firestore';
 import { OWNER_COLLECTIONS, selfDeleteAccount } from '@lib/selfDeleteAccount';
 
-const fakeAuth = { currentUser: { uid: 'owner1' } as { uid: string } | null };
+const fakeAuth = { currentUser: { uid: 'owner1' } as { uid: string; email?: string } | null };
 jest.mocked(getAuth).mockReturnValue(fakeAuth as unknown as ReturnType<typeof getAuth>);
 
 type Batch = { delete: jest.Mock; commit: jest.Mock };
@@ -91,5 +91,42 @@ describe('selfDeleteAccount (free-plan account deletion)', () => {
     fakeAuth.currentUser = null;
     await expect(selfDeleteAccount()).rejects.toThrow('Not signed in.');
     expect(updateDoc).not.toHaveBeenCalled();
+  });
+
+  describe('email account', () => {
+    beforeEach(() => {
+      fakeAuth.currentUser = { uid: 'owner1', email: 'me@example.com' };
+    });
+
+    it('refuses without a password, touching nothing', async () => {
+      await expect(selfDeleteAccount()).rejects.toThrow('Enter your password');
+      expect(updateDoc).not.toHaveBeenCalled();
+    });
+
+    it('checks the password before deleting anything; a wrong one changes nothing', async () => {
+      jest.mocked(reauthenticateWithCredential).mockRejectedValueOnce(Object.assign(new Error('x'), { code: 'auth/wrong-password' }));
+      await expect(selfDeleteAccount('nope')).rejects.toMatchObject({ code: 'auth/wrong-password' });
+      expect(updateDoc).not.toHaveBeenCalled();
+      expect(deleteUser).not.toHaveBeenCalled();
+    });
+
+    it('re-authenticates, deletes the data, then must delete the login', async () => {
+      docsPerQuery(0);
+      trackBatches();
+      await selfDeleteAccount('secret1');
+      expect(reauthenticateWithCredential).toHaveBeenCalledWith(
+        fakeAuth.currentUser,
+        expect.objectContaining({ email: 'me@example.com', password: 'secret1' }),
+      );
+      expect(deleteUser).toHaveBeenCalled();
+      expect(signOut).toHaveBeenCalled();
+    });
+
+    it('surfaces a login-deletion failure instead of hiding it', async () => {
+      docsPerQuery(0);
+      trackBatches();
+      jest.mocked(deleteUser).mockRejectedValueOnce(new Error('boom'));
+      await expect(selfDeleteAccount('secret1')).rejects.toThrow('boom');
+    });
   });
 });

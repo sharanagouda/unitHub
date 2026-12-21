@@ -1,0 +1,72 @@
+# "Rent I pay": add a rental, record a payment, see the month marked paid.
+appId: com.unithub.app
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- extendedWaitUntil:
+    visible: "Welcome to UnitHub"
+    timeout: 60000
+- runFlow:
+    file: devSignIn.yaml
+    env:
+      LABEL: "owner-demo"
+- extendedWaitUntil:
+    visible: "Home"
+    timeout: 30000
+
+- tapOn: "More"
+- scrollUntilVisible:
+    element: "Rent I pay"
+    direction: DOWN
+- tapOn: "Rent I pay"
+- assertVisible: "No rentals yet"
+- tapOn: "\\+ Add a rental"
+
+- tapOn: "P Saraswathamma"          # placeholder of "Landlord name"
+- inputText: "Test Landlord"
+- tapOn: "ABCDE1234F"               # placeholder of "Landlord PAN (optional)"
+- inputText: "PQRST6789K"
+- tapOn: "749, Sainagar road, Bangalore 562107"
+- inputText: "12 MG Road, Bengaluru"
+- tapOn: "7000"
+- inputText: "15000"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Add rental"
+    direction: DOWN
+- tapOn: "Add rental"
+
+- extendedWaitUntil:
+    visible: "Test Landlord"
+    timeout: 15000
+- assertVisible: ".*₹15,000/month.*"
+- assertVisible: "Pending"
+- takeScreenshot: shots/07-rentals
+
+- tapOn: "Test Landlord"
+- assertVisible: "PAN: PQRST6789K"
+- tapOn: "Record payment"
+- assertVisible: "For month"
+- scrollUntilVisible:
+    element: "Save payment"
+    direction: DOWN
+- tapOn: "Save payment"
+- extendedWaitUntil:
+    visible: "Paid ✓"
+    timeout: 15000
+- assertVisible: "All paid up"
+- takeScreenshot: shots/07-rental-paid
+
+# Clean up so the flow can be re-run.
+- tapOn: "Edit rental"
+- scrollUntilVisible:
+    element: "Delete rental"
+    direction: DOWN
+- tapOn: "Delete rental"
+- tapOn: "Delete"
+- extendedWaitUntil:
+    visible: "No rentals yet"
+    timeout: 15000
+- back
+- runFlow: signOut.yaml

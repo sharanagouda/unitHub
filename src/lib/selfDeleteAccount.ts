@@ -1,4 +1,4 @@
-import { deleteUser, signOut } from '@react-native-firebase/auth';
+import { EmailAuthProvider, deleteUser, reauthenticateWithCredential, signOut } from '@react-native-firebase/auth';
 import { collection, getDocs, query, updateDoc, where, writeBatch } from '@react-native-firebase/firestore';
 import { asUserId } from '@domain/ids';
 import { firestoreDb } from '@data/firestore';
@@ -37,16 +37,23 @@ const BATCH_SIZE = 400;
  *     allows these hard deletes after that.
  *  2. Delete the data, then the user doc itself (last: the rules check
  *     the flag on it).
- *  3. Delete the Auth user. An anonymous account can't re-authenticate,
- *     so if Firebase demands a recent sign-in this is skipped — the
+ *  3. Delete the Auth user. An email account must pass `password`: it is
+ *     checked first (re-authentication), before anything is deleted, so a
+ *     wrong password changes nothing and the login can't be left behind
+ *     after its data is gone. An anonymous account can't re-authenticate,
+ *     so if Firebase demands a recent sign-in there it's skipped — that
  *     orphaned anonymous login holds no data and no personal details.
  *  4. Sign out, so a fresh anonymous session starts at the role choice.
  *
  * Every step is idempotent, so an interrupted run can just be retried.
  */
-export async function selfDeleteAccount(): Promise<void> {
+export async function selfDeleteAccount(password?: string): Promise<void> {
   const user = authInstance().currentUser;
   if (!user) throw new Error('Not signed in.');
+  if (user.email) {
+    if (!password) throw new Error('Enter your password to delete your account.');
+    await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, password));
+  }
   const uid = user.uid;
   const db = firestoreDb();
   const userRef = userDocRef(asUserId(uid));
@@ -75,10 +82,14 @@ export async function selfDeleteAccount(): Promise<void> {
   last.delete(userRef);
   await last.commit();
 
-  try {
-    await deleteUser(user);
-  } catch {
-    // e.g. auth/requires-recent-login — see step 3 above.
+  if (user.email) {
+    await deleteUser(user); // just re-authenticated, so this must succeed
+  } else {
+    try {
+      await deleteUser(user);
+    } catch {
+      // e.g. auth/requires-recent-login on an anonymous account — step 3.
+    }
   }
   await signOut(authInstance()).catch(() => {});
 }

@@ -101,8 +101,10 @@ android {
         applicationId "com.unithub.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // Bump VERSION_CODE (android/gradle.properties) for every Play upload;
+        // the version name comes from package.json (also shown in More).
+        versionCode VERSION_CODE.toInteger()
+        versionName new groovy.json.JsonSlurper().parse(file("../../package.json")).version
     }
     signingConfigs {
         debug {
