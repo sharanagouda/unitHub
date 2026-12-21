@@ -29,6 +29,11 @@ choose to add a tenant document.
 If you add a tenant's details, you are responsible for having their permission
 to do so.
 
+If the app crashes or hits an unexpected error, Firebase Crashlytics sends a
+crash report: the technical error details, your phone model and Android version,
+and a random account id. It never includes your name, email, phone number, PAN
+or rent records. We use these reports only to fix bugs.
+
 The app also uses Firebase App Check, which checks that requests come from a
 genuine copy of the app on a genuine device. It does not identify you.
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { onSnapshot, type DocumentData, type DocumentReference } from '@react-native-firebase/firestore';
+import { reportError } from '@lib/crashReporting';
 
 export interface DocState<T> {
   data: T | null;
@@ -51,6 +52,7 @@ export function useDoc<T extends DocumentData>(ref: DocumentReference<T> | null)
             fromCache: snapshot.metadata.fromCache,
           });
         } catch (err) {
+          reportError(err, 'unreadable doc');
           setState({
             data: null,
             loading: false,

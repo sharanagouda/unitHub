@@ -9,6 +9,7 @@ import {
 import { useEffect } from 'react';
 import { updateDoc } from '@react-native-firebase/firestore';
 import { setNavigationBarStyle } from '@lib/systemBars';
+import { setCrashUser } from '@lib/crashReporting';
 import { EmailAccountScreen } from '@features/auth/EmailAccountScreen';
 import { RoleSelectScreen } from '@features/auth/RoleSelectScreen';
 import { asUserId } from '@domain/ids';
@@ -52,6 +53,12 @@ export function RootNavigator() {
   const theme = useTheme();
   const { user, initializing, signInError } = useAuthUser();
   const bootstrap = useAuthBootstrap(user);
+
+  // Crash reports grouped by account (a random uid — no personal data).
+  const uid = user?.uid ?? null;
+  useEffect(() => {
+    setCrashUser(uid);
+  }, [uid]);
 
   let content;
   if (initializing) {

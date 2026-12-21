@@ -20,7 +20,8 @@
 | Personal info → Other info (PAN) | Yes | No | Optional | App functionality |
 | Financial info → Other financial info (rent, payments, expenses) | Yes | No | Required | App functionality |
 | Photos and videos → Photos (tenant document photos the owner takes or picks) | Yes | No | Optional | App functionality |
-| App info and performance | No | — | — | — |
+| App info and performance → Crash logs | Yes | No | Required | Analytics (app stability) |
+| App info and performance → Diagnostics | Yes | No | Required | Analytics (app stability) |
 | Device or other IDs | No* | — | — | — |
 
 Photos are only the ones the owner chooses to add as tenant documents; the app
@@ -32,8 +33,11 @@ For every type: "Processed ephemerally?" No. "Is this data required?" as in the 
 against the user. If the console asks about them, declare "Device or other IDs
 → Collected, App functionality / Fraud prevention, security".
 
+Crash logs and diagnostics come from Firebase Crashlytics: stack traces, device
+model, OS version and a random account id. No name, email, phone or PAN.
+
 Not collected: location, contacts, videos, audio, files, calendar, health,
-messages, web history, app activity or analytics.
+messages, web history or app activity.
 
 ## Other declarations
 - **Content rating questionnaire:** Utility/productivity; no violence, sexual

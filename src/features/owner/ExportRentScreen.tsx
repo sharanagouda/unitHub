@@ -5,6 +5,7 @@ import { asUserId } from '@domain/ids';
 import { buildRentReport } from '@domain/export/rentReport';
 import { propertiesByOwner, rentPaymentsByOwner, rentPeriodsByOwner, tenanciesByOwner, unitsByOwner } from '@data/refs';
 import { useCollection } from '@data/hooks/useCollection';
+import { reportError } from '@lib/crashReporting';
 import { shareXlsx } from '@lib/xlsx';
 import { useTheme } from '@ui/ThemeProvider';
 import { DateField } from '@ui/components/DateField';
@@ -88,6 +89,7 @@ export function ExportRentScreen({ uid }: Props) {
       });
       await shareXlsx({ sheets, filename: `UnitHub-rent-${from}-to-${to}`, title: 'Rent report' });
     } catch (err) {
+      reportError(err, 'excel export');
       setError(err instanceof Error ? err.message : 'Could not create the Excel file. Try again.');
     } finally {
       setExporting(false);

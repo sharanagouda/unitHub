@@ -14,6 +14,7 @@ import {
 import { floorDocRef, propertyDocRef, tenanciesByOwner, unitDocRef, userDocRef } from '@data/refs';
 import { useCollection } from '@data/hooks/useCollection';
 import { useDoc } from '@data/hooks/useDoc';
+import { reportError } from '@lib/crashReporting';
 import { formatIndianPhone } from '@lib/authErrors';
 import { useTheme } from '@ui/ThemeProvider';
 import { sanitizeDigits } from '@ui/sanitizeInput';
@@ -125,7 +126,8 @@ export function ShareVacancyScreen({ route, uid }: Props) {
         ...(photos.length > 0 ? { urls: photos.map(p => p.uri), type: 'image/*' } : {}),
         failOnCancel: false,
       });
-    } catch {
+    } catch (err) {
+      reportError(err, 'share vacancy');
       setError('Could not open the share sheet. Try again.');
     }
   }

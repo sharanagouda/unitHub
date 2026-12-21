@@ -525,3 +525,23 @@ Unlike rent records, the documents are not archived. They are deleted when
 the tenant moves out, both by `endTenancyDirect` and by the `endTenancy`
 callable. The deletion runs after the tenancy write, so a failure never
 blocks the move-out. Account deletion also sweeps both collections.
+
+## 23. Crash reporting with Firebase Crashlytics
+
+Crashlytics is free on the Spark plan, so it was added before launch, to see
+crashes on real phones.
+
+- **Scope:** release builds only. `firebase.json` sets
+  `crashlytics_debug_enabled: false`, and `src/lib/crashReporting.ts`
+  does nothing under `__DEV__`.
+- **What it captures:**
+  - native crashes and uncaught JS errors, automatically;
+  - render errors, through a root `ErrorBoundary`, which also shows a "Something
+    went wrong" screen instead of a blank one;
+  - handled-but-unexpected failures, as non-fatal reports through
+    `reportError`. These are: documents that fail their schema, and receipt,
+    Excel and share-sheet failures.
+- **Privacy:** reports carry only the Firebase uid, which is random, so one
+  user's crashes can be grouped. They never carry a name, email, phone, PAN or
+  rent data, and `reportError` contexts are fixed strings. The privacy policy
+  and the Data safety answers declare crash logs and diagnostics.

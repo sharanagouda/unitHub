@@ -24,6 +24,7 @@ import {
 import { ensureRentPeriods } from '@data/ensureRentPeriods';
 import { useCollection } from '@data/hooks/useCollection';
 import { useDoc } from '@data/hooks/useDoc';
+import { reportError } from '@lib/crashReporting';
 import { authInstance } from '@lib/auth';
 import { formatIndianPhone } from '@lib/authErrors';
 import { promptCallOrShare } from '@lib/phoneActions';
@@ -252,9 +253,11 @@ export function LedgerView({
     try {
       const { filePath } = await generatePDF({ html, fileName: `rent-receipt-${row.period.key}`, base64: false });
       await RNShare.open({ url: `file://${filePath}`, type: 'application/pdf', failOnCancel: false });
-    } catch {
-      // Swallow, same as handleExport's .catch(() => {}) — a cancelled
-      // share or a PDF/share hiccup should never surface as a crash.
+    } catch (err) {
+      // failOnCancel: false — a cancelled share doesn't land here, so this
+      // is a real failure (PDF generation or the share sheet itself).
+      reportError(err, 'rent receipt pdf');
+      Alert.alert('Could not create the receipt', 'Please try again.');
     }
   }
 

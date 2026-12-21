@@ -12,6 +12,7 @@ import { myRentMonths, myRentReceiptInput, type MyRentMonth } from '@domain/rent
 import { myRentalDocRef, myRentPaymentDocRef, myRentPaymentsByUser, userDocRef } from '@data/refs';
 import { useCollection } from '@data/hooks/useCollection';
 import { useDoc } from '@data/hooks/useDoc';
+import { reportError } from '@lib/crashReporting';
 import { formatIndianPhone } from '@lib/authErrors';
 import { promptCallOrShare } from '@lib/phoneActions';
 import { CenteredMessage } from '@navigation/CenteredMessage';
@@ -66,8 +67,10 @@ export function MyRentalScreen({ uid, rentalId, navigation }: Props) {
     try {
       const { filePath } = await generatePDF({ html, fileName: `rent-receipt-${month.key}`, base64: false });
       await RNShare.open({ url: `file://${filePath}`, type: 'application/pdf', failOnCancel: false });
-    } catch {
-      // A cancelled share or PDF hiccup is not worth an error.
+    } catch (err) {
+      // failOnCancel: false — reaching here is a real failure, not a cancel.
+      reportError(err, 'my-rent receipt pdf');
+      Alert.alert('Could not create the receipt', 'Please try again.');
     }
   }
 

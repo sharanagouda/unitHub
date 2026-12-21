@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { onSnapshot, type DocumentData, type Query } from '@react-native-firebase/firestore';
+import { reportError } from '@lib/crashReporting';
 
 export interface CollectionState<T> {
   data: T[];
@@ -23,7 +24,7 @@ function parseDocs<T>(docs: ReadonlyArray<{ id: string; data: () => T }>): T[] {
     try {
       out.push(d.data());
     } catch (err) {
-      if (__DEV__) console.warn(`Skipping unreadable doc ${d.id}:`, err);
+      reportError(err, 'unreadable doc in list');
     }
   }
   return out;
