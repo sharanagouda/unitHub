@@ -4,6 +4,9 @@ import { asUserId } from '@domain/ids';
 import { userDocRef } from '@data/refs';
 import { useDoc } from '@data/hooks/useDoc';
 import { authInstance } from '@lib/auth';
+import { setDoc } from '@react-native-firebase/firestore';
+import { friendlyAuthError } from '@lib/authErrors';
+import { MIN_PASSWORD_LENGTH, attachEmailToCurrentAccount, isValidEmail, normalizeEmail } from '@lib/emailAccount';
 import { setRecoveryCredential } from '@lib/functions';
 import { useTheme } from '@ui/ThemeProvider';
 import { NavBar } from '@ui/components/NavBar';
@@ -59,9 +62,24 @@ export function SetRecoveryScreen({ navigation, onBack, becomeOwner = false }: P
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Optional second way back in: an email + password on the same account
+  // (recover via "Use email and password instead"). Offered only while the
+  // account has no email; `emailAttached` remembers a successful attach if
+  // the PIN save after it fails, so a retry doesn't try to link it twice.
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [emailAttached, setEmailAttached] = useState(false);
+  const offerEmail = !authInstance().currentUser?.email && !emailAttached;
+  const wantsEmail = offerEmail && email.trim() !== '';
+  const emailOk = !wantsEmail || (isValidEmail(email) && password.length >= MIN_PASSWORD_LENGTH);
+  const emailHint =
+    wantsEmail && !isValidEmail(email) ? 'Enter a valid email, or leave it empty.' : undefined;
+  const passwordHint =
+    wantsEmail && password.length < MIN_PASSWORD_LENGTH ? `At least ${MIN_PASSWORD_LENGTH} characters.` : undefined;
+
   const phone = phoneDigits ?? existingPhone?.replace(COUNTRY_CODE, '') ?? '';
   const pinsMatch = pin.length === 6 && pin === confirmPin;
-  const canSubmit = phone.length === 10 && pinsMatch && !saving;
+  const canSubmit = phone.length === 10 && pinsMatch && emailOk && !saving;
 
   // A navigator already handles the hardware back button itself; only the
   // navigator-less `onBack` path (RoleSelectScreen) needs this, or Android
@@ -78,12 +96,29 @@ export function SetRecoveryScreen({ navigation, onBack, becomeOwner = false }: P
   async function handleSave() {
     setSaving(true);
     setError(null);
+    let attached: string | null = null;
+    if (wantsEmail) {
+      // Email first: it's the step most likely to be refused (already in
+      // use, weak password), and nothing else has changed yet if it is.
+      try {
+        await attachEmailToCurrentAccount(email, password);
+        attached = normalizeEmail(email);
+        setEmailAttached(true);
+      } catch (err) {
+        setError(friendlyAuthError(err, 'Could not add that email. Try again, or leave it empty.'));
+        setSaving(false);
+        return;
+      }
+    }
     try {
       await setRecoveryCredential({
         phone: `${COUNTRY_CODE}${phone}`,
         pin,
         ...(becomeOwner ? { becomeOwner: true } : {}),
       });
+      // Mirrored onto the user doc for display (More → Email). After the
+      // callable, which creates the doc for a brand-new owner.
+      if (attached && uid) await setDoc(userDocRef(asUserId(uid)), { email: attached }, { merge: true }).catch(() => {});
       // From RoleSelectScreen, the new user doc itself moves RootNavigator
       // on — there's nothing to go back to, so only a navigator pops here.
       navigation?.goBack();
@@ -144,6 +179,38 @@ export function SetRecoveryScreen({ navigation, onBack, becomeOwner = false }: P
           maxLength={6}
           placeholder="123456"
         />
+
+        {offerEmail ? (
+          <>
+            <ThemedText variant="label" style={{ marginTop: theme.spacing.md }}>
+              Email (optional)
+            </ThemedText>
+            <ThemedText variant="muted" style={{ marginBottom: theme.spacing.sm }}>
+              Add an email and password as a second way back in — and "Forgot password?" if you lose the PIN.
+            </ThemedText>
+            <TextField
+              label="Email"
+              value={email}
+              onChangeText={setEmail}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoComplete="email"
+              placeholder="you@example.com"
+              {...(emailHint ? { error: emailHint } : {})}
+            />
+            {wantsEmail ? (
+              <TextField
+                label="Password"
+                value={password}
+                onChangeText={setPassword}
+                secureTextEntry
+                autoCapitalize="none"
+                autoComplete="new-password"
+                {...(passwordHint ? { error: passwordHint } : {})}
+              />
+            ) : null}
+          </>
+        ) : null}
 
         {error ? (
           <ThemedText variant="error" style={{ marginTop: theme.spacing.md }}>

@@ -16,6 +16,8 @@ export type MoreStackParamList = {
 export type OwnerMoreStackParamList = MoreStackParamList & {
   TenantLinks: undefined;
   ChangeRecovery: undefined;
+  /** Attach an email + password so the account can be recovered by email. */
+  AddSignInEmail: undefined;
   RedeemCode: undefined;
   // "Rent I pay" (docs/DECISIONS.md #20)
   MyRentals: undefined;

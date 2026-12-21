@@ -1,5 +1,6 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { getAuth } from '@react-native-firebase/auth';
+import { getAuth, linkWithCredential } from '@react-native-firebase/auth';
+import { setDoc } from '@react-native-firebase/firestore';
 import { httpsCallable } from '@react-native-firebase/functions';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
@@ -10,7 +11,7 @@ import { fakeUser } from '../../testUtils/fixtures';
 import { TestProviders } from '../../testUtils/providers';
 import { SetRecoveryScreen } from '../SetRecoveryScreen';
 
-const fakeAuth = { currentUser: null as { uid: string } | null };
+const fakeAuth = { currentUser: null as { uid: string; email?: string } | null };
 jest.mocked(getAuth).mockReturnValue(fakeAuth as unknown as ReturnType<typeof getAuth>);
 
 function renderScreen(
@@ -101,6 +102,72 @@ describe('SetRecoveryScreen', () => {
     });
 
     expect(allText(renderer)).toContain('This phone number is already used for another account’s recovery.');
+  });
+
+  describe('optional email', () => {
+    function fillPin(renderer: ReactTestRenderer) {
+      act(() => fieldLabeled(renderer, 'Phone number').props.onChangeText('9876543210'));
+      act(() => fieldLabeled(renderer, '6-digit PIN').props.onChangeText('123456'));
+      act(() => fieldLabeled(renderer, 'Confirm PIN').props.onChangeText('123456'));
+    }
+
+    it('saves with the email left empty, without touching it', async () => {
+      const mockCallable = jest.fn(() => Promise.resolve({ data: { uid: 'owner1' } }));
+      jest.mocked(httpsCallable).mockReturnValue(mockCallable as unknown as ReturnType<typeof httpsCallable>);
+      fakeAuth.currentUser = { uid: 'owner1' };
+      const renderer = renderScreen();
+      fillPin(renderer);
+      await act(async () => saveButton(renderer).props.onPress());
+      expect(linkWithCredential).not.toHaveBeenCalled();
+      expect(mockCallable).toHaveBeenCalled();
+    });
+
+    it('needs a valid email and a password once an email is typed', () => {
+      fakeAuth.currentUser = { uid: 'owner1' };
+      const renderer = renderScreen();
+      fillPin(renderer);
+      act(() => fieldLabeled(renderer, 'Email').props.onChangeText('not-an-email'));
+      expect(saveButton(renderer).props.disabled).toBe(true);
+      act(() => fieldLabeled(renderer, 'Email').props.onChangeText('owner@example.com'));
+      expect(saveButton(renderer).props.disabled).toBe(true); // no password yet
+      act(() => fieldLabeled(renderer, 'Password').props.onChangeText('secret1'));
+      expect(saveButton(renderer).props.disabled).toBe(false);
+    });
+
+    it('attaches the email first, then saves the PIN and records the email', async () => {
+      const mockCallable = jest.fn(() => Promise.resolve({ data: { uid: 'owner1' } }));
+      jest.mocked(httpsCallable).mockReturnValue(mockCallable as unknown as ReturnType<typeof httpsCallable>);
+      fakeAuth.currentUser = { uid: 'owner1' };
+      const renderer = renderScreen();
+      fillPin(renderer);
+      act(() => fieldLabeled(renderer, 'Email').props.onChangeText(' Owner@Example.com '));
+      act(() => fieldLabeled(renderer, 'Password').props.onChangeText('secret1'));
+      await act(async () => saveButton(renderer).props.onPress());
+      expect(linkWithCredential).toHaveBeenCalled();
+      expect(mockCallable).toHaveBeenCalled();
+      expect(setDoc).toHaveBeenCalledWith(expect.anything(), { email: 'owner@example.com' }, { merge: true });
+    });
+
+    it('stops before the PIN if the email is refused', async () => {
+      const mockCallable = jest.fn(() => Promise.resolve({ data: { uid: 'owner1' } }));
+      jest.mocked(httpsCallable).mockReturnValue(mockCallable as unknown as ReturnType<typeof httpsCallable>);
+      jest.mocked(linkWithCredential).mockRejectedValueOnce(Object.assign(new Error('x'), { code: 'auth/email-already-in-use' }));
+      fakeAuth.currentUser = { uid: 'owner1' };
+      const renderer = renderScreen();
+      fillPin(renderer);
+      act(() => fieldLabeled(renderer, 'Email').props.onChangeText('owner@example.com'));
+      act(() => fieldLabeled(renderer, 'Password').props.onChangeText('secret1'));
+      await act(async () => saveButton(renderer).props.onPress());
+      expect(mockCallable).not.toHaveBeenCalled();
+      expect(allText(renderer).length).toBeGreaterThan(0);
+      expect(renderer.root.findAllByProps({ variant: 'error' }).length).toBeGreaterThan(0);
+    });
+
+    it('is not offered when the account already has an email', () => {
+      fakeAuth.currentUser = { uid: 'owner1', email: 'owner@example.com' };
+      const renderer = renderScreen();
+      expect(renderer.root.findAllByType(TextField).map(f => f.props.label)).not.toContain('Email');
+    });
   });
 
   describe('becomeOwner mode', () => {

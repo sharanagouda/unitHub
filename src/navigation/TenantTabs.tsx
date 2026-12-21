@@ -14,7 +14,8 @@ import { ReportIssueScreen } from '@features/repairs/ReportIssueScreen';
 import { RepairDetailScreen } from '@features/repairs/RepairDetailScreen';
 import { LedgerScreen } from '@features/tenancy/LedgerScreen';
 import { asUserId } from '@domain/ids';
-import { userDocRef } from '@data/refs';
+import { tenanciesByTenant, userDocRef } from '@data/refs';
+import { useCollection } from '@data/hooks/useCollection';
 import { useDoc } from '@data/hooks/useDoc';
 import { becomeOwner } from '@lib/functions';
 import { useTheme } from '@ui/ThemeProvider';
@@ -202,14 +203,22 @@ export function TenantTabs({ uid, canSwitch, onSwitchRole }: Props) {
   // jumps to whichever tab was last visited, which reads as random rather
   // than "back".
   const tabBarOptions = useTabBarOptions();
+  // Issues are reported against a tenancy — no tab until the tenant has
+  // linked one with an invite code (ended ones count: past issues stay
+  // viewable). The default tab is only ever Home or Expenses, so hiding
+  // this one never strands initialRouteName.
+  const { data: tenancies } = useCollection(useMemo(() => tenanciesByTenant(asUserId(uid)), [uid]));
+  const hasTenancy = tenancies.length > 0;
   return (
     <Tab.Navigator screenOptions={tabBarOptions} initialRouteName={defaultTab} backBehavior="initialRoute">
       <Tab.Screen name="Home" options={{ title: 'Home', tabBarIcon: HOME_ICON }}>
         {() => <HomeStackNavigator uid={uid} />}
       </Tab.Screen>
-      <Tab.Screen name="Issues" options={{ title: 'Issues', tabBarIcon: ISSUES_ICON }}>
-        {() => <IssuesStackNavigator uid={uid} />}
-      </Tab.Screen>
+      {hasTenancy ? (
+        <Tab.Screen name="Issues" options={{ title: 'Issues', tabBarIcon: ISSUES_ICON }}>
+          {() => <IssuesStackNavigator uid={uid} />}
+        </Tab.Screen>
+      ) : null}
       <Tab.Screen name="Expenses" options={{ title: 'Expenses', tabBarIcon: EXPENSES_ICON }}>
         {() => <ExpensesStackNavigator uid={uid} />}
       </Tab.Screen>

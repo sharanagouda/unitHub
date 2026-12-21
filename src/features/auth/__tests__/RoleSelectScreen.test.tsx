@@ -59,7 +59,7 @@ describe('RoleSelectScreen', () => {
       });
       expect(setDoc).not.toHaveBeenCalled();
       expect(allText(renderer)).toContain('Secure your account');
-      expect(renderer.root.findAllByType(TextField)).toHaveLength(3); // phone + PIN + confirm
+      expect(renderer.root.findAllByType(TextField)).toHaveLength(4); // phone + PIN + confirm + optional email
     });
 
     it('the back arrow returns to the role choice with nothing saved', async () => {
@@ -180,6 +180,20 @@ describe('RoleSelectScreen', () => {
       expect(renderer.root.findAllByType(TextField).map(f => f.props.label)).toEqual(
         expect.arrayContaining([expect.stringMatching(/email/i), expect.stringMatching(/password/i)]),
       );
+    });
+
+    it('lets the recovery screen switch to email + password, and back', () => {
+      const renderer = renderScreen();
+      pressByText(renderer, 'Recover with phone number and PIN');
+      pressByText(renderer, 'Use email and password instead');
+      expect(renderer.root.findAllByType(TextField).map(f => f.props.label)).toEqual(
+        expect.arrayContaining([expect.stringMatching(/email/i), expect.stringMatching(/password/i)]),
+      );
+      expect(allText(renderer)).toContain('Forgot password?');
+      act(() => {
+        renderer.root.findByType(NavBar).props.onBack();
+      });
+      expect(allText(renderer)).toContain('Recover your account');
     });
 
     it('returns to the role choice from the back arrow', () => {

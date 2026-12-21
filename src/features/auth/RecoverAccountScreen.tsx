@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Pressable } from 'react-native';
 import { signInWithCustomToken } from '@react-native-firebase/auth';
 import { authInstance } from '@lib/auth';
 import { recoverAccount } from '@lib/functions';
@@ -9,6 +10,7 @@ import { Screen } from '@ui/components/Screen';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
+import { EmailAccountScreen } from './EmailAccountScreen';
 
 const COUNTRY_CODE = '+91';
 
@@ -29,6 +31,7 @@ export function RecoverAccountScreen({ onBack }: Props) {
   const [pin, setPin] = useState('');
   const [recovering, setRecovering] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [useEmail, setUseEmail] = useState(false);
 
   const canSubmit = phoneDigits.length === 10 && pin.length === 6 && !recovering;
 
@@ -43,6 +46,13 @@ export function RecoverAccountScreen({ onBack }: Props) {
     } finally {
       setRecovering(false);
     }
+  }
+
+  // The other way back in: the email + password attached to the account
+  // (with "Forgot password?" for a reset link). Whichever matches signs in
+  // as the original account, and its data comes back with it.
+  if (useEmail) {
+    return <EmailAccountScreen mode="signIn" onBack={() => setUseEmail(false)} />;
   }
 
   return (
@@ -87,6 +97,17 @@ export function RecoverAccountScreen({ onBack }: Props) {
           onPress={handleRecover}
           disabled={!canSubmit}
         />
+
+        <Pressable
+          onPress={() => setUseEmail(true)}
+          disabled={recovering}
+          hitSlop={8}
+          style={{ alignSelf: 'center', marginTop: theme.spacing.lg }}
+        >
+          <ThemedText variant="label" style={{ color: theme.colors.primary }}>
+            Use email and password instead
+          </ThemedText>
+        </Pressable>
       </KeyboardAwareScrollView>
     </Screen>
   );

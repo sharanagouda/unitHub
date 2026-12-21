@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { asUserId } from '@domain/ids';
-import { tenanciesByOwner } from '@data/refs';
+import { tenanciesByOwner, userDocRef } from '@data/refs';
 import { useCollection } from '@data/hooks/useCollection';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -8,6 +8,9 @@ import { tabIcon, useTabBarOptions } from './tabBar';
 import { View } from 'react-native';
 import { FREE_PLAN_MODE } from '@lib/plan';
 import { SetRecoveryScreen } from '@features/auth/SetRecoveryScreen';
+import { EmailAccountScreen } from '@features/auth/EmailAccountScreen';
+import { updateDoc } from '@react-native-firebase/firestore';
+import { authInstance } from '@lib/auth';
 import { AddExpenseScreen } from '@features/expenses/AddExpenseScreen';
 import { ExpenseListScreen } from '@features/expenses/ExpenseListScreen';
 import { OwnerHomeScreen } from '@features/owner/OwnerHomeScreen';
@@ -182,6 +185,15 @@ function MoreStackNavigator({ uid, canSwitch, onSwitchRole }: { uid: string; can
                       onPress={() => props.navigation.navigate('ChangeRecovery')}
                       variant="secondary"
                     />
+                    {/* Email is the second way back in (Recover → "Use email
+                        instead"); offered until one is attached. */}
+                    {authInstance().currentUser?.email ? null : (
+                      <ThemedButton
+                        title="Add sign-in email"
+                        onPress={() => props.navigation.navigate('AddSignInEmail')}
+                        variant="secondary"
+                      />
+                    )}
                     {canSwitch ? null : (
                       <ThemedButton
                         title="I'm also a tenant somewhere"
@@ -200,6 +212,18 @@ function MoreStackNavigator({ uid, canSwitch, onSwitchRole }: { uid: string; can
         {() => <TenantLinksScreen uid={uid} />}
       </MoreStack.Screen>
       <MoreStack.Screen name="ChangeRecovery" component={SetRecoveryScreen} options={{ title: 'Account recovery' }} />
+      <MoreStack.Screen name="AddSignInEmail" options={{ headerShown: false }}>
+        {props => (
+          <EmailAccountScreen
+            mode="secure"
+            onBack={() => props.navigation.goBack()}
+            onAttached={async email => {
+              await updateDoc(userDocRef(asUserId(uid)), { email });
+              props.navigation.goBack();
+            }}
+          />
+        )}
+      </MoreStack.Screen>
       <MoreStack.Screen name="RedeemCode" component={RedeemCodeScreen} options={{ title: 'Link a property' }} />
       <MoreStack.Screen name="MyRentals" options={{ title: 'Rent I pay' }}>
         {props => <MyRentalsScreen uid={uid} navigation={props.navigation} />}
