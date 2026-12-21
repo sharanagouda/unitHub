@@ -25,6 +25,7 @@ type UnitsNav = {
   navigate: {
     (screen: 'Ledger', params: { tenancyId: string }): void;
     (screen: 'AddTenant', params: { unitId: string; forceEnded?: boolean }): void;
+    (screen: 'ShareVacancy', params: { unitId: string }): void;
     (screen: 'AddUnit', params: { propertyId: string; floorId: string }): void;
     (screen: 'AddFloor', params: { propertyId: string }): void;
   };
@@ -140,7 +141,17 @@ export function FloorsAccordion({
                               >
                                 <Icon name="add" size={20} color={theme.colors.textMuted} />
                               </Pressable>
-                            ) : null}
+                            ) : (
+                              // Vacant: a ready-to-post vacancy message.
+                              <Pressable
+                                onPress={() => navigation.navigate('ShareVacancy', { unitId: u.id })}
+                                hitSlop={8}
+                                accessibilityRole="button"
+                                accessibilityLabel={`Share vacancy for ${title}`}
+                              >
+                                <Icon name="share" size={20} color={theme.colors.primary} />
+                              </Pressable>
+                            )}
                           </View>
                         }
                         onPress={() =>

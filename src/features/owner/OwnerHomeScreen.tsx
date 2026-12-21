@@ -48,6 +48,7 @@ type DashboardNav = {
     (screen: 'AddUnit', params: { propertyId: string; floorId: string }): void;
     (screen: 'AddFloor', params: { propertyId: string }): void;
     (screen: 'AddTenant', params: { unitId: string; forceEnded?: boolean }): void;
+    (screen: 'ShareVacancy', params: { unitId: string }): void;
     (screen: 'Ledger', params: { tenancyId: string }): void;
     (screen: 'RepairDetail', params: { repairId: string }): void;
     (screen: 'AddExpense'): void;

@@ -61,6 +61,7 @@ export type OwnerHomeStackParamList = {
   // new tenancy is created already-ended. Absent/false from a vacant unit's
   // own row tap, where it stays optional (see AddTenantScreen.tsx).
   AddTenant: { unitId: string; forceEnded?: boolean };
+  ShareVacancy: { unitId: string };
   Ledger: { tenancyId: string };
   RecordPayment: { tenancyId: string };
   MoveOut: { tenancyId: string };

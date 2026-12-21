@@ -8,6 +8,7 @@ import { tabIcon, useTabBarOptions } from './tabBar';
 import { View } from 'react-native';
 import { FREE_PLAN_MODE } from '@lib/plan';
 import { SetRecoveryScreen } from '@features/auth/SetRecoveryScreen';
+import { ShareVacancyScreen } from '@features/units/ShareVacancyScreen';
 import { EmailAccountScreen } from '@features/auth/EmailAccountScreen';
 import { updateDoc } from '@react-native-firebase/firestore';
 import { authInstance } from '@lib/auth';
@@ -86,6 +87,9 @@ function HomeStackNavigator({ uid }: { uid: string }) {
       <HomeStack.Screen name="AddFloor" component={AddFloorScreen} options={{ title: 'Add floor' }} />
       <HomeStack.Screen name="AddUnit" component={AddUnitScreen} options={{ title: 'Add unit' }} />
       <HomeStack.Screen name="AddTenant" component={AddTenantScreen} options={{ title: 'Add tenant' }} />
+      <HomeStack.Screen name="ShareVacancy" options={{ title: 'Share vacancy' }}>
+        {props => <ShareVacancyScreen route={props.route} uid={uid} />}
+      </HomeStack.Screen>
       <HomeStack.Screen name="Ledger" options={{ title: 'Rent ledger' }}>
         {props => (
           <LedgerView
