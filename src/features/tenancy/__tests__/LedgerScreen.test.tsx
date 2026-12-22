@@ -105,7 +105,7 @@ describe('LedgerScreen', () => {
   it('shows an empty state when the tenancy has no rent periods yet', () => {
     installFakeFirestore({ tenancies: [fakeTenancy()], rentPeriods: [], rentPayments: [] });
     const renderer = renderLedger('t1');
-    expect(allText(renderer)).toContain('No rent periods yet');
+    expect(allText(renderer)).toContain('No rent due yet');
   });
 
   it('resolves past "Loading ledger…" once tenancy+periods settle, even if payments is still pending', () => {
@@ -128,7 +128,7 @@ describe('LedgerScreen', () => {
       return () => {};
     });
     const renderer = renderLedger('t1');
-    expect(allText(renderer)).toContain('No rent periods yet');
+    expect(allText(renderer)).toContain('No rent due yet');
     expect(allText(renderer)).not.toContain('Loading ledger');
   });
 

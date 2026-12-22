@@ -1,11 +1,12 @@
 import { useEffect, useMemo } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { generatePDF } from 'react-native-html-to-pdf';
 import RNShare from 'react-native-share';
 import { asTenancyId, asUserId } from '@domain/ids';
-import { formatCalendarDate, todayIST, periodKeyLabel, type CalendarDate } from '@domain/dates';
+import { addMonthsToKey, formatCalendarDate, todayIST, periodKeyLabel, toPeriodKey, type CalendarDate } from '@domain/dates';
 import { formatINR, type Paise } from '@domain/money';
 import { computeLedger } from '@domain/rent/ledger';
+import { collectiblePeriods, DEFAULT_RENT_COLLECTION } from '@domain/rent/collection';
 import { rentChangeLabel } from '@domain/rent/periods';
 import { formatLedgerCsv } from '@domain/export/csv';
 import { formatRentReceiptHtml } from '@domain/export/invoice';
@@ -35,6 +36,7 @@ import { Badge, type BadgeTone } from '@ui/components/Badge';
 import { Card } from '@ui/components/Card';
 import { EmptyState } from '@ui/components/EmptyState';
 import { Icon } from '@ui/components/Icon';
+import { KeyboardAwareScrollView } from '@ui/components/KeyboardAwareScrollView';
 import { OfflineBanner } from '@ui/components/OfflineBanner';
 import { Screen } from '@ui/components/Screen';
 import { ThemedButton } from '@ui/components/ThemedButton';
@@ -221,8 +223,12 @@ export function LedgerView({
     return <CenteredMessage text="This tenancy no longer exists." />;
   }
 
-  const ledger = computeLedger(periods, payments);
   const today = todayIST();
+  // Only months that have come up for collection, under the owner's "Rent
+  // collected" setting (More) — a tenant can't read the owner's user doc,
+  // so they see the default (after the month).
+  const rentCollection = ownerUser?.rentCollection ?? DEFAULT_RENT_COLLECTION;
+  const ledger = computeLedger(collectiblePeriods(periods, today, rentCollection, tenancy.status === 'ended'), payments);
 
   const tenantName = tenancy.tenantName;
   const ownerPhone = ownerUser?.phone;
@@ -277,10 +283,10 @@ export function LedgerView({
   return (
     <Screen>
       <OfflineBanner visible={offline} />
-      {/* stickyHeaderIndices pins the tenant-info card at index 0 while
-          index 1 (the period rows) scrolls underneath it — RN's own
-          mechanism for this, no custom scroll tracking needed. */}
-      <ScrollView stickyHeaderIndices={[0]} showsVerticalScrollIndicator={false}>
+      {/* Everything scrolls together (the info card used to be pinned, which
+          left little room on small screens), and a focused field — the
+          document name — is scrolled above the keyboard. */}
+      <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <Card style={{ marginBottom: 0 }}>
           <View style={styles.nameRow}>
             <ThemedText variant="subtitle">{tenancy.tenantName}</ThemedText>
@@ -376,7 +382,14 @@ export function LedgerView({
 
         <View style={{ paddingTop: theme.spacing.md }}>
           {ledger.rows.length === 0 ? (
-            <EmptyState title="No rent periods yet" message="Periods appear here once the tenancy is active." />
+            <EmptyState
+              title="No rent due yet"
+              message={
+                tenancy.status === 'active' && rentCollection === 'arrears'
+                  ? `${periodKeyLabel(toPeriodKey(today))} rent is collected in ${periodKeyLabel(addMonthsToKey(toPeriodKey(today), 1))}.`
+                  : 'Months appear here once the tenancy is active.'
+              }
+            />
           ) : (
             // Newest month first for display — computeLedger's own ascending
             // (oldest-first) order is untouched, since openRows/RecordPaymentScreen
@@ -426,7 +439,7 @@ export function LedgerView({
             })
           )}
         </View>
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </Screen>
   );
 }

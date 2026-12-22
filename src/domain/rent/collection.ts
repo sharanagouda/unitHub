@@ -1,4 +1,4 @@
-import { addMonthsToKey, toPeriodKey, type CalendarDate, type PeriodKey } from '@domain/dates';
+import { addMonths, addMonthsToKey, toPeriodKey, type CalendarDate, type PeriodKey } from '@domain/dates';
 
 /**
  * When an owner collects a month's rent (docs/DECISIONS.md #18):
@@ -13,4 +13,23 @@ export const DEFAULT_RENT_COLLECTION: RentCollection = 'arrears';
 export function collectingPeriodKey(today: CalendarDate, mode: RentCollection = DEFAULT_RENT_COLLECTION): PeriodKey {
   const current = toPeriodKey(today);
   return mode === 'arrears' ? addMonthsToKey(current, -1) : current;
+}
+
+/**
+ * The periods a ledger should show on `today`: under `arrears`, a month's
+ * rent is due in the month after it (November's by the due day in
+ * December), and the current month isn't shown until it comes up for
+ * collection. An ended tenancy keeps every period — its last month is
+ * settled at move-out.
+ */
+export function collectiblePeriods<P extends { key: PeriodKey; dueDate: CalendarDate }>(
+  periods: readonly P[],
+  today: CalendarDate,
+  mode: RentCollection,
+  ended: boolean,
+): P[] {
+  const shifted = mode === 'arrears' ? periods.map(p => ({ ...p, dueDate: addMonths(p.dueDate, 1) })) : [...periods];
+  if (ended) return shifted;
+  const last = collectingPeriodKey(today, mode);
+  return shifted.filter(p => p.key <= last);
 }
