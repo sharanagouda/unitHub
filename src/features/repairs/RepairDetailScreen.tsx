@@ -115,13 +115,16 @@ export function RepairDetailScreen({ route, navigation, uid }: Props) {
   return (
     <Screen>
       <KeyboardAwareScrollView showsVerticalScrollIndicator={false}>
-        <ThemedText variant="title" style={{ marginBottom: theme.spacing.sm }}>
-          {repair.title}
-        </ThemedText>
-        <Badge
-          label={repair.status === 'open' ? 'Open' : 'Completed'}
-          tone={repair.status === 'open' ? 'warning' : 'success'}
-        />
+        {/* Title and status on one line; a long title wraps beside the badge. */}
+        <View style={[styles.headerRow, { gap: theme.spacing.md }]}>
+          <ThemedText variant="title" style={styles.title}>
+            {repair.title}
+          </ThemedText>
+          <Badge
+            label={repair.status === 'open' ? 'Open' : 'Completed'}
+            tone={repair.status === 'open' ? 'warning' : 'success'}
+          />
+        </View>
 
         {repair.photoUrls.length > 0 ? (
           <View style={[styles.photoRow, { gap: theme.spacing.sm, marginTop: theme.spacing.md }]}>
@@ -157,7 +160,9 @@ export function RepairDetailScreen({ route, navigation, uid }: Props) {
               </ThemedText>
             ) : null}
 
-            <ThemedButton title={saving ? 'Saving…' : 'Mark completed'} onPress={handleComplete} disabled={saving} />
+            <View style={{ marginTop: theme.spacing.lg }}>
+              <ThemedButton title={saving ? 'Saving…' : 'Mark completed'} onPress={handleComplete} disabled={saving} />
+            </View>
           </>
         ) : (
           <ThemedText variant="muted" style={{ marginTop: theme.spacing.md }}>
@@ -171,4 +176,6 @@ export function RepairDetailScreen({ route, navigation, uid }: Props) {
 
 const styles = StyleSheet.create({
   photoRow: { flexDirection: 'row', flexWrap: 'wrap' },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  title: { flex: 1 },
 });

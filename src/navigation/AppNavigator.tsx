@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
 import type { User } from '@react-native-firebase/auth';
+import { useMMKVString } from 'react-native-mmkv';
 import { asUserId } from '@domain/ids';
 import { userDocRef } from '@data/refs';
 import { useDoc } from '@data/hooks/useDoc';
+import { ACTIVE_VIEW_KEY } from '@lib/activeView';
 import { usePendingInviteStore } from '@lib/pendingInvite';
 import { BackExitHandler } from './BackExitHandler';
 import { CenteredMessage } from './CenteredMessage';
@@ -28,7 +30,16 @@ export function AppNavigator({ user }: { user: User }) {
   const { data: userDoc, loading } = useDoc(ref);
   // Straight after claiming an invite, land on the tenancy just claimed.
   const justClaimed = usePendingInviteStore(s => s.justClaimed);
-  const [activeRole, setActiveRole] = useState<Role | null>(justClaimed ? 'tenant' : null);
+  // The view (owner/tenant) last used on this device, so a relaunch opens
+  // where you left off — and, in the tenant view, on its default tab.
+  // Straight after claiming an invite, the tenant view wins.
+  const [storedView, setStoredView] = useMMKVString(ACTIVE_VIEW_KEY);
+  const [claimedView, setClaimedView] = useState<Role | null>(justClaimed ? 'tenant' : null);
+  const activeRole: Role | null = claimedView ?? (storedView === 'owner' || storedView === 'tenant' ? storedView : null);
+  const setActiveRole = (r: Role) => {
+    setClaimedView(null);
+    setStoredView(r);
+  };
 
   if (loading && !userDoc) {
     return <CenteredMessage text="Loading your account…" />;

@@ -1,4 +1,6 @@
 import { FREE_PLAN_MODE } from '@lib/plan';
+import { useMMKVString } from 'react-native-mmkv';
+import { ACTIVE_VIEW_KEY } from '@lib/activeView';
 import { useMemo, useState } from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -152,6 +154,7 @@ function BecomeOwnerRow({ uid, onSetUpRecovery }: { uid: string; onSetUpRecovery
 /** Free-plan "Become an owner too": adds the owner role to this account,
  *  then the app opens the owner tabs (AppNavigator defaults to owner). */
 function AlsoOwnerRow({ uid }: { uid: string }) {
+  const [, setLastView] = useMMKVString(ACTIVE_VIEW_KEY);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -160,6 +163,8 @@ function AlsoOwnerRow({ uid }: { uid: string }) {
     setError(null);
     try {
       await updateDoc(userDocRef(asUserId(uid)), { roles: arrayUnion('owner') });
+      // Open the owner tabs now, so they can add the property.
+      setLastView('owner');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not do that. Try again.');
       setSaving(false);
