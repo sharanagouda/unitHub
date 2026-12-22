@@ -256,11 +256,12 @@ export function TenantHomeScreen({ navigation, uid }: Props) {
             onReportIssue={() => reportIssue(tenancy.id)}
           />
         ))}
-        <ThemedButton
-          title="Link another property"
-          onPress={() => navigation.navigate('RedeemCode')}
-          variant="secondary"
-        />
+        {/* One current rental at a time (a tenant can't be the active
+            tenant of two owners). Once it has ended — they moved — a new
+            owner's code links the next one. */}
+        {sorted.some(t => t.status === 'active') ? null : (
+          <ThemedButton title="Link your new rental" onPress={() => navigation.navigate('RedeemCode')} variant="secondary" />
+        )}
       </ScreenScrollView>
     </Screen>
   );

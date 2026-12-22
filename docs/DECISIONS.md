@@ -563,9 +563,16 @@ Tenant linking used to need two callables, `createLinkCode` and
   code doc. The rules check that the code on the tenancy exists, points at
   that tenancy, hasn't expired, and is gone after the batch, so each code links
   one account. Re-linking a new account after a lost one works the same way.
-- **Afterwards:** the tenant adds `'tenant'` to their own roles (the only role
-  change the rules allow a client), then stamps their uid on the tenancy's
+- **Afterwards:** the tenant adds `'tenant'` to their own roles, then stamps their uid on the tenancy's
   existing rent periods and payments. The rules allow that read and that
   single-field update only for the tenancy's current, linked tenant.
-- **Still callable-only:** PIN recovery and a tenant becoming an owner. Both
-  stay hidden on the free plan.
+- **Owner and tenant on one account:** e.g. renting out a house back home
+  while renting a flat in the city. A client may add `'owner'` or `'tenant'`
+  to its own roles, never remove one; roles only choose which tabs show, since
+  every rule checks `ownerId` or `tenantUserId` on the data itself. Owners
+  redeem a code from More → "I'm also a tenant somewhere"; tenants tap More →
+  "I also rent out a property". More then shows a "View as Owner | Tenant"
+  switch, and owner-only settings (PAN, rent collected) follow the view.
+- **One current rental:** a tenant can't be the active tenant of two owners,
+  so Home offers "Link your new rental" only once the current one has ended.
+- **Still callable-only:** PIN recovery, hidden on the free plan.

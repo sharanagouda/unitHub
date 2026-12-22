@@ -70,10 +70,16 @@ describe('TenantHomeScreen', () => {
     expect(navigate).toHaveBeenCalledWith('RedeemCode');
   });
 
-  it('offers "Link another property" even when a tenancy already exists', () => {
+  it('no "link" button while a rental is active — one current rental at a time', () => {
     installFakeFirestore({ tenancies: [fakeTenancy({ id: 't1', tenantName: 'Rahul' })] });
+    const { renderer } = renderTenantHome();
+    expect(allText(renderer)).not.toContain('Link your new rental');
+  });
+
+  it('after moving out, offers to link the new rental', () => {
+    installFakeFirestore({ tenancies: [fakeTenancy({ id: 't1', tenantName: 'Rahul', status: 'ended' })] });
     const { renderer, navigate } = renderTenantHome();
-    pressByText(renderer, 'Link another property');
+    pressByText(renderer, 'Link your new rental');
     expect(navigate).toHaveBeenCalledWith('RedeemCode');
   });
 

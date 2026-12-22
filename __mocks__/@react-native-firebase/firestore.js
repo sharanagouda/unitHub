@@ -45,6 +45,7 @@ module.exports = {
     commit: jest.fn(() => Promise.resolve()),
   })),
   serverTimestamp: jest.fn(() => ({ __mockFieldValue: 'serverTimestamp' })),
+  arrayUnion: jest.fn((...values) => ({ __mockFieldValue: 'arrayUnion', values })),
   onSnapshot: jest.fn(() => () => {}),
   // A real Timestamp also carries toDate()/seconds/etc., but nothing under
   // test reads those back off a value it just constructed client-side

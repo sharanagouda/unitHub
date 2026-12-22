@@ -730,11 +730,23 @@ describe('tenant documents — owner-only photos (DECISIONS #22)', () => {
 });
 
 describe('role escalation', () => {
-  it('a user cannot grant themselves roles', async () => {
+  it('a user may add the owner or tenant role to themselves, but never remove one or invent one', async () => {
     await env.withSecurityRulesDisabled(async ctx => {
-      await setDoc(doc(ctx.firestore(), `users/${TENANT}`), { roles: [], phone: TENANT_PHONE });
+      await setDoc(doc(ctx.firestore(), `users/${TENANT}`), { roles: ['tenant'], phone: TENANT_PHONE });
     });
-    await assertFails(updateDoc(doc(asTenant(), `users/${TENANT}`), { roles: ['owner'] }));
+    const ref = doc(asTenant(), `users/${TENANT}`);
+    await assertFails(updateDoc(ref, { roles: ['admin', 'tenant'] }));
+    await assertFails(updateDoc(ref, { roles: ['owner'] }));
+    await assertFails(updateDoc(ref, { roles: ['tenant', 'owner'], phone: '+910000000000' }));
+    await assertSucceeds(updateDoc(ref, { roles: ['tenant', 'owner'] }));
+    await assertFails(updateDoc(ref, { roles: ['tenant', 'owner', 'owner'] }));
+  });
+
+  it("a user cannot change another user's roles", async () => {
+    await env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(), `users/${OWNER_A}`), { roles: ['owner'] });
+    });
+    await assertFails(updateDoc(doc(asTenant(), `users/${OWNER_A}`), { roles: ['owner', 'tenant'] }));
   });
 
   it('a user can save their own contact phone and sign-in email, but not another user\'s', async () => {
@@ -923,11 +935,10 @@ describe('free-plan invite codes (DECISIONS #24)', () => {
     await assertFails(updateDoc(doc(asOwnerB(), 'rentPeriods/r1'), { tenantUserId: OWNER_B }));
   });
 
-  it('a user may add exactly the tenant role to themselves, nothing else', async () => {
+  it('a user may add the tenant role to themselves after linking', async () => {
     await seedCode();
     const db = asNewTenant();
-    await assertFails(updateDoc(doc(db, `users/${NEW_TENANT}`), { roles: ['owner'] }));
-    await assertFails(updateDoc(doc(db, `users/${NEW_TENANT}`), { roles: ['tenant', 'owner'] }));
+    await assertFails(updateDoc(doc(db, `users/${NEW_TENANT}`), { roles: ['tenant', 'admin'] }));
     await assertSucceeds(updateDoc(doc(db, `users/${NEW_TENANT}`), { roles: ['tenant'] }));
   });
 });

@@ -15,6 +15,7 @@ import { ReportIssueScreen } from '@features/repairs/ReportIssueScreen';
 import { RepairDetailScreen } from '@features/repairs/RepairDetailScreen';
 import { LedgerScreen } from '@features/tenancy/LedgerScreen';
 import { asUserId } from '@domain/ids';
+import { arrayUnion, updateDoc } from '@react-native-firebase/firestore';
 import { tenanciesByTenant, userDocRef } from '@data/refs';
 import { useCollection } from '@data/hooks/useCollection';
 import { useDoc } from '@data/hooks/useDoc';
@@ -148,6 +149,46 @@ function BecomeOwnerRow({ uid, onSetUpRecovery }: { uid: string; onSetUpRecovery
   );
 }
 
+/** Free-plan "Become an owner too": adds the owner role to this account,
+ *  then the app opens the owner tabs (AppNavigator defaults to owner). */
+function AlsoOwnerRow({ uid }: { uid: string }) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function addOwnerRole() {
+    setSaving(true);
+    setError(null);
+    try {
+      await updateDoc(userDocRef(asUserId(uid)), { roles: arrayUnion('owner') });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not do that. Try again.');
+      setSaving(false);
+    }
+    // No `finally`: on success the owner tabs replace this screen.
+  }
+
+  return (
+    <View>
+      <ThemedButton
+        title={saving ? 'Setting up…' : 'I also rent out a property'}
+        onPress={() =>
+          Alert.alert(
+            'Rent out a property too?',
+            'Your account will also get owner tabs to add your property and collect rent. Switch between Owner and Tenant from More anytime.',
+            [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Continue', onPress: addOwnerRole },
+            ],
+          )
+        }
+        variant="secondary"
+        disabled={saving}
+      />
+      {error ? <ThemedText variant="error">{error}</ThemedText> : null}
+    </View>
+  );
+}
+
 function MoreStackNavigator({
   uid,
   canSwitch,
@@ -163,15 +204,18 @@ function MoreStackNavigator({
       <MoreStack.Screen name="MoreHome" options={{ title: 'More' }}>
         {props => (
           <MoreScreen
+            currentView="tenant"
             canSwitchRole={canSwitch}
-            switchRoleLabel="Switch to owner view"
             onSwitchRole={onSwitchRole}
             extraSettingsRow={
               <View style={{ gap: theme.spacing.sm }}>
                 <DefaultTabSettingRow />
-                {/* PIN recovery and becomeOwner are callables; free-plan
-                    tenants already sign in with email. */}
-                {FREE_PLAN_MODE ? null : (
+                {/* Free plan: a tenant who also rents out a place adds the
+                    owner role themselves (DECISIONS #24) — they already sign
+                    in with email. PIN recovery stays a callable. */}
+                {FREE_PLAN_MODE ? (
+                  canSwitch ? null : <AlsoOwnerRow uid={uid} />
+                ) : (
                   <>
                     <ThemedButton
                       title="Account recovery"

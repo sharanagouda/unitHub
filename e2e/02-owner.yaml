@@ -25,7 +25,7 @@ appId: com.unithub.app
 - assertVisible: "Neha Gupta.*"
 - assertVisible: "Sana Iyer.*"
 - assertNotVisible: "Karan Singh.*"       # belongs to a different owner
-- assertNotVisible: "Switch to tenant view"
+- assertNotVisible: "View as"            # owner-only account: no Owner/Tenant switch
 - takeScreenshot: shots/02-owner-list
 
 - tapOn: "Ravi Kumar.*"

@@ -6,7 +6,6 @@ import { getAuth, signOut } from '@react-native-firebase/auth';
 import { httpsCallable } from '@react-native-firebase/functions';
 import { updateDoc } from '@react-native-firebase/firestore';
 import { Icon } from '@ui/components/Icon';
-import { ThemedButton } from '@ui/components/ThemedButton';
 import { SegmentedControl } from '@ui/components/SegmentedControl';
 import { ThemedText } from '@ui/components/ThemedText';
 import { TextField } from '@ui/components/TextField';
@@ -17,7 +16,7 @@ import { MoreScreen } from '../MoreScreen';
 
 const Stack = createNativeStackNavigator();
 
-function renderMoreScreen(opts: { canSwitchRole?: boolean; onSwitchRole?: () => void } = {}) {
+function renderMoreScreen(opts: { canSwitchRole?: boolean; onSwitchRole?: () => void; currentView?: 'owner' | 'tenant' } = {}) {
   const onSwitchRole = opts.onSwitchRole ?? jest.fn();
   let renderer!: ReactTestRenderer;
   act(() => {
@@ -28,8 +27,8 @@ function renderMoreScreen(opts: { canSwitchRole?: boolean; onSwitchRole?: () => 
             <Stack.Screen name="More">
               {() => (
                 <MoreScreen
+                  currentView={opts.currentView ?? 'owner'}
                   canSwitchRole={opts.canSwitchRole ?? false}
-                  switchRoleLabel="Switch to tenant view"
                   onSwitchRole={onSwitchRole}
                 />
               )}
@@ -215,21 +214,28 @@ describe('MoreScreen', () => {
     });
   });
 
-  it('only shows the switch-role button when canSwitchRole is true', () => {
+  it('shows the Owner/Tenant "View as" switch only for an account with both roles', () => {
     const { renderer: without } = renderMoreScreen({ canSwitchRole: false });
-    expect(allText(without)).not.toContain('Switch to tenant view');
+    expect(allText(without)).not.toContain('View as');
 
     const { renderer: withSwitch } = renderMoreScreen({ canSwitchRole: true });
-    expect(allText(withSwitch)).toContain('Switch to tenant view');
+    expect(allText(withSwitch)).toContain('View as');
   });
 
-  it('calls onSwitchRole when the switch-role button is pressed', () => {
-    const { renderer, onSwitchRole } = renderMoreScreen({ canSwitchRole: true });
-    const button = renderer.root.findAllByType(ThemedButton).find(b => b.props.title === 'Switch to tenant view');
-    act(() => {
-      (button?.props as { onPress: () => void }).onPress();
-    });
+  it('switches view when the other side is picked, and not when the current one is', () => {
+    const { renderer, onSwitchRole } = renderMoreScreen({ canSwitchRole: true, currentView: 'owner' });
+    const view = renderer.root.findAllByType(SegmentedControl).find(c => c.props.value === 'owner')!;
+    act(() => view.props.onChange('owner'));
+    expect(onSwitchRole).not.toHaveBeenCalled();
+    act(() => view.props.onChange('tenant'));
     expect(onSwitchRole).toHaveBeenCalled();
+  });
+
+  it('owner-only settings follow the view: a dual-role account in tenant view sees no PAN or rent setting', () => {
+    installFakeFirestore({ users: [fakeUser({ id: 'owner1', roles: ['owner', 'tenant'] })] });
+    const { renderer } = renderMoreScreen({ canSwitchRole: true, currentView: 'tenant' });
+    expect(allText(renderer)).not.toContain('Rent collected');
+    expect(renderer.root.findAll(n => n.props.label === 'PAN (optional)')).toHaveLength(0);
   });
 
   it('signs out when "Sign out" is pressed', () => {
@@ -338,7 +344,7 @@ describe('MoreScreen', () => {
 
     it('is hidden for a tenant-only account', () => {
       installFakeFirestore({ users: [fakeUser({ id: 'owner1', roles: ['tenant'] })] });
-      const { renderer } = renderMoreScreen();
+      const { renderer } = renderMoreScreen({ currentView: 'tenant' });
       expect(renderer.root.findAllByType(SegmentedControl)).toHaveLength(0);
     });
   });
@@ -365,7 +371,7 @@ describe('MoreScreen', () => {
 
     it('is not shown to a tenant-only account', () => {
       installFakeFirestore({ users: [fakeUser({ id: 'owner1', roles: ['tenant'] })] });
-      const { renderer } = renderMoreScreen();
+      const { renderer } = renderMoreScreen({ currentView: 'tenant' });
       expect(panField(renderer)).toBeUndefined();
     });
   });

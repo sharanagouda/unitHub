@@ -164,8 +164,8 @@ function MoreStackNavigator({ uid, canSwitch, onSwitchRole }: { uid: string; can
       <MoreStack.Screen name="MoreHome" options={{ title: 'More' }}>
         {props => (
           <MoreScreen
+            currentView="owner"
             canSwitchRole={canSwitch}
-            switchRoleLabel="Switch to tenant view"
             onSwitchRole={onSwitchRole}
             extraSettingsRow={
               <View style={{ gap: theme.spacing.sm }}>

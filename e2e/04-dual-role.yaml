@@ -26,9 +26,11 @@ appId: com.unithub.app
 - assertVisible: "Sana Iyer"
 - assertVisible: "₹24,000"
 - takeScreenshot: shots/04-dual-tenant-ledger
-- scrollUntilVisible:
-    element: "Switch to owner view"
-    direction: DOWN
-- tapOn: "Switch to owner view"
+# More → "View as" Owner | Tenant (top of the screen).
+- tapOn: "More"
+- assertVisible: "View as"
+- tapOn:
+    text: "Owner"
+    rightOf: "View as"
 - assertVisible: "Karan Singh.*"
 - runFlow: signOut.yaml

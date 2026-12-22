@@ -23,8 +23,10 @@ import { ThemedText } from '@ui/components/ThemedText';
 import { ThemeToggle } from '@ui/components/ThemeToggle';
 
 interface Props {
+  /** Which tabs are showing — an account can be both an owner (a house it
+   *  rents out) and a tenant (the place it rents), DECISIONS #24. */
+  currentView: 'owner' | 'tenant';
   canSwitchRole: boolean;
-  switchRoleLabel: string;
   onSwitchRole: () => void;
   /** Caller-specific settings row(s) rendered after Theme — e.g. the
    *  tenant's default-landing-tab toggle. MoreScreen stays agnostic of
@@ -35,6 +37,11 @@ interface Props {
 const RENT_COLLECTION_OPTIONS: ReadonlyArray<{ value: RentCollection; label: string }> = [
   { value: 'arrears', label: 'After month' },
   { value: 'advance', label: 'In advance' },
+];
+
+const VIEW_OPTIONS: ReadonlyArray<{ value: 'owner' | 'tenant'; label: string }> = [
+  { value: 'owner', label: 'Owner' },
+  { value: 'tenant', label: 'Tenant' },
 ];
 
 const COUNTRY_CODE = '+91';
@@ -50,7 +57,7 @@ const ROLE_LABEL: Record<string, string> = { owner: 'Owner', tenant: 'Tenant' };
  * content. One shared screen for both roles' More tab (`MoreStackParamList`
  * is identical on both sides).
  */
-export function MoreScreen({ canSwitchRole, switchRoleLabel, onSwitchRole, extraSettingsRow }: Props) {
+export function MoreScreen({ currentView, canSwitchRole, onSwitchRole, extraSettingsRow }: Props) {
   const theme = useTheme();
   const user = authInstance().currentUser;
   const uid = user?.uid;
@@ -69,6 +76,9 @@ export function MoreScreen({ canSwitchRole, switchRoleLabel, onSwitchRole, extra
   const phoneDigits = savedPhone.startsWith(COUNTRY_CODE) ? savedPhone.slice(COUNTRY_CODE.length) : savedPhone;
   const signInEmail = user?.email ?? userDoc?.email;
   const isOwner = userDoc?.roles.includes('owner') ?? false;
+  // Owner-only settings follow the view, not the role: a dual-role account
+  // looking at its tenant tabs doesn't need its landlord PAN here.
+  const ownerView = currentView === 'owner';
   const rentCollection = userDoc?.rentCollection ?? DEFAULT_RENT_COLLECTION;
 
   function saveField(fields: { name?: string; phone?: string; pan?: string; rentCollection?: RentCollection }) {
@@ -127,6 +137,28 @@ export function MoreScreen({ canSwitchRole, switchRoleLabel, onSwitchRole, extra
   return (
     <Screen>
       <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        {/* Owner and tenant on one account (e.g. renting out a house back
+            home while renting a flat in the city): switch which tabs show. */}
+        {canSwitchRole ? (
+          <View style={{ marginBottom: theme.spacing.lg }}>
+            <View style={styles.themeRow}>
+              <ThemedText variant="body">View as</ThemedText>
+              <SegmentedControl
+                options={VIEW_OPTIONS}
+                value={currentView}
+                onChange={v => {
+                  if (v !== currentView) onSwitchRole();
+                }}
+              />
+            </View>
+            <ThemedText variant="muted" style={{ marginTop: theme.spacing.xs }}>
+              {currentView === 'owner'
+                ? 'Showing the properties you rent out. Switch to Tenant for the place you rent.'
+                : 'Showing the place you rent. Switch to Owner for the properties you rent out.'}
+            </ThemedText>
+          </View>
+        ) : null}
+
         {/* The email an owner signs in with (free-plan mode) — read-only;
             it's their login, changed only through Firebase Auth. */}
         {signInEmail ? (
@@ -175,7 +207,7 @@ export function MoreScreen({ canSwitchRole, switchRoleLabel, onSwitchRole, extra
 
         {/* Optional — printed on rent receipts next to "(Landlord)". Saving
             an empty field clears it. */}
-        {isOwner ? (
+        {ownerView ? (
           <EditableField
             label="PAN (optional)"
             value={userDoc?.pan ?? ''}
@@ -189,7 +221,7 @@ export function MoreScreen({ canSwitchRole, switchRoleLabel, onSwitchRole, extra
           />
         ) : null}
 
-        {isOwner ? (
+        {ownerView ? (
           <View style={{ marginTop: theme.spacing.lg }}>
             <View style={styles.themeRow}>
               <ThemedText variant="body">Rent collected</ThemedText>
@@ -217,7 +249,6 @@ export function MoreScreen({ canSwitchRole, switchRoleLabel, onSwitchRole, extra
         {extraSettingsRow}
 
         <View style={{ marginTop: theme.spacing.lg, gap: theme.spacing.sm }}>
-          {canSwitchRole ? <ThemedButton title={switchRoleLabel} onPress={onSwitchRole} variant="secondary" /> : null}
           <ThemedButton title="Sign out" onPress={() => signOut(authInstance())} variant="danger" disabled={deleting} />
         </View>
 

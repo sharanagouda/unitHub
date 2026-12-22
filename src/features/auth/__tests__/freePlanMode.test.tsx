@@ -157,7 +157,7 @@ describe('free-plan mode', () => {
         <NavigationContainer>
           <Stack.Navigator screenOptions={{ headerShown: false }}>
             <Stack.Screen name="More">
-              {() => <MoreScreen canSwitchRole={false} switchRoleLabel="" onSwitchRole={jest.fn()} />}
+              {() => <MoreScreen currentView="owner" canSwitchRole={false} onSwitchRole={jest.fn()} />}
             </Stack.Screen>
           </Stack.Navigator>
         </NavigationContainer>,

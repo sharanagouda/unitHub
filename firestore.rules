@@ -72,14 +72,17 @@ service cloud.firestore {
                       'roles', 'recoveryPhone', 'recoveryPinHash',
                       'recoveryPinSalt', 'recoveryAttempts', 'recoveryLockedUntil'
                     ]);
-      // Free-plan invite linking (DECISIONS #24): a user may add exactly
-      // 'tenant' to their own roles — the role only picks which tabs show;
-      // tenant data access is gated by tenantUserId on each doc, which only
-      // a valid owner-issued code can set (see linkCodes below).
+      // Free plan (DECISIONS #24): a user may add 'tenant' and/or 'owner'
+      // to their own roles, never remove one. Roles only pick which tabs
+      // show — no rule reads them: owner data is gated by ownerId on each
+      // doc, and tenant data by tenantUserId, which only a valid
+      // owner-issued code can set (see linkCodes below).
       allow update: if signedIn() && userId == uid()
                     && changedKeys().hasOnly(['roles'])
-                    && request.resource.data.roles.toSet()
-                         == resource.data.get('roles', []).toSet().union(['tenant'].toSet());
+                    && request.resource.data.roles.toSet().hasAll(resource.data.get('roles', []))
+                    && request.resource.data.roles.toSet().difference(resource.data.get('roles', []).toSet())
+                         .hasOnly(['owner', 'tenant'])
+                    && request.resource.data.roles.size() <= 2;
       // Account deletion: via the deleteAccount callable (Admin SDK), or —
       // free-plan mode — by the user themselves once they've flagged it.
       allow delete: if signedIn() && userId == uid()
