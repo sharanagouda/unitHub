@@ -98,12 +98,12 @@ export function formatRentReceiptHtml(row: PeriodLedgerRow, payments: readonly P
     </div>
     <div class="row sub">
       <div>Generated on UnitHub</div>
-      <div>Date: ${formatReceiptDate(receiptDate)}</div>
+      <div>Date: <strong>${formatReceiptDate(receiptDate)}</strong></div>
     </div>
     <div class="body">
       Received sum of INR ${formatReceiptAmount(row.paidPaise)} from <strong>${escapeHtml(meta.tenantName)}</strong>
-      towards the rent of property${address ? ` located at ${escapeHtml(address)}` : ''}
-      for the period from ${formatReceiptDate(row.period.from)} to ${formatReceiptDate(row.period.to)}
+      towards the rent of property${address ? ` located at <strong>${escapeHtml(address)}</strong>` : ''}
+      for the period from <strong>${formatReceiptDate(row.period.from)}</strong> to <strong>${formatReceiptDate(row.period.to)}</strong>
     </div>
     <div class="sign">${landlord} &nbsp; (Landlord)<span class="pan">PAN: ${meta.ownerPan?.trim() ? escapeHtml(meta.ownerPan.trim()) : '<span class="blank pan-blank"></span>'}</span></div>
   </div>
