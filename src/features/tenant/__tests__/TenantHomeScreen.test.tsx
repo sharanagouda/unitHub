@@ -1,7 +1,7 @@
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
-import { Alert, Linking } from 'react-native';
+import { Alert, Linking, Share } from 'react-native';
 import { onSnapshot } from '@react-native-firebase/firestore';
-import { todayIST } from '@domain/dates';
+import { addMonthsToKey, firstOfMonth, todayIST, toPeriodKey } from '@domain/dates';
 import { collectingPeriodKey } from '@domain/rent/collection';
 import { Badge } from '@ui/components/Badge';
 import { ThemedText } from '@ui/components/ThemedText';
@@ -303,7 +303,8 @@ describe('TenantHomeScreen', () => {
       const { renderer } = renderTenantHome();
       expect(badgeLabels(renderer)).toContain('Pending');
       expect(allText(renderer)).toContain('₹18,000 pending');
-      expect(allText(renderer)).toContain('Next due 5 Oct 2026');
+      // Collected after the month (the default): October's rent falls due in November.
+      expect(allText(renderer)).toContain('Next due 5 Nov 2026');
     });
 
     it('shows a "Paid ✓" badge, no pending amount, and no next-due line once fully paid', () => {
@@ -366,6 +367,52 @@ describe('TenantHomeScreen', () => {
       const { renderer } = renderTenantHome();
       expect(badgeLabels(renderer)).toEqual([]);
       expect(allText(renderer)).not.toContain('pending');
+    });
+  });
+
+  describe('on-time record', () => {
+    // Moved in three months ago, each month paid on its first day: under
+    // the default collection (after the month), the three finished months
+    // are all on time and the current one isn't due yet.
+    function setup() {
+      const thisMonth = toPeriodKey(todayIST());
+      const months = [-3, -2, -1].map(n => addMonthsToKey(thisMonth, n));
+      installFakeFirestore({
+        tenancies: [
+          fakeTenancy({
+            id: 't1',
+            tenantName: 'Rahul',
+            moveInDate: firstOfMonth(months[0]!),
+            rentRevisions: [{ effectiveFrom: firstOfMonth(months[0]!), rentPaise: 1_800_000 }],
+          }),
+        ],
+        rentPeriods: [],
+        rentPayments: months.map(key =>
+          fakePayment({
+            id: `p_${key}`,
+            paidOn: firstOfMonth(key),
+            allocations: [{ rentPeriodId: `t1_${key}`, amountPaise: 1_800_000 }],
+          }),
+        ),
+        users: [fakeUser({ id: 'owner1', name: 'Anil' })],
+      });
+    }
+
+    it('shows how many months were paid on time', () => {
+      setup();
+      const { renderer } = renderTenantHome();
+      expect(allText(renderer)).toContain('🔥 3 of 3 months paid on time · 3 in a row');
+    });
+
+    it('shares the record as a rent reference', () => {
+      setup();
+      const shareSpy = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction', activityType: undefined });
+      const { renderer } = renderTenantHome();
+      pressByText(renderer, 'Share');
+      const message = shareSpy.mock.calls.at(-1)?.[0] as { message: string };
+      expect(message.message).toContain('Rent record: Rahul');
+      expect(message.message).toContain('landlord Anil');
+      expect(message.message).toContain('Paid on time: 3 of 3 months');
     });
   });
 });

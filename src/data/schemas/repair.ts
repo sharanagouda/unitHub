@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { zExpenseId, zRepairId, zTenancyId, zTimestamp, zUnitId, zUserId } from './primitives';
+import { zExpenseId, zPaise, zRepairId, zTenancyId, zTimestamp, zUnitId, zUserId } from './primitives';
 
 /**
  * The Firestore shape of a reported repair/issue. A bare schema, not the
@@ -42,6 +42,13 @@ export const repairDocSchema = z.object({
   // if false on both collections means this can never dangle on a deleted
   // expense, so there's no orphan-cleanup path to build.
   expenseId: zExpenseId.nullable(),
+
+  // What closing it cost, entered when it's marked completed — so the
+  // Completed list can total what was spent. `costPaise` is what the owner
+  // paid (also logged as an Expense); `tenantCostPaise` what the tenant
+  // paid (also logged in their personal expenses). Absent on older repairs.
+  costPaise: zPaise.nullable().optional(),
+  tenantCostPaise: zPaise.nullable().optional(),
 });
 
 export type RepairDoc = z.infer<typeof repairDocSchema>;

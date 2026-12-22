@@ -33,7 +33,7 @@ describe('personalExpenseDocSchema', () => {
   });
 
   it('rejects an unknown category', () => {
-    expect(() => personalExpenseDocSchema.parse(rawPersonalExpense({ category: 'repairs' }))).toThrow();
+    expect(() => personalExpenseDocSchema.parse(rawPersonalExpense({ category: 'groceries' }))).toThrow();
   });
 
   it('rejects a non-integer amount', () => {

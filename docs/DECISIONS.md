@@ -504,11 +504,14 @@ another owner's period into their own account.
 Owners collect the tenant's ID proof, agreement and similar papers and want
 them in the app, with preview, download and share. The free plan has no
 Cloud Storage, so each document is a photo shrunk on the device (long edge
-≤ 1600 px, JPEG quality 0.6) and stored as base64 in Firestore. A Firestore
-doc is capped at 1 MiB, so photos whose base64 is over 950,000 characters
-(~700 KB) are refused, and firestore.rules enforces the same limit. A PDF or
-multi-page paper is added as one photo per page. There is a limit of 20
-documents per tenancy.
+≤ 1400 px, JPEG quality 0.5) and stored as base64 in Firestore. The app
+re-compresses anything whose base64 is over 540,000 characters (~400 KB)
+and refuses what still doesn't fit. firestore.rules keeps a looser hard cap
+of 950,000 characters (~700 KB, under Firestore's 1 MiB doc limit), so
+photos saved under the earlier limit stay valid. A PDF or multi-page paper
+is added as one photo per page. There is a limit of 10 documents per
+tenancy. The tighter limits keep photos from filling the free plan's 1 GB
+of Firestore storage: at ~300 KB each, that is room for about 3,000.
 
 Each document is two docs with the same id:
 
@@ -576,3 +579,22 @@ Tenant linking used to need two callables, `createLinkCode` and
 - **One current rental:** a tenant can't be the active tenant of two owners,
   so Home offers "Link your new rental" only once the current one has ended.
 - **Still callable-only:** PIN recovery, hidden on the free plan.
+
+## 25. Electricity readings
+
+- **What:** the owner enters each month's meter reading on the tenancy's
+  ledger. Each pair of consecutive readings is one bill: units used × the
+  price per unit entered with the later reading (prefilled from the last one).
+- **Shared meters:** the bill is split equally across the *active* units on
+  that meter (`splitMeterBillAcrossUnits`, stable by unit id), and the ledger
+  shows this unit's share. A vacant unit still counts — its share is the
+  owner's to absorb; splitting by occupancy would change every tenant's share
+  when someone moves out mid-month.
+- **Data:** `meterReadings` docs {ownerId, meterId, date, reading, ratePaise}.
+  Owner-only like meters; tenants never read them, they get the shared bill
+  text. Readings are never edited: a mistyped one is deleted and re-entered,
+  so a bill always matches the two readings it shows.
+- **Meter replaced:** a reading lower than the last asks first, and then no
+  bill is guessed for that month.
+- **Not (yet):** adding the amount to the rent month as a charge, or slab
+  tariffs — one flat rate per reading.

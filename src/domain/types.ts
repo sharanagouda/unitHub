@@ -1,4 +1,5 @@
 import type { Paise } from './money';
+import type { RecurringCharge } from './rent/charges';
 import type { CalendarDate, PeriodKey } from './dates';
 import type {
   PaymentId,
@@ -67,6 +68,11 @@ export interface Tenancy {
 
   cycle: RentCycle;
   proration: ProrationPolicy;
+
+  /** Agreed charges on top of rent (maintenance, water), added to each
+   *  month they apply to — see @domain/rent/charges. Absent on older
+   *  tenancies, which then have none. */
+  charges?: RecurringCharge[] | undefined;
 }
 
 export type RentPeriodStatus = 'paid' | 'partial' | 'pending';
@@ -75,6 +81,12 @@ export type RentPeriodStatus = 'paid' | 'partial' | 'pending';
 export interface LineItem {
   label: string;
   amountPaise: Paise;
+  /** Set when the charge is a tenant's share of an owner's expense split
+   *  across tenants (@domain/rent/splitBill) — links back to that expense. */
+  expenseId?: string | undefined;
+  /** Set when the charge comes from one of the tenancy's recurring charges
+   *  (@domain/rent/charges) — kept in step with them. */
+  chargeId?: string | undefined;
 }
 
 export interface RentPeriod {

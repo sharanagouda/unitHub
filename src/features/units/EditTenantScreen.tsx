@@ -1,6 +1,8 @@
 import { useLayoutEffect, useMemo, useState } from 'react';
 
 import { updateDoc } from '@react-native-firebase/firestore';
+import { calendarDate } from '@domain/dates';
+import { DateField } from '@ui/components/DateField';
 import { asTenancyId } from '@domain/ids';
 import { rupees, type Paise } from '@domain/money';
 import { tenancyDocRef } from '@data/refs';
@@ -45,6 +47,7 @@ export function EditTenantScreen({ route, navigation }: Props) {
   const [phoneDigits, setPhoneDigits] = useState<string | null>(null);
   const [dueDay, setDueDay] = useState<string | null>(null);
   const [deposit, setDeposit] = useState<string | null>(null);
+  const [agreementEnd, setAgreementEnd] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -62,6 +65,7 @@ export function EditTenantScreen({ route, navigation }: Props) {
   const phone = phoneDigits ?? tenancy.tenantPhone.replace(`${COUNTRY_CODE}`, '');
   const due = dueDay ?? String(tenancy.dueDay);
   const depositValue = deposit ?? rupeeString(tenancy.depositPaise);
+  const agreementEndValue = agreementEnd ?? tenancy.agreementEndDate ?? '';
 
   const dueDayNum = Number(due);
   const depositNum = Number(depositValue);
@@ -84,6 +88,7 @@ export function EditTenantScreen({ route, navigation }: Props) {
         tenantPhone: `${COUNTRY_CODE}${phone}`,
         dueDay: dueDayNum,
         depositPaise: rupees(depositNum),
+        agreementEndDate: agreementEndValue ? calendarDate(agreementEndValue) : null,
       });
       navigation.goBack();
     } catch (err) {
@@ -127,6 +132,9 @@ export function EditTenantScreen({ route, navigation }: Props) {
           keyboardType="decimal-pad"
           placeholder="54000"
         />
+
+        {/* Renewed? Move the end date on and the Home reminder clears. */}
+        <DateField label="Agreement ends (optional)" value={agreementEndValue} onChangeText={setAgreementEnd} />
 
         {saveError ? (
           <ThemedText variant="error" style={{ marginTop: theme.spacing.md }}>

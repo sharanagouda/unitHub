@@ -247,6 +247,20 @@ service cloud.firestore {
       allow delete: if ownerDeletingAccount();
     }
 
+    // --- meter readings (DECISIONS #25) ----------------------------------
+    // Owner-only, like meters. A mistyped reading can be deleted and
+    // re-entered; readings are never edited in place.
+    match /meterReadings/{readingId} {
+      allow read: if ownsExisting();
+      allow create: if ownsIncoming()
+                    && request.resource.data.reading is number
+                    && request.resource.data.reading >= 0
+                    && request.resource.data.ratePaise is int
+                    && request.resource.data.ratePaise >= 0;
+      allow update: if false;
+      allow delete: if ownsExisting();
+    }
+
     // --- expenses ----------------------------------------------------------
     // An owner's own out-of-pocket costs (repairs, utility bills,
     // maintenance) — never tenant-visible, unlike every other collection
@@ -337,12 +351,25 @@ service cloud.firestore {
       // tenancies (changedKeys().hasOnly(...)): they can mark it done, but
       // can't touch expenseId (only the owner's completion path sets one),
       // reopen a completed repair, or edit the report itself.
+      // They may also record what they paid for it (tenantCostPaise).
       allow update: if signedIn()
                     && resource.data.tenantUserId == uid()
                     && resource.data.status == 'open'
                     && request.resource.data.status == 'completed'
                     && request.resource.data.completedBy == 'tenant'
-                    && changedKeys().hasOnly(['status', 'completedAt', 'completedBy']);
+                    && changedKeys().hasOnly(['status', 'completedAt', 'completedBy', 'tenantCostPaise'])
+                    && (request.resource.data.get('tenantCostPaise', null) == null
+                        || (request.resource.data.tenantCostPaise is int && request.resource.data.tenantCostPaise > 0));
+
+      // After it's closed, the tenant may add what they paid, once, if they
+      // didn't when closing it.
+      allow update: if signedIn()
+                    && resource.data.tenantUserId == uid()
+                    && resource.data.status == 'completed'
+                    && resource.data.get('tenantCostPaise', null) == null
+                    && request.resource.data.tenantCostPaise is int
+                    && request.resource.data.tenantCostPaise > 0
+                    && changedKeys().hasOnly(['tenantCostPaise']);
 
       allow delete: if ownerDeletingAccount(); // Rule 7: repair history survives vacancy
     }

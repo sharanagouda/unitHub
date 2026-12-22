@@ -68,13 +68,13 @@ describe('selfDeleteAccount (free-plan account deletion)', () => {
   });
 
   it('deletes all found docs in batches of at most 400, then the user doc last, then the login', async () => {
-    docsPerQuery(40); // 16 queries × 40 = 640 docs → 2 data batches
+    docsPerQuery(40); // 17 queries × 40 = 680 docs → 2 data batches
     const batches = trackBatches();
     await selfDeleteAccount();
 
     expect(batches).toHaveLength(3);
     expect(batches[0]!.delete).toHaveBeenCalledTimes(400);
-    expect(batches[1]!.delete).toHaveBeenCalledTimes(240);
+    expect(batches[1]!.delete).toHaveBeenCalledTimes(280);
     const last = batches[2]!;
     expect(last.delete).toHaveBeenCalledTimes(1);
     expect(last.delete.mock.calls[0]![0]).toMatchObject({ path: 'users/owner1' });

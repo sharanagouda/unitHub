@@ -30,6 +30,7 @@ import { AddTenantScreen } from '@features/units/AddTenantScreen';
 import { AddUnitScreen } from '@features/units/AddUnitScreen';
 import { RepairDetailScreen } from '@features/repairs/RepairDetailScreen';
 import { AddRentChangeScreen } from '@features/tenancy/AddRentChangeScreen';
+import { ChargesScreen } from '@features/tenancy/ChargesScreen';
 import { LedgerView } from '@features/tenancy/LedgerScreen';
 import { MoveOutScreen } from '@features/tenancy/MoveOutScreen';
 import { TenantLinksScreen } from '@features/tenancy/TenantLinksScreen';
@@ -99,6 +100,12 @@ function HomeStackNavigator({ uid }: { uid: string }) {
             {...ledgerCallableActions(props.navigation, props.route.params.tenancyId)}
             onEditTenant={() => props.navigation.navigate('EditTenant', { tenancyId: props.route.params.tenancyId })}
             onAddRentChange={() => props.navigation.navigate('AddRentChange', { tenancyId: props.route.params.tenancyId })}
+            onEditCharges={monthKey =>
+              props.navigation.navigate('TenancyCharges', {
+                tenancyId: props.route.params.tenancyId,
+                ...(monthKey ? { monthKey } : {}),
+              })
+            }
           />
         )}
       </HomeStack.Screen>
@@ -106,6 +113,7 @@ function HomeStackNavigator({ uid }: { uid: string }) {
       <HomeStack.Screen name="MoveOut" component={MoveOutScreen} options={{ title: 'Move out tenant' }} />
       <HomeStack.Screen name="EditTenant" component={EditTenantScreen} options={{ title: 'Edit tenant' }} />
       <HomeStack.Screen name="AddRentChange" component={AddRentChangeScreen} options={{ title: 'Change rent' }} />
+      <HomeStack.Screen name="TenancyCharges" component={ChargesScreen} options={{ title: 'Charges' }} />
       <HomeStack.Screen name="VoidPayment" component={VoidPaymentScreen} options={{ title: 'Void payment' }} />
       {/* Also registered on the Expenses tab — reached from here too via
           the Dashboard's "Add Repair" quick action, same precedent as
@@ -134,6 +142,12 @@ function RentStackNavigator({ uid }: { uid: string }) {
             {...ledgerCallableActions(props.navigation, props.route.params.tenancyId)}
             onEditTenant={() => props.navigation.navigate('EditTenant', { tenancyId: props.route.params.tenancyId })}
             onAddRentChange={() => props.navigation.navigate('AddRentChange', { tenancyId: props.route.params.tenancyId })}
+            onEditCharges={monthKey =>
+              props.navigation.navigate('TenancyCharges', {
+                tenancyId: props.route.params.tenancyId,
+                ...(monthKey ? { monthKey } : {}),
+              })
+            }
           />
         )}
       </RentStack.Screen>
@@ -141,6 +155,7 @@ function RentStackNavigator({ uid }: { uid: string }) {
       <RentStack.Screen name="MoveOut" component={MoveOutScreen} options={{ title: 'Move out tenant' }} />
       <RentStack.Screen name="EditTenant" component={EditTenantScreen} options={{ title: 'Edit tenant' }} />
       <RentStack.Screen name="AddRentChange" component={AddRentChangeScreen} options={{ title: 'Change rent' }} />
+      <RentStack.Screen name="TenancyCharges" component={ChargesScreen} options={{ title: 'Charges' }} />
       <RentStack.Screen name="VoidPayment" component={VoidPaymentScreen} options={{ title: 'Void payment' }} />
     </RentStack.Navigator>
   );
@@ -153,6 +168,9 @@ function ExpensesStackNavigator({ uid }: { uid: string }) {
         {props => <ExpenseListScreen {...props} uid={uid} />}
       </ExpensesStack.Screen>
       <ExpensesStack.Screen name="AddExpense" component={AddExpenseScreen} options={{ title: 'Add expense' }} />
+      <ExpensesStack.Screen name="RepairDetail" options={{ title: 'Issue' }}>
+        {props => <RepairDetailScreen {...props} uid={uid} />}
+      </ExpensesStack.Screen>
     </ExpensesStack.Navigator>
   );
 }

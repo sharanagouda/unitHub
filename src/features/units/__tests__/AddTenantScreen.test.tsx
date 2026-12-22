@@ -299,4 +299,59 @@ describe('AddTenantScreen', () => {
       expect(saveButton(renderer).props.disabled).toBe(false);
     });
   });
+
+  describe('monthly charges', () => {
+    function fillRequired(renderer: ReactTestRenderer) {
+      act(() => inputAt(renderer, 0).props.onChangeText('Meena Rao'));
+      act(() => inputAt(renderer, 1).props.onChangeText('9876543210'));
+      typeDate(renderer, 2, '2026-10-12');
+      act(() => inputAt(renderer, DUE_DAY).props.onChangeText('5'));
+      act(() => inputAt(renderer, RENT).props.onChangeText('8000'));
+      act(() => inputAt(renderer, DEPOSIT).props.onChangeText('16000'));
+    }
+
+    function pressText(renderer: ReactTestRenderer, text: string) {
+      const node = renderer.root.find(
+        (n: ReactTestInstance) =>
+          typeof n.props.onPress === 'function' && n.findAllByType(ThemedText).some(t => t.props.children === text),
+      );
+      act(() => (node.props as { onPress: () => void }).onPress());
+    }
+
+    function chargeAmount(renderer: ReactTestRenderer) {
+      return renderer.root.findAll((n: ReactTestInstance) => n.props.label === '₹ / month' && n.props.onChangeText)[0]!;
+    }
+
+    it('saves an agreed maintenance charge from the move-in month', async () => {
+      const batch = fakeBatch();
+      jest.mocked(writeBatch).mockReturnValue(batch as unknown as ReturnType<typeof writeBatch>);
+      const { renderer } = renderScreen('unit-101');
+      fillRequired(renderer);
+      pressText(renderer, 'Maintenance');
+      expect(saveButton(renderer).props.disabled).toBe(true); // amount still empty
+      act(() => chargeAmount(renderer).props.onChangeText('500'));
+      expect(saveButton(renderer).props.disabled).toBe(false);
+
+      await act(async () => {
+        await saveButton(renderer).props.onPress();
+      });
+      expect(batch.set).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          charges: [{ id: expect.any(String), label: 'Maintenance', amountPaise: 50_000, fromKey: '2026-10' }],
+        }),
+      );
+    });
+
+    it('saves no charges field when none were added (e.g. water in the rent)', async () => {
+      const batch = fakeBatch();
+      jest.mocked(writeBatch).mockReturnValue(batch as unknown as ReturnType<typeof writeBatch>);
+      const { renderer } = renderScreen('unit-101');
+      fillRequired(renderer);
+      await act(async () => {
+        await saveButton(renderer).props.onPress();
+      });
+      expect(batch.set.mock.calls[0]?.[1]).not.toHaveProperty('charges');
+    });
+  });
 });

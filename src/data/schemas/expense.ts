@@ -1,5 +1,5 @@
 import { z, type ZodType } from 'zod';
-import { type ExactOptional, zCalendarDate, zExpenseId, zPaise, zTimestamp, zUserId } from './primitives';
+import { type ExactOptional, zCalendarDate, zExpenseId, zPaise, zPeriodKey, zTenancyId, zTimestamp, zUserId } from './primitives';
 
 export const expenseCategorySchema = z.enum(['repairs', 'utilities', 'maintenance', 'supplies', 'taxes', 'other']);
 export type ExpenseCategory = z.infer<typeof expenseCategorySchema>;
@@ -33,6 +33,17 @@ const rawExpenseDocSchema = z.object({
   date: zCalendarDate,
   note: z.string().min(1).optional(),
 
+  // Set when the bill was split across tenants (@domain/rent/splitBill):
+  // which month's rent each share was added to, and each tenancy's share
+  // (also a line item on that tenancy's rent period, linked by expenseId).
+  // Written once with the expense, like every other field here.
+  split: z
+    .object({
+      monthKey: zPeriodKey,
+      shares: z.array(z.object({ tenancyId: zTenancyId, amountPaise: zPaise })),
+    })
+    .optional(),
+
   createdAt: zTimestamp,
 });
 
@@ -46,7 +57,9 @@ const rawExpenseDocSchema = z.object({
  * Not the same mechanism as `RentPeriod.lineItems[]` (docs/DECISIONS.md
  * #13's "non-rent charges"): `lineItems[]` is money the *tenant* owes on
  * top of rent; this is the owner's own out-of-pocket cost, opposite
- * direction of money flow, and it never touches a tenancy's ledger.
+ * direction of money flow. The one bridge is `split`: a bill shared with
+ * tenants is recorded here in full, and each share is added to a tenant's
+ * rent period as a line item.
  */
 export type ExpenseDoc = ExactOptional<z.infer<typeof rawExpenseDocSchema>>;
 

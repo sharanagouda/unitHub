@@ -81,6 +81,7 @@ describe('EditTenantScreen', () => {
       tenantPhone: '+919000011111',
       dueDay: 10,
       depositPaise: 750000,
+      agreementEndDate: null,
     });
     expect(navigation.goBack).toHaveBeenCalled();
   });

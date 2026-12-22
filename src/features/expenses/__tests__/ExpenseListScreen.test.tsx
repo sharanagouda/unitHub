@@ -5,7 +5,7 @@ import { addMonthsToKey, firstOfMonth, todayIST, toPeriodKey } from '@domain/dat
 import type { OwnerExpensesStackParamList } from '@navigation/types';
 import { ThemedText } from '@ui/components/ThemedText';
 import { installFakeFirestore } from '../../testUtils/fakeFirestore';
-import { fakeExpense } from '../../testUtils/fixtures';
+import { fakeExpense, fakeRepair } from '../../testUtils/fixtures';
 import { TestProviders } from '../../testUtils/providers';
 import { ExpenseListScreen } from '../ExpenseListScreen';
 import { mockDeviceOffline } from '../../testUtils/network';
@@ -45,6 +45,28 @@ function pressChip(renderer: ReactTestRenderer, label: string) {
     (chip.props as { onPress: () => void }).onPress();
   });
 }
+
+describe('ExpenseListScreen — Issues', () => {
+  it('switches to Issues: open ones first, completed ones kept with what the owner spent', () => {
+    installFakeFirestore({
+      expenses: [],
+      repairs: [
+        fakeRepair({ id: 'r1', ownerId: 'owner1', title: 'Leaking tap', status: 'open' }),
+        fakeRepair({ id: 'r2', ownerId: 'owner1', title: 'Broken fan', status: 'completed', costPaise: 120_000 }),
+      ],
+      units: [],
+    });
+    const { renderer, navigation } = renderExpenseList();
+    pressChip(renderer, 'Issues');
+    expect(allText(renderer)).toContain('Leaking tap');
+    pressChip(renderer, 'Completed (1)');
+    expect(allText(renderer)).toContain('Broken fan');
+    expect(allText(renderer)).toContain('You spent on repairs');
+    expect(allText(renderer)).toContain('₹1,200');
+    pressChip(renderer, 'Broken fan');
+    expect(navigation.navigate).toHaveBeenCalledWith('RepairDetail', { repairId: 'r2' });
+  });
+});
 
 describe('ExpenseListScreen', () => {
   it('shows a loading state before any snapshot arrives', () => {

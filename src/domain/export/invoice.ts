@@ -1,3 +1,4 @@
+import { chargesSummary } from '../rent/splitBill';
 import type { CalendarDate } from '../dates';
 import { periodKeyLabel } from '../dates';
 import type { Paise } from '../money';
@@ -65,6 +66,8 @@ export function formatRentReceiptHtml(row: PeriodLedgerRow, payments: readonly P
     undefined,
   ) ?? meta.generatedOn;
   const provisional = row.pendingPaise > 0 || receiptDate < row.period.to;
+  // Extra charges on the month, e.g. a share of a split bill (@domain/rent/splitBill).
+  const charges = chargesSummary(row.period);
 
   const address = [meta.unitLabel, meta.propertyAddress].filter((s): s is string => !!s).join(', ');
   const landlord = meta.ownerName ? escapeHtml(meta.ownerName) : '<span class="blank"></span>';
@@ -103,7 +106,7 @@ export function formatRentReceiptHtml(row: PeriodLedgerRow, payments: readonly P
     <div class="body">
       Received sum of INR ${formatReceiptAmount(row.paidPaise)} from <strong>${escapeHtml(meta.tenantName)}</strong>
       towards the rent of property${address ? ` located at <strong>${escapeHtml(address)}</strong>` : ''}
-      for the period from <strong>${formatReceiptDate(row.period.from)}</strong> to <strong>${formatReceiptDate(row.period.to)}</strong>
+      for the period from <strong>${formatReceiptDate(row.period.from)}</strong> to <strong>${formatReceiptDate(row.period.to)}</strong>${charges ? `<br/>(${escapeHtml(charges)})` : ''}
     </div>
     <div class="sign">${landlord} &nbsp; (Landlord)<span class="pan">PAN: ${meta.ownerPan?.trim() ? escapeHtml(meta.ownerPan.trim()) : '<span class="blank pan-blank"></span>'}</span></div>
   </div>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from 'react';
+import { updateDoc } from '@react-native-firebase/firestore';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { generatePDF } from 'react-native-html-to-pdf';
 import RNShare from 'react-native-share';
@@ -6,8 +7,11 @@ import { asTenancyId, asUserId } from '@domain/ids';
 import { addMonthsToKey, formatCalendarDate, todayIST, periodKeyLabel, toPeriodKey, type CalendarDate } from '@domain/dates';
 import { formatINR, type Paise } from '@domain/money';
 import { computeLedger } from '@domain/rent/ledger';
+import { dueMonthsFromLedger, onTimeRecord, onTimeSummary } from '@domain/rent/onTime';
 import { collectiblePeriods, DEFAULT_RENT_COLLECTION } from '@domain/rent/collection';
 import { rentChangeLabel } from '@domain/rent/periods';
+import { withoutLineItem } from '@domain/rent/splitBill';
+import { chargeTerms, splitByCurrent } from '@domain/rent/charges';
 import { formatLedgerCsv } from '@domain/export/csv';
 import { formatRentReceiptHtml } from '@domain/export/invoice';
 import { METHOD_LABEL } from '@domain/export/statement';
@@ -16,6 +20,7 @@ import {
   meterDocRef,
   propertyDocRef,
   rentPaymentsByTenancy,
+  rentPeriodDocRef,
   rentPeriodsByTenancy,
   tenancyDocRef,
   unitDocRef,
@@ -41,6 +46,7 @@ import { OfflineBanner } from '@ui/components/OfflineBanner';
 import { Screen } from '@ui/components/Screen';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
+import { ElectricityCard } from './ElectricityCard';
 import { TenancyDocumentsCard } from './TenancyDocumentsCard';
 
 // Loose on purpose: LedgerScreen is registered in more than one tab's own
@@ -138,6 +144,7 @@ export function LedgerView({
   onEditTenant,
   onAddRentChange,
   onVoidPayment,
+  onEditCharges,
 }: {
   tenancyId: string;
   onRecordPayment?: () => void;
@@ -145,6 +152,8 @@ export function LedgerView({
   onEditTenant?: () => void;
   onAddRentChange?: () => void;
   onVoidPayment?: (paymentId: string) => void;
+  /** Opens the tenancy's charges; with a month, to add a charge for it. */
+  onEditCharges?: (monthKey?: string) => void;
 }) {
   const theme = useTheme();
   const tenancyId = useMemo(() => asTenancyId(rawTenancyId), [rawTenancyId]);
@@ -225,10 +234,13 @@ export function LedgerView({
 
   const today = todayIST();
   // Only months that have come up for collection, under the owner's "Rent
-  // collected" setting (More) — a tenant can't read the owner's user doc,
-  // so they see the default (after the month).
-  const rentCollection = ownerUser?.rentCollection ?? DEFAULT_RENT_COLLECTION;
+  // collected" setting (More) — copied onto the tenancy so the tenant sees
+  // the same; the owner's own doc covers tenancies that predate the copy.
+  const rentCollection = tenancy.rentCollection ?? ownerUser?.rentCollection ?? DEFAULT_RENT_COLLECTION;
   const ledger = computeLedger(collectiblePeriods(periods, today, rentCollection, tenancy.status === 'ended'), payments);
+
+  const currentCharges = splitByCurrent(tenancy.charges ?? [], toPeriodKey(today)).current;
+  const onTimeLine = onTimeSummary(onTimeRecord(dueMonthsFromLedger(ledger.rows, payments), today));
 
   const tenantName = tenancy.tenantName;
   const ownerPhone = ownerUser?.phone;
@@ -267,6 +279,41 @@ export function LedgerView({
     }
   }
 
+  /** Owner-only: take a charge (e.g. a share of a split bill) off a month,
+   *  if it was added by mistake. The expense itself stays — expenses are
+   *  immutable (firestore.rules). */
+  function confirmRemoveCharge(row: PeriodLedgerRow, index: number) {
+    const item = row.period.lineItems[index];
+    if (!item) return;
+    // A recurring charge is kept in step with the tenancy's charges, so it's
+    // changed there, not taken off one month here.
+    if (item.chargeId !== undefined) {
+      Alert.alert(item.label, 'This is one of the tenancy’s charges. Change or stop it from Charges.', [
+        { text: 'Cancel', style: 'cancel' },
+        ...(onEditCharges ? [{ text: 'Open charges', onPress: () => onEditCharges() }] : []),
+      ]);
+      return;
+    }
+    Alert.alert(
+      `Remove ${item.label}?`,
+      `${formatINR(item.amountPaise)} will no longer be charged for ${periodKeyLabel(row.period.key)}.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: () => {
+            const next = withoutLineItem(row.period, index);
+            updateDoc(rentPeriodDocRef(row.period.id), {
+              lineItems: next.lineItems,
+              expectedPaise: next.expectedPaise,
+            }).catch(() => Alert.alert('Could not remove the charge', 'Please try again.'));
+          },
+        },
+      ],
+    );
+  }
+
   /** Lists a period's payments (voided ones shown, non-actionable) and lets
    *  the owner pick a not-yet-voided one to correct via VoidPaymentScreen. */
   function handleVoidPicker(row: PeriodLedgerRow) {
@@ -303,6 +350,9 @@ export function LedgerView({
           />
           <InfoRow label="Move-in" value={formatCalendarDate(tenancy.moveInDate)} />
           <InfoRow label="Deposit paid" value={formatINR(tenancy.depositPaise)} />
+          {tenancy.agreementEndDate ? (
+            <InfoRow label="Agreement ends" value={formatCalendarDate(tenancy.agreementEndDate)} />
+          ) : null}
           {meter ? <InfoRow label="Meter no." value={meter.rrNumber} /> : null}
 
           <ThemedText variant="label" style={{ marginTop: theme.spacing.md, marginBottom: theme.spacing.xs }}>
@@ -315,6 +365,29 @@ export function LedgerView({
                 {rentChangeLabel(revision, sorted[i - 1])}
               </ThemedText>
             ))}
+
+          {/* Agreed charges on top of rent (@domain/rent/charges). */}
+          {currentCharges.length > 0 || (viewerRole === 'owner' && onEditCharges) ? (
+            <>
+              <View style={[styles.nameRow, { marginTop: theme.spacing.md, marginBottom: theme.spacing.xs }]}>
+                <ThemedText variant="label">Charges</ThemedText>
+                {viewerRole === 'owner' && onEditCharges ? (
+                  <Pressable onPress={() => onEditCharges()} hitSlop={8} accessibilityRole="button">
+                    <ThemedText variant="label" style={{ color: theme.colors.primary }}>
+                      {currentCharges.length > 0 ? 'Edit' : '+ Add'}
+                    </ThemedText>
+                  </Pressable>
+                ) : null}
+              </View>
+              {currentCharges.length === 0 ? (
+                <ThemedText variant="muted">None — rent only</ThemedText>
+              ) : (
+                currentCharges.map(c => (
+                  <ThemedText key={c.id} variant="body">{`${c.label} ${chargeTerms(c)}`}</ThemedText>
+                ))
+              )}
+            </>
+          ) : null}
 
           {/* Tenant-only: who they're renting (or rented) from — same
               ownerUser/property fetched for the PDF invoice below, reused
@@ -350,6 +423,11 @@ export function LedgerView({
           {ledger.creditPaise > 0 ? (
             <TotalsRow label="Credit (unapplied)" amountPaise={ledger.creditPaise} color={theme.colors.credit} />
           ) : null}
+          {onTimeLine ? (
+            <ThemedText variant="muted" style={{ marginTop: theme.spacing.xs }}>
+              {onTimeLine}
+            </ThemedText>
+          ) : null}
           <View style={[styles.actionsRow, { marginTop: theme.spacing.md, gap: theme.spacing.sm }]}>
             <View style={styles.actionsCol}>
               <ThemedButton title="Export history" onPress={handleExport} variant="secondary" />
@@ -378,6 +456,16 @@ export function LedgerView({
 
         {viewerRole === 'owner' && uid && tenancy.status === 'active' ? (
           <TenancyDocumentsCard tenancyId={tenancyId} ownerId={uid} />
+        ) : null}
+
+        {viewerRole === 'owner' && uid && tenancy.status === 'active' && meterId && unitId ? (
+          <ElectricityCard
+            ownerId={uid}
+            meterId={meterId}
+            meterLabel={meter?.label ?? (meter ? `RR ${meter.rrNumber}` : 'Meter')}
+            unitId={unitId}
+            unitLabel={unit?.label}
+          />
         ) : null}
 
         <View style={{ paddingTop: theme.spacing.md }}>
@@ -411,9 +499,36 @@ export function LedgerView({
                       {subtitle}
                     </ThemedText>
                   ) : null}
+                  {row.period.lineItems.length > 0 ? (
+                    <View style={{ marginTop: theme.spacing.xs }}>
+                      <ThemedText variant="label">{`Rent ${formatINR(row.period.rentPaise)}`}</ThemedText>
+                      {row.period.lineItems.map((item, i) => (
+                        <Pressable
+                          key={`${item.label}-${i}`}
+                          disabled={viewerRole !== 'owner'}
+                          onLongPress={() => confirmRemoveCharge(row, i)}
+                        >
+                          <ThemedText variant="label">{`+ ${item.label} ${formatINR(item.amountPaise)}`}</ThemedText>
+                        </Pressable>
+                      ))}
+                    </View>
+                  ) : null}
                   <View style={[styles.periodHeader, { marginTop: theme.spacing.sm }]}>
                     <ThemedText variant="subtitle">{formatINR(row.paidPaise)}</ThemedText>
                     <View style={styles.periodActions}>
+                      {viewerRole === 'owner' && onEditCharges ? (
+                        <Pressable
+                          onPress={() => onEditCharges(row.period.key)}
+                          hitSlop={8}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Add a charge to ${periodKeyLabel(row.period.key)}`}
+                          style={({ pressed }) => [{ opacity: pressed ? 0.6 : 1 }]}
+                        >
+                          <ThemedText variant="label" style={{ color: theme.colors.primary }}>
+                            + Charge
+                          </ThemedText>
+                        </Pressable>
+                      ) : null}
                       {viewerRole === 'owner' && periodPayments(row, payments).length > 0 ? (
                         <Pressable
                           onPress={() => handleVoidPicker(row)}

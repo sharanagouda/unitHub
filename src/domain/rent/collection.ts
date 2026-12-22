@@ -33,3 +33,13 @@ export function collectiblePeriods<P extends { key: PeriodKey; dueDate: Calendar
   const last = collectingPeriodKey(today, mode);
   return shifted.filter(p => p.key <= last);
 }
+
+/** A tenancy's collection setting, or the default when it predates the field. */
+export function tenancyCollection(t: { rentCollection?: RentCollection | undefined }): RentCollection {
+  return t.rentCollection ?? DEFAULT_RENT_COLLECTION;
+}
+
+/** When a period's rent is actually due under `mode` (a month later under arrears). */
+export function effectiveDueDate(dueDate: CalendarDate, mode: RentCollection): CalendarDate {
+  return mode === 'arrears' ? addMonths(dueDate, 1) : dueDate;
+}

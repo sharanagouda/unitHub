@@ -141,4 +141,17 @@ describe('formatRentReceiptHtml', () => {
     expect(html).not.toContain('<script>alert(1)</script>');
     expect(html).toContain('&lt;script&gt;');
   });
+
+  it('lists extra charges, such as a share of a split bill, under the period', () => {
+    const charged = period({
+      lineItems: [{ label: 'Tanker cleaning', amountPaise: rupees(500) }],
+      expectedPaise: rupees(7_500),
+    });
+    const html = formatRentReceiptHtml(paidRow({ period: charged, paidPaise: rupees(7_500) }), [payment()], META);
+    expect(html).toContain('(Rent ₹7,000 + Tanker cleaning ₹500)');
+  });
+
+  it('adds no charges line when there are none', () => {
+    expect(formatRentReceiptHtml(paidRow(), [payment()], META)).not.toContain('Rent ₹7,000 +');
+  });
 });

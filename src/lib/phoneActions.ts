@@ -1,4 +1,4 @@
-import { Alert, Linking, Share } from 'react-native';
+import { Alert, Linking, Platform, Share } from 'react-native';
 import Clipboard from '@react-native-clipboard/clipboard';
 import { formatIndianPhone } from './authErrors';
 
@@ -26,6 +26,22 @@ export function promptCallOrShare(phone: string, name?: string): void {
         Share.share({ message: text }).catch(() => {});
       },
     },
+    { text: 'Cancel', style: 'cancel' },
+  ]);
+}
+
+/** Opens WhatsApp (wa.me, which falls back to the browser if the app isn't
+ *  installed) or the SMS app with `text` filled in, for the user to send.
+ *  Nothing is sent without them pressing Send. */
+export function promptSendMessage(phone: string, text: string, title = 'Send reminder'): void {
+  const digits = phone.replace(/[^\d]/g, '');
+  const body = encodeURIComponent(text);
+  const open = (url: string) =>
+    Linking.openURL(url).catch(() => Alert.alert('Could not open the app', 'Please try the other option.'));
+  Alert.alert(title, formatIndianPhone(phone), [
+    { text: 'WhatsApp', onPress: () => open(`https://wa.me/${digits}?text=${body}`) },
+    // iOS separates the body with "&", Android with "?".
+    { text: 'SMS', onPress: () => open(`sms:${phone}${Platform.OS === 'ios' ? '&' : '?'}body=${body}`) },
     { text: 'Cancel', style: 'cancel' },
   ]);
 }

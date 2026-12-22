@@ -1,6 +1,6 @@
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { Image, TextInput } from 'react-native';
-import { onSnapshot, updateDoc, writeBatch } from '@react-native-firebase/firestore';
+import { onSnapshot, writeBatch } from '@react-native-firebase/firestore';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
 import { installFakeFirestore } from '../../testUtils/fakeFirestore';
@@ -55,19 +55,22 @@ describe('RepairDetailScreen', () => {
     expect(allText(renderer)).toContain('Loading issue');
   });
 
-  it('owner marking completed with no cost does a plain update, no expense', async () => {
+  it('owner marking completed with no cost logs no expense', async () => {
     installFakeFirestore({ repairs: [fakeRepair({ id: 'repair1', ownerId: 'owner1', status: 'open' })] });
+    const batch = fakeBatch();
+    jest.mocked(writeBatch).mockReturnValue(batch as unknown as ReturnType<typeof writeBatch>);
     const { renderer, navigation } = renderScreen('owner1');
 
     await act(async () => {
       await completeButton(renderer).props.onPress();
     });
 
-    expect(updateDoc).toHaveBeenCalledWith(
+    expect(batch.set).not.toHaveBeenCalled();
+    expect(batch.update).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ status: 'completed', completedBy: 'owner' }),
     );
-    expect(writeBatch).not.toHaveBeenCalled();
+    expect(batch.update.mock.calls[0]![1]).not.toHaveProperty('costPaise');
     expect(navigation.goBack).toHaveBeenCalled();
   });
 
@@ -93,27 +96,50 @@ describe('RepairDetailScreen', () => {
     );
     expect(batch.update).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ status: 'completed', completedBy: 'owner', expenseId: expect.any(String) }),
+      expect.objectContaining({ status: 'completed', completedBy: 'owner', expenseId: expect.any(String), costPaise: 50_000 }),
     );
     expect(batch.commit).toHaveBeenCalled();
     expect(navigation.goBack).toHaveBeenCalled();
   });
 
-  it('tenant marking completed does a plain update with completedBy: tenant, no cost field shown', async () => {
+  it('tenant marking completed without paying just closes it', async () => {
     installFakeFirestore({ repairs: [fakeRepair({ id: 'repair1', ownerId: 'owner1', status: 'open' })] });
+    const batch = fakeBatch();
+    jest.mocked(writeBatch).mockReturnValue(batch as unknown as ReturnType<typeof writeBatch>);
     const { renderer, navigation } = renderScreen('tenant1');
-
-    expect(renderer.root.findAllByType(TextInput)).toHaveLength(0);
 
     await act(async () => {
       await completeButton(renderer).props.onPress();
     });
 
-    expect(updateDoc).toHaveBeenCalledWith(
+    expect(batch.set).not.toHaveBeenCalled();
+    expect(batch.update).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ status: 'completed', completedBy: 'tenant' }),
     );
     expect(navigation.goBack).toHaveBeenCalled();
+  });
+
+  it('a tenant who paid logs it in their own expenses (Repairs) and on the repair', async () => {
+    installFakeFirestore({ repairs: [fakeRepair({ id: 'repair1', ownerId: 'owner1', status: 'open', title: 'Tap leak' })] });
+    const batch = fakeBatch();
+    jest.mocked(writeBatch).mockReturnValue(batch as unknown as ReturnType<typeof writeBatch>);
+    const { renderer } = renderScreen('tenant1');
+
+    act(() => renderer.root.findAllByType(TextInput)[0]!.props.onChangeText('750'));
+    await act(async () => {
+      await completeButton(renderer).props.onPress();
+    });
+
+    expect(batch.set).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ tenantUserId: 'tenant1', category: 'repairs', amountPaise: 75_000, note: 'Tap leak' }),
+    );
+    expect(batch.update).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ completedBy: 'tenant', tenantCostPaise: 75_000 }),
+    );
+    expect(batch.update.mock.calls[0]![1]).not.toHaveProperty('expenseId');
   });
 
   it('shows no "Mark completed" action for an already-completed repair', () => {
@@ -121,8 +147,32 @@ describe('RepairDetailScreen', () => {
       repairs: [fakeRepair({ id: 'repair1', ownerId: 'owner1', status: 'completed', completedBy: 'owner' })],
     });
     const { renderer } = renderScreen('owner1');
-    expect(renderer.root.findAllByType(ThemedButton)).toHaveLength(0);
+    expect(renderer.root.findAllByType(ThemedButton).map(b => b.props.title)).not.toContain('Mark completed');
     expect(allText(renderer)).toContain('Completed by owner');
+  });
+
+  it('on a closed issue with no cost, the owner can add one — logged as a Repairs expense', async () => {
+    installFakeFirestore({
+      repairs: [fakeRepair({ id: 'repair1', ownerId: 'owner1', status: 'completed', completedBy: 'owner', title: 'Fan' })],
+    });
+    const batch = fakeBatch();
+    jest.mocked(writeBatch).mockReturnValue(batch as unknown as ReturnType<typeof writeBatch>);
+    const { renderer } = renderScreen('owner1');
+    act(() => renderer.root.findAllByType(TextInput)[0]!.props.onChangeText('1200'));
+    await act(async () => {
+      await renderer.root.findAllByType(ThemedButton).find(b => b.props.title === 'Save cost')!.props.onPress();
+    });
+    expect(batch.set).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ category: 'repairs', amountPaise: 120_000 }));
+    expect(batch.update).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ costPaise: 120_000 }));
+  });
+
+  it('no "add cost" once this viewer has recorded theirs', () => {
+    installFakeFirestore({
+      repairs: [fakeRepair({ id: 'repair1', ownerId: 'owner1', status: 'completed', completedBy: 'owner', costPaise: 50_000 })],
+    });
+    const { renderer } = renderScreen('owner1');
+    expect(renderer.root.findAllByType(ThemedButton).map(b => b.props.title)).not.toContain('Save cost');
+    expect(allText(renderer)).toContain('Owner paid ₹500');
   });
 
   it("shows a thumbnail per photo and opens the zoom viewer at the tapped index", () => {

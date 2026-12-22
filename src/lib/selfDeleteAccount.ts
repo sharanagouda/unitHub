@@ -19,6 +19,7 @@ export const OWNER_COLLECTIONS = [
   'expenses',
   'tenancies',
   'listings',
+  'meterReadings',
   'meters',
   'units',
   'floors',

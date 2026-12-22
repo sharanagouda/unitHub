@@ -10,7 +10,9 @@ import {
   lastOfMonth,
   toPeriodKey,
   type CalendarDate,
+  type PeriodKey,
 } from '../dates';
+import { chargeLineItems } from './charges';
 import { formatINR, paise, sum, type Paise } from '../money';
 import { asRentPeriodId } from '../ids';
 import type { RentPeriod, Tenancy } from '../types';
@@ -111,8 +113,7 @@ function calendarMonthPeriods(t: Tenancy, end: CalendarDate): RentPeriod[] {
       to,
       dueDate: dueDateInMonth(key, t.dueDay),
       rentPaise,
-      lineItems: [],
-      expectedPaise: rentPaise,
+      ...chargesOn(t, key, rentPaise),
     });
 
     cursor = addMonths(monthStart, 1);
@@ -149,11 +150,17 @@ function anniversaryPeriods(t: Tenancy, end: CalendarDate): RentPeriod[] {
       // a separate dueDay would contradict the cycle.
       dueDate: from,
       rentPaise,
-      lineItems: [],
-      expectedPaise: rentPaise,
+      ...chargesOn(t, toPeriodKey(from), rentPaise),
     });
   }
   return out;
+}
+
+/** The month's agreed charges (@domain/rent/charges) and what's expected
+ *  with them. */
+function chargesOn(t: Tenancy, key: PeriodKey, rentPaise: Paise): Pick<RentPeriod, 'lineItems' | 'expectedPaise'> {
+  const lineItems = chargeLineItems(t.charges ?? [], key);
+  return { lineItems, expectedPaise: sum([rentPaise, ...lineItems.map(l => l.amountPaise)]) };
 }
 
 /** Recompute expected after line items change. */

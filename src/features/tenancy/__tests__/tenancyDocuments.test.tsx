@@ -39,7 +39,7 @@ describe('tenancyDocuments lib', () => {
     jest.mocked(launchCamera).mockResolvedValueOnce({ assets: [{ base64: 'QUJDRA==' }] });
     await expect(pickDocumentPhoto('camera')).resolves.toEqual({ base64: 'QUJDRA==', sizeBytes: 4 });
     expect(launchCamera).toHaveBeenCalledWith(
-      expect.objectContaining({ includeBase64: true, maxWidth: 1600, maxHeight: 1600, quality: 0.6 }),
+      expect.objectContaining({ includeBase64: true, maxWidth: 1400, maxHeight: 1400, quality: 0.5 }),
     );
   });
 

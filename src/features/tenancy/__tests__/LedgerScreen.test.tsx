@@ -2,7 +2,7 @@ import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'rea
 import { Alert, Linking, Share } from 'react-native';
 import Clipboard from '@react-native-clipboard/clipboard';
 import { getAuth } from '@react-native-firebase/auth';
-import { onSnapshot, where, writeBatch } from '@react-native-firebase/firestore';
+import { onSnapshot, updateDoc, where, writeBatch } from '@react-native-firebase/firestore';
 import { generatePDF } from 'react-native-html-to-pdf';
 import RNShare from 'react-native-share';
 import { formatIndianPhone } from '@lib/authErrors';
@@ -827,5 +827,107 @@ describe('dueSummary', () => {
   });
   it('says nothing for a paid month', () => {
     expect(dueSummary(row(0, '2026-09-05'), today)).toBeUndefined();
+  });
+
+  describe('extra charges on a month', () => {
+    function setup() {
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ id: 't1' })],
+        rentPeriods: [
+          fakeRentPeriod({
+            id: 't1_2026-03',
+            lineItems: [{ label: 'Tanker cleaning', amountPaise: 50_000, expenseId: 'e1' }],
+            expectedPaise: 1_850_000,
+          }),
+        ],
+        rentPayments: [],
+        users: [fakeUser({ id: 'owner1' })],
+      });
+    }
+
+    it('shows the rent and each charge under the month', () => {
+      setup();
+      const text = allText(renderLedger('t1'));
+      expect(text).toContain('Rent ₹18,000 | + Tanker cleaning ₹500');
+    });
+
+    it('lets the owner remove a charge with a long press', () => {
+      setup();
+      const alertSpy = jest.spyOn(Alert, 'alert');
+      const renderer = renderLedger('t1');
+      const charge = renderer.root.find(
+        (n: ReactTestInstance) =>
+          typeof n.props.onLongPress === 'function' &&
+          n.findAllByType(ThemedText).some(t => t.props.children === '+ Tanker cleaning ₹500'),
+      );
+      act(() => (charge.props as { onLongPress: () => void }).onLongPress());
+      const buttons = alertSpy.mock.calls.at(-1)?.[2] ?? [];
+      act(() => {
+        buttons.find(b => b.text === 'Remove')?.onPress?.();
+      });
+      expect(updateDoc).toHaveBeenCalledWith(expect.objectContaining({ path: 'rentPeriods/t1_2026-03' }), {
+        lineItems: [],
+        expectedPaise: 1_800_000,
+      });
+    });
+
+    it('does not let the tenant remove one', () => {
+      fakeAuth.currentUser = { uid: 'tenant1' };
+      setup();
+      const renderer = renderLedger('t1');
+      const charge = renderer.root.find(
+        (n: ReactTestInstance) =>
+          typeof n.props.onLongPress === 'function' &&
+          n.findAllByType(ThemedText).some(t => t.props.children === '+ Tanker cleaning ₹500'),
+      );
+      expect(charge.props.disabled).toBe(true);
+    });
+  });
+
+  describe('agreed charges', () => {
+    it('lists the tenancy\'s current charges and points a recurring charge line at Charges', () => {
+      fakeAuth.currentUser = { uid: 'owner1' };
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ id: 't1', charges: [{ id: 'm', label: 'Maintenance', amountPaise: 50_000, fromKey: '2026-03' }] })],
+        rentPeriods: [
+          fakeRentPeriod({
+            id: 't1_2026-03',
+            lineItems: [{ label: 'Maintenance', amountPaise: 50_000, chargeId: 'm' }],
+            expectedPaise: 1_850_000,
+          }),
+        ],
+        rentPayments: [],
+        users: [fakeUser({ id: 'owner1' })],
+      });
+      const onEditCharges = jest.fn();
+      let renderer!: ReactTestRenderer;
+      act(() => {
+        renderer = create(
+          <TestProviders>
+            <LedgerView tenancyId="t1" onEditCharges={onEditCharges} />
+          </TestProviders>,
+        );
+      });
+      expect(allText(renderer)).toContain('Maintenance ₹500/month · from Mar 2026');
+
+      const alertSpy = jest.spyOn(Alert, 'alert');
+      const line = renderer.root.find(
+        (n: ReactTestInstance) =>
+          typeof n.props.onLongPress === 'function' &&
+          n.findAllByType(ThemedText).some(t => t.props.children === '+ Maintenance ₹500'),
+      );
+      act(() => (line.props as { onLongPress: () => void }).onLongPress());
+      const buttons = alertSpy.mock.calls.at(-1)?.[2] ?? [];
+      act(() => {
+        buttons.find(b => b.text === 'Open charges')?.onPress?.();
+      });
+      expect(onEditCharges).toHaveBeenCalledWith();
+
+      const addCharge = renderer.root.find(
+        (n: ReactTestInstance) => n.props.accessibilityLabel === 'Add a charge to March 2026' && n.props.onPress,
+      );
+      act(() => (addCharge.props as { onPress: () => void }).onPress());
+      expect(onEditCharges).toHaveBeenLastCalledWith('2026-03');
+    });
   });
 });

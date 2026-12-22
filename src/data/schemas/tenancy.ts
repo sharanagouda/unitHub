@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { zCalendarDate, zPaise, zTenancyId, zTimestamp, zUnitId, zUserId } from './primitives';
+import { zCalendarDate, zPaise, zPeriodKey, zTenancyId, zTimestamp, zUnitId, zUserId } from './primitives';
 
 /**
  * The Firestore shape of a tenancy: every field `@domain/types`'s `Tenancy`
@@ -62,6 +62,29 @@ export const tenancyDocSchema = z.object({
   // above. Optional: every tenancy that predates this feature has neither.
   linkCode: z.string().nullable().optional(),
   linkCodeExpiresAt: zTimestamp.nullable().optional(),
+
+  // The owner's "Rent collected" setting (More), copied here so the tenant
+  // — who can't read the owner's user doc — sees the same rent month and
+  // due dates. Absent on older tenancies: the default (after the month).
+  rentCollection: z.enum(['advance', 'arrears']).optional(),
+
+  // When the rental agreement ends (most run 11 months) — Home reminds the
+  // owner a month ahead to renew or give notice. Optional.
+  agreementEndDate: zCalendarDate.nullable().optional(),
+
+  // Agreed charges on top of rent — maintenance, a fixed water charge —
+  // per tenancy, so houses of the same owner can differ (@domain/rent/charges).
+  charges: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        label: z.string().min(1),
+        amountPaise: zPaise,
+        fromKey: zPeriodKey,
+        toKey: zPeriodKey.optional(),
+      }),
+    )
+    .optional(),
 });
 
 export type TenancyDoc = z.infer<typeof tenancyDocSchema>;

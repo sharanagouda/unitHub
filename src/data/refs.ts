@@ -28,6 +28,7 @@ import { storageInstance } from '@lib/storage';
 import { expenseDocSchema, type ExpenseDoc } from './schemas/expense';
 import { floorDocSchema, type FloorDoc } from './schemas/floor';
 import { meterDocSchema, type MeterDoc } from './schemas/meter';
+import { meterReadingDocSchema, type MeterReadingDoc } from './schemas/meterReading';
 import { paymentDocSchema, type PaymentDoc } from './schemas/payment';
 import { personalExpenseDocSchema, type PersonalExpenseDoc } from './schemas/personalExpense';
 import { myRentalDocSchema, myRentPaymentDocSchema, type MyRentalDoc, type MyRentPaymentDoc } from './schemas/myRent';
@@ -54,6 +55,7 @@ const propertiesConverter = docConverter(propertyDocSchema);
 const floorsConverter = docConverter(floorDocSchema);
 const unitsConverter = docConverter(unitDocSchema);
 const metersConverter = docConverter(meterDocSchema);
+const meterReadingsConverter = docConverter(meterReadingDocSchema);
 const repairsConverter = docConverter(repairDocSchema);
 
 // --- users -------------------------------------------------------------
@@ -210,6 +212,17 @@ export const metersByOwner = (ownerId: UserId): Query<MeterDoc> =>
 /** `ownerId` required — see `floorsByProperty`'s doc comment. */
 export const metersByProperty = (propertyId: PropertyId, ownerId: UserId): Query<MeterDoc> =>
   query(metersCol(), where('propertyId', '==', propertyId), where('ownerId', '==', ownerId));
+
+// --- meter readings (DECISIONS #25) ----------------------------------------
+
+export const meterReadingsCol = (): CollectionReference<MeterReadingDoc> =>
+  collection(firestoreDb(), 'meterReadings').withConverter(meterReadingsConverter);
+
+export const meterReadingDocRef = (id: string): DocumentReference<MeterReadingDoc> => doc(meterReadingsCol(), id);
+
+/** `ownerId` required — see `floorsByProperty`'s doc comment. */
+export const meterReadingsByMeter = (meterId: MeterId, ownerId: UserId): Query<MeterReadingDoc> =>
+  query(meterReadingsCol(), where('meterId', '==', meterId), where('ownerId', '==', ownerId));
 
 // --- expenses --------------------------------------------------------------
 

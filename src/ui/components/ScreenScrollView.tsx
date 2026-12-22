@@ -1,5 +1,5 @@
 import { forwardRef, useContext, type ComponentRef } from 'react';
-import { ScrollView, type ScrollViewProps, type StyleProp, type ViewStyle } from 'react-native';
+import { FlatList, ScrollView, type FlatListProps, type ScrollViewProps, type StyleProp, type ViewStyle } from 'react-native';
 import { ScreenPaddingContext } from './Screen';
 
 /**
@@ -28,3 +28,26 @@ export const ScreenScrollView = forwardRef<ComponentRef<typeof ScrollView>, Scro
     return <ScrollView ref={ref} {...rest} style={[bleed.style, style]} contentContainerStyle={[bleed.contentStyle, contentContainerStyle]} />;
   },
 );
+
+/**
+ * ScreenScrollView's virtualised twin, for lists that can grow long (rent,
+ * expenses, issues): only the rows near the screen are rendered, so a few
+ * hundred entries still scroll smoothly. Same edge-to-edge behaviour.
+ */
+export function ScreenFlatList<T>({
+  bleedTop = true,
+  style,
+  contentContainerStyle,
+  ...rest
+}: FlatListProps<T> & { bleedTop?: boolean }) {
+  const bleed = useScreenBleed(bleedTop);
+  return (
+    <FlatList
+      initialNumToRender={20}
+      showsVerticalScrollIndicator={false}
+      {...rest}
+      style={[bleed.style, style]}
+      contentContainerStyle={[bleed.contentStyle, contentContainerStyle]}
+    />
+  );
+}

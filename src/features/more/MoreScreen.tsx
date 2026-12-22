@@ -1,9 +1,9 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Switch, View } from 'react-native';
 import { signOut } from '@react-native-firebase/auth';
-import { updateDoc } from '@react-native-firebase/firestore';
+import { getDocs, updateDoc } from '@react-native-firebase/firestore';
 import { asUserId } from '@domain/ids';
-import { userDocRef } from '@data/refs';
+import { newBatch, tenanciesByOwner, userDocRef } from '@data/refs';
 import { isValidPan, sanitizePan } from '@domain/pan';
 import { DEFAULT_RENT_COLLECTION, type RentCollection } from '@domain/rent/collection';
 import { SegmentedControl } from '@ui/components/SegmentedControl';
@@ -12,7 +12,10 @@ import { authInstance } from '@lib/auth';
 import { formatIndianPhone, friendlyAuthError } from '@lib/authErrors';
 import { deleteAccount } from '@lib/functions';
 import { FREE_PLAN_MODE } from '@lib/plan';
+import { useRemindersEnabled } from '@lib/reminders';
 import { selfDeleteAccount } from '@lib/selfDeleteAccount';
+import { exportAllMyData } from '@lib/dataExport';
+import { reportError } from '@lib/crashReporting';
 import { useTheme } from '@ui/ThemeProvider';
 import { EditableField } from '@ui/components/EditableField';
 import { KeyboardAwareScrollView } from '@ui/components/KeyboardAwareScrollView';
@@ -57,6 +60,17 @@ const ROLE_LABEL: Record<string, string> = { owner: 'Owner', tenant: 'Tenant' };
  * content. One shared screen for both roles' More tab (`MoreStackParamList`
  * is identical on both sides).
  */
+/** Copies the owner's collection setting onto each of their tenancies. */
+async function syncRentCollection(uid: string, mode: RentCollection): Promise<void> {
+  const snap = await getDocs(tenanciesByOwner(asUserId(uid)));
+  const stale = (snap?.docs ?? []).filter(d => d.data().rentCollection !== mode);
+  for (let i = 0; i < stale.length; i += 400) {
+    const batch = newBatch();
+    for (const d of stale.slice(i, i + 400)) batch.update(d.ref, { rentCollection: mode });
+    await batch.commit();
+  }
+}
+
 export function MoreScreen({ currentView, canSwitchRole, onSwitchRole, extraSettingsRow }: Props) {
   const theme = useTheme();
   const user = authInstance().currentUser;
@@ -69,6 +83,22 @@ export function MoreScreen({ currentView, canSwitchRole, onSwitchRole, extraSett
   // Email accounts (free plan) confirm with their password before deleting.
   const [askPassword, setAskPassword] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+
+  async function handleExport() {
+    if (!uid) return;
+    setExporting(true);
+    setExportError(null);
+    try {
+      await exportAllMyData(uid, currentView);
+    } catch (err) {
+      reportError(err, 'data export');
+      setExportError('Could not create the file. Check your connection and try again.');
+    } finally {
+      setExporting(false);
+    }
+  }
 
   // userDoc.phone is the contact number shown to tenants ("call owner");
   // a phone-verified sign-in (dormant) is the fallback if nothing's saved.
@@ -80,6 +110,7 @@ export function MoreScreen({ currentView, canSwitchRole, onSwitchRole, extraSett
   // looking at its tenant tabs doesn't need its landlord PAN here.
   const ownerView = currentView === 'owner';
   const rentCollection = userDoc?.rentCollection ?? DEFAULT_RENT_COLLECTION;
+  const [remindersOn, setRemindersOn] = useRemindersEnabled();
 
   function saveField(fields: { name?: string; phone?: string; pan?: string; rentCollection?: RentCollection }) {
     if (!uid) return Promise.reject(new Error('Not signed in.'));
@@ -230,6 +261,8 @@ export function MoreScreen({ currentView, canSwitchRole, onSwitchRole, extraSett
                 value={rentCollection}
                 onChange={mode => {
                   saveField({ rentCollection: mode }).catch(() => {});
+                  // And on every tenancy, so tenants see the same month.
+                  if (uid) syncRentCollection(uid, mode).catch(() => {});
                 }}
               />
             </View>
@@ -241,12 +274,42 @@ export function MoreScreen({ currentView, canSwitchRole, onSwitchRole, extraSett
           </View>
         ) : null}
 
+        {ownerView ? (
+          <View style={{ marginTop: theme.spacing.lg }}>
+            <View style={styles.themeRow}>
+              <ThemedText variant="body">Rent reminders</ThemedText>
+              <Switch
+                value={remindersOn}
+                onValueChange={setRemindersOn}
+                accessibilityLabel="Rent reminders"
+                trackColor={{ true: theme.colors.primary, false: theme.colors.border }}
+              />
+            </View>
+            <ThemedText variant="muted" style={{ marginTop: theme.spacing.xs }}>
+              {remindersOn
+                ? 'Home lists rent that is overdue or due within a week, with a button to remind each tenant.'
+                : 'Off: Home won’t list rent that is due or overdue.'}
+            </ThemedText>
+          </View>
+        ) : null}
+
         <View style={[styles.themeRow, { paddingVertical: theme.spacing.md, marginTop: theme.spacing.lg }]}>
           <ThemedText variant="body">Theme</ThemedText>
           <ThemeToggle />
         </View>
 
         {extraSettingsRow}
+
+        {/* Your own copy of everything, outside the app. */}
+        <View style={{ marginTop: theme.spacing.sm }}>
+          <ThemedButton
+            title={exporting ? 'Preparing your file…' : 'Download all my data (Excel)'}
+            onPress={handleExport}
+            variant="secondary"
+            disabled={exporting || !uid}
+          />
+          {exportError ? <ThemedText variant="error">{exportError}</ThemedText> : null}
+        </View>
 
         <View style={{ marginTop: theme.spacing.lg, gap: theme.spacing.sm }}>
           <ThemedButton title="Sign out" onPress={() => signOut(authInstance())} variant="danger" disabled={deleting} />

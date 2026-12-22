@@ -1,5 +1,5 @@
 import { z, type ZodType } from 'zod';
-import { zTimestamp, zUserId, type ExactOptional } from './primitives';
+import { zPaise, zPeriodKey, zTimestamp, zUserId, type ExactOptional } from './primitives';
 
 /**
  * `roles` is server-controlled (see firestore.rules: a client update that
@@ -55,6 +55,11 @@ const rawUserDocSchema = z.object({
   // Owner's PAN, printed on rent receipts (tenants claiming HRA need it).
   // Optional; an empty string means "cleared" — treat it the same as unset.
   pan: z.string().optional(),
+
+  // A tenant's monthly spending budget, as a history so past months keep
+  // the budget they had (@domain/budget). Private like the rest of this
+  // doc; set from the Expenses tab.
+  budgetRevisions: z.array(z.object({ fromKey: zPeriodKey, amountPaise: zPaise })).optional(),
 });
 
 // See ExactOptional's doc comment: retypes the schema's output without

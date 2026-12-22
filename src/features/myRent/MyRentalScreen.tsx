@@ -9,6 +9,7 @@ import { formatINR, paise } from '@domain/money';
 import { formatRentReceiptHtml } from '@domain/export/invoice';
 import { METHOD_LABEL } from '@domain/export/statement';
 import { myRentMonths, myRentReceiptInput, type MyRentMonth } from '@domain/rent/myRent';
+import { dueMonthsFromMyRent, onTimeRecord, onTimeSummary } from '@domain/rent/onTime';
 import { myRentalDocRef, myRentPaymentDocRef, myRentPaymentsByUser, userDocRef } from '@data/refs';
 import { useCollection } from '@data/hooks/useCollection';
 import { useDoc } from '@data/hooks/useDoc';
@@ -49,6 +50,7 @@ export function MyRentalScreen({ uid, rentalId, navigation }: Props) {
   const payments = paymentDocs.filter(p => p.rentalId === rental.id).map(toMyRentPayment);
   const months = myRentMonths(domainRental, payments, todayIST());
   const pending = months.reduce((n, m) => n + m.pendingPaise, 0);
+  const onTimeLine = onTimeSummary(onTimeRecord(dueMonthsFromMyRent(months, payments), todayIST()));
 
   async function shareReceipt(month: MyRentMonth) {
     if (!rental) return;
@@ -122,6 +124,7 @@ export function MyRentalScreen({ uid, rentalId, navigation }: Props) {
           >
             {pending > 0 ? `Pending: ${formatINR(paise(pending))}` : 'All paid up'}
           </ThemedText>
+          {onTimeLine ? <ThemedText variant="muted">{onTimeLine}</ThemedText> : null}
         </Card>
 
         <View style={{ marginVertical: theme.spacing.md }}>

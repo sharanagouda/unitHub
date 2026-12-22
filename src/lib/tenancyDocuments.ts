@@ -9,21 +9,25 @@ import { tenancyDocumentFileRef, tenancyDocumentRef } from '@data/refs';
 /**
  * Tenant document photos kept in Firestore (docs/DECISIONS.md #22). A
  * Firestore doc is capped at 1 MiB, so each photo is shrunk by the picker
- * (long edge ≤ 1600 px, JPEG quality 0.6 — typically 150–400 KB). If its
- * base64 still exceeds MAX_DOCUMENT_BASE64 (~700 KB of JPEG) it is
- * re-compressed in steps (FALLBACK_STEPS) until it fits; only a photo that
- * doesn't fit even at the last step is refused. firestore.rules enforces
- * the same cap.
+ * (long edge ≤ 1400 px, JPEG quality 0.5 — typically 120–300 KB, still
+ * sharp enough to read an ID card). If its base64 still exceeds
+ * MAX_DOCUMENT_BASE64 (~400 KB of JPEG) it is re-compressed in steps
+ * (FALLBACK_STEPS) until it fits; only a photo that doesn't fit even at the
+ * last step is refused. firestore.rules enforces a looser hard cap (~700
+ * KB), so photos saved before this tighter limit stay valid.
+ *
+ * The tighter size and the per-tenancy cap keep the free plan's 1 GB of
+ * Firestore storage from filling up with photos.
  */
 
-export const MAX_DOCUMENT_BASE64 = 950_000;
-export const MAX_DOCUMENTS_PER_TENANCY = 20;
+export const MAX_DOCUMENT_BASE64 = 540_000;
+export const MAX_DOCUMENTS_PER_TENANCY = 10;
 const PICK_OPTIONS = {
   mediaType: 'photo',
   includeBase64: true,
-  maxWidth: 1600,
-  maxHeight: 1600,
-  quality: 0.6,
+  maxWidth: 1400,
+  maxHeight: 1400,
+  quality: 0.5,
 } as const;
 /** Progressively smaller re-compressions for a photo that's still too large. */
 export const FALLBACK_STEPS = [

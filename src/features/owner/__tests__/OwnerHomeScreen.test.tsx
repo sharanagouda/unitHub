@@ -10,6 +10,10 @@ import { installFakeFirestore } from '../../testUtils/fakeFirestore';
 import { fakeFloor, fakePayment, fakeProperty, fakeRentPeriod, fakeRepair, fakeTenancy, fakeUnit } from '../../testUtils/fixtures';
 import { TestProviders } from '../../testUtils/providers';
 import { OwnerHomeScreen } from '../OwnerHomeScreen';
+import { FloorsAccordion } from '@features/units/FloorListScreen';
+import { Linking } from 'react-native';
+import { REMINDERS_KEY } from '@lib/reminders';
+import { createMMKV } from 'react-native-mmkv';
 import { mockDeviceOffline } from '../../testUtils/network';
 
 type Nav = Parameters<typeof OwnerHomeScreen>[0]['navigation'];
@@ -429,7 +433,9 @@ describe('OwnerHomeScreen', () => {
         expect(allText(renderer)).not.toContain('F-01'); // collapsed before pressing
 
         pressByText(renderer, 'List Vacancy');
-        const text = allText(renderer);
+        // The unit list only: the Rent due card also names Rahul's unit G-01.
+        const units = renderer.root.findByType(FloorsAccordion);
+        const text = units.findAllByType(ThemedText).map(n => n.props.children).join(' | ');
         expect(text).toContain('F-01'); // the vacant unit's floor is now expanded
         expect(text).not.toContain('G-01'); // the occupied-only floor stays collapsed
       });
@@ -521,6 +527,50 @@ describe('OwnerHomeScreen', () => {
 
         expect(allText(renderer)).toContain('✕ Close');
       });
+    });
+  });
+
+  describe('Rent due reminders', () => {
+    function setup() {
+      installFakeFirestore({
+        properties: [fakeProperty({ id: 'prop1' })],
+        units: [fakeUnit({ id: 'u1', propertyId: 'prop1', label: 'G-01', status: 'active' })],
+        // Moved in last March and nothing paid: months of rent overdue.
+        tenancies: [fakeTenancy({ id: 't1', unitId: 'u1', status: 'active' })],
+        rentPeriods: [],
+        rentPayments: [],
+      });
+    }
+
+    afterEach(() => createMMKV().remove(REMINDERS_KEY));
+
+    it('lists the overdue tenancy with a Remind button that opens WhatsApp with the message', () => {
+      setup();
+      const alertSpy = jest.spyOn(Alert, 'alert');
+      const openSpy = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+      const { renderer } = renderOwnerHome();
+      const text = allText(renderer);
+      expect(text).toContain('Rent due · 1 overdue');
+      expect(text).toContain('Rahul · Unit G-01');
+
+      const remind = renderer.root.find(
+        (n: ReactTestInstance) => n.props.accessibilityLabel === 'Remind Rahul' && typeof n.props.onPress === 'function',
+      );
+      act(() => (remind.props as { onPress: () => void }).onPress());
+      const buttons = alertSpy.mock.calls.at(-1)?.[2] ?? [];
+      act(() => {
+        buttons.find(btn => btn.text === 'WhatsApp')?.onPress?.();
+      });
+      const url = openSpy.mock.calls.at(-1)?.[0] ?? '';
+      expect(url).toMatch(/^https:\/\/wa\.me\/919876543210\?text=/);
+      expect(decodeURIComponent(url)).toContain('Hi Rahul, a friendly reminder');
+    });
+
+    it('is hidden when rent reminders are switched off in More', () => {
+      setup();
+      createMMKV().set(REMINDERS_KEY, 'off');
+      const { renderer } = renderOwnerHome();
+      expect(allText(renderer)).not.toContain('Rent due');
     });
   });
 });

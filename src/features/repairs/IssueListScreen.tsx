@@ -1,22 +1,17 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { asUserId } from '@domain/ids';
-import type { RepairDoc } from '@data/schemas/repair';
 import { repairsByTenant, tenanciesByTenant } from '@data/refs';
 import { useCollection } from '@data/hooks/useCollection';
 import { CenteredMessage } from '@navigation/CenteredMessage';
 import type { TenantIssuesStackParamList } from '@navigation/types';
 import { useTheme } from '@ui/ThemeProvider';
-import { Badge } from '@ui/components/Badge';
 import { EmptyState } from '@ui/components/EmptyState';
-import { ListRow } from '@ui/components/ListRow';
 import { OfflineBanner } from '@ui/components/OfflineBanner';
-import { PhotoThumbnail } from '@ui/components/PhotoThumbnail';
 import { QuickActionTile } from '@ui/components/QuickActionTile';
 import { Screen } from '@ui/components/Screen';
-import { ZoomableImageViewer } from '@ui/components/ZoomableImageViewer';
-import { ScreenScrollView } from '@ui/components/ScreenScrollView';
+import { RepairsListView } from './RepairsListView';
 
 type Props = NativeStackScreenProps<TenantIssuesStackParamList, 'IssueList'> & {
   uid: string;
@@ -34,7 +29,12 @@ export function IssueListScreen({ navigation, uid }: Props) {
   );
   const { data: tenancies } = useCollection(useMemo(() => tenanciesByTenant(tenantUserId), [tenantUserId]));
   const activeTenancy = tenancies.find(t => t.status === 'active');
-  const [viewerRepair, setViewerRepair] = useState<RepairDoc | null>(null);
+
+  const reportTile = activeTenancy ? (
+    <View style={{ marginBottom: theme.spacing.md }}>
+      <QuickActionTile label="Report an issue" onPress={() => navigation.navigate('ReportIssue', { tenancyId: activeTenancy.id })} />
+    </View>
+  ) : null;
 
   if (loading && repairs.length === 0) {
     return <CenteredMessage text="Loading issues…" />;
@@ -46,43 +46,22 @@ export function IssueListScreen({ navigation, uid }: Props) {
   return (
     <Screen>
       <OfflineBanner visible={fromCache} />
-
-      {activeTenancy ? (
-        <View style={{ marginBottom: theme.spacing.md }}>
-          <QuickActionTile
-            label="Report an issue"
-            onPress={() => navigation.navigate('ReportIssue', { tenancyId: activeTenancy.id })}
-          />
-        </View>
-      ) : null}
-
       {repairs.length === 0 ? (
-        <EmptyState
-          title="No issues reported"
-          message={activeTenancy ? 'Report an issue above and track it here.' : 'You need an active tenancy to report an issue.'}
-        />
+        <>
+          {reportTile}
+          <EmptyState
+            title="No issues reported"
+            message={activeTenancy ? 'Report an issue above and track it here.' : 'You need an active tenancy to report an issue.'}
+          />
+        </>
       ) : (
-        <ScreenScrollView bleedTop={false}>
-          {repairs.map(r => (
-            <ListRow
-              key={r.id}
-              title={r.title}
-              {...(r.photoUrls[0]
-                ? { leading: <PhotoThumbnail uri={r.photoUrls[0]} onPress={() => setViewerRepair(r)} /> }
-                : {})}
-              trailing={<Badge label={r.status === 'open' ? 'Open' : 'Completed'} tone={r.status === 'open' ? 'warning' : 'success'} />}
-              onPress={() => navigation.navigate('RepairDetail', { repairId: r.id })}
-            />
-          ))}
-        </ScreenScrollView>
+        <RepairsListView
+          repairs={repairs}
+          viewer="tenant"
+          header={reportTile}
+          onOpen={repairId => navigation.navigate('RepairDetail', { repairId })}
+        />
       )}
-
-      <ZoomableImageViewer
-        uris={viewerRepair?.photoUrls ?? []}
-        initialIndex={0}
-        visible={viewerRepair !== null}
-        onClose={() => setViewerRepair(null)}
-      />
     </Screen>
   );
 }

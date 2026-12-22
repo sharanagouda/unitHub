@@ -7,6 +7,7 @@ export const personalExpenseCategorySchema = z.enum([
   'utilities',
   'shopping',
   'entertainment',
+  'repairs',
   'other',
 ]);
 export type PersonalExpenseCategory = z.infer<typeof personalExpenseCategorySchema>;
@@ -19,6 +20,7 @@ export const PERSONAL_EXPENSE_CATEGORIES: readonly PersonalExpenseCategory[] = [
   'utilities',
   'shopping',
   'entertainment',
+  'repairs',
   'other',
 ];
 
@@ -28,6 +30,7 @@ export const PERSONAL_EXPENSE_CATEGORY_LABEL: Record<PersonalExpenseCategory, st
   utilities: 'Utilities',
   shopping: 'Shopping',
   entertainment: 'Entertainment',
+  repairs: 'Repairs',
   other: 'Other',
 };
 

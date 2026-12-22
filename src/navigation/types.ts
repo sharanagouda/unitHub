@@ -67,6 +67,8 @@ export type OwnerHomeStackParamList = {
   MoveOut: { tenancyId: string };
   EditTenant: { tenancyId: string };
   AddRentChange: { tenancyId: string };
+  // A tenancy's charges on top of rent; monthKey opens "add a one-month charge" for that month.
+  TenancyCharges: { tenancyId: string; monthKey?: string };
   VoidPayment: { paymentId: string };
   // The Dashboard's "Add Repair" quick action — same AddExpenseScreen the
   // Expenses tab already registers, reached here too so logging a
@@ -82,6 +84,8 @@ export type OwnerRentStackParamList = {
   MoveOut: { tenancyId: string };
   EditTenant: { tenancyId: string };
   AddRentChange: { tenancyId: string };
+  // A tenancy's charges on top of rent; monthKey opens "add a one-month charge" for that month.
+  TenancyCharges: { tenancyId: string; monthKey?: string };
   VoidPayment: { paymentId: string };
 };
 
@@ -89,6 +93,7 @@ export type OwnerRentStackParamList = {
 export type OwnerExpensesStackParamList = {
   ExpenseList: undefined;
   AddExpense: undefined;
+  RepairDetail: { repairId: string };
 };
 
 export type OwnerTabParamList = {

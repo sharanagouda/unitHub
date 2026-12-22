@@ -21,6 +21,7 @@ export const OWNER_COLLECTIONS = [
   'floors',
   'units',
   'meters',
+  'meterReadings',
   'tenancies',
   'rentPeriods',
   'rentPayments',

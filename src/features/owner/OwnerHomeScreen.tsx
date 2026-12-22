@@ -7,6 +7,7 @@ import { collectingPeriodKey } from '@domain/rent/collection';
 import { formatINR, sub, sum, floorZero, ZERO, type Paise } from '@domain/money';
 import { activeTenancyForUnit } from '@domain/occupancy';
 import { computeLedger } from '@domain/rent/ledger';
+import { rentDueSoon } from '@domain/rent/reminders';
 import type { PropertyDoc } from '@data/schemas/property';
 import type { RepairDoc } from '@data/schemas/repair';
 import {
@@ -17,9 +18,12 @@ import {
   repairsByOwner,
   tenanciesByOwner,
   unitsByOwner,
+  userDocRef,
 } from '@data/refs';
 import { useCollection } from '@data/hooks/useCollection';
+import { useDoc } from '@data/hooks/useDoc';
 import { useRentCollection } from '@data/hooks/useRentCollection';
+import { useRemindersEnabled } from '@lib/reminders';
 import { CenteredMessage } from '@navigation/CenteredMessage';
 import { greeting } from '@ui/greeting';
 import { useTheme } from '@ui/ThemeProvider';
@@ -28,6 +32,7 @@ import { EmptyState } from '@ui/components/EmptyState';
 import { ListRow } from '@ui/components/ListRow';
 import { OfflineBanner } from '@ui/components/OfflineBanner';
 import { PhotoThumbnail } from '@ui/components/PhotoThumbnail';
+import { ProgressBar } from '@ui/components/ProgressBar';
 import { QuickActionTile } from '@ui/components/QuickActionTile';
 import { Screen } from '@ui/components/Screen';
 import { StatCard } from '@ui/components/StatCard';
@@ -35,6 +40,8 @@ import { ThemedText } from '@ui/components/ThemedText';
 import { ZoomableImageViewer } from '@ui/components/ZoomableImageViewer';
 import { ScreenScrollView } from '@ui/components/ScreenScrollView';
 import { FloorsAccordion } from '@features/units/FloorListScreen';
+import { AgreementsCard } from './AgreementsCard';
+import { RentDueCard } from './RentDueCard';
 
 // Loose on purpose, same precedent as FloorListScreen.tsx's UnitsNav: this
 // screen crosses into two sibling tabs ("Add Rent" → the Rent tab,
@@ -51,6 +58,7 @@ type DashboardNav = {
     (screen: 'AddTenant', params: { unitId: string; forceEnded?: boolean }): void;
     (screen: 'ShareVacancy', params: { unitId: string }): void;
     (screen: 'Ledger', params: { tenancyId: string }): void;
+    (screen: 'EditTenant', params: { tenancyId: string }): void;
     (screen: 'RepairDetail', params: { repairId: string }): void;
     (screen: 'AddExpense'): void;
     (screen: 'Rent'): void;
@@ -61,18 +69,6 @@ type DashboardNav = {
 interface Props {
   navigation: DashboardNav;
   uid: string;
-}
-
-/** A plain track + fill bar — this phase's only caller, so not promoted to
- *  a shared `ui/components` primitive yet. */
-function ProgressBar({ fraction }: { fraction: number }) {
-  const theme = useTheme();
-  const clamped = Math.max(0, Math.min(1, fraction));
-  return (
-    <View style={[styles.track, { backgroundColor: theme.colors.border }]}>
-      <View style={[styles.fill, { backgroundColor: theme.colors.primary, width: `${clamped * 100}%` }]} />
-    </View>
-  );
 }
 
 function PropertyChip({
@@ -142,7 +138,11 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
   // directly here previously meant the dashboard's Rent pending/progress
   // bar never reflected a payment just recorded, even though the Ledger
   // and Rent-tab screens (which already compute live) did.
-  const { data: payments } = useCollection(useMemo(() => rentPaymentsByOwner(ownerId), [ownerId]));
+  const { data: payments, loading: paymentsLoading } = useCollection(
+    useMemo(() => rentPaymentsByOwner(ownerId), [ownerId]),
+  );
+  const { data: ownerUser } = useDoc(useMemo(() => userDocRef(ownerId), [ownerId]));
+  const [remindersOn] = useRemindersEnabled();
   const { data: repairs } = useCollection(useMemo(() => repairsByOwner(ownerId), [ownerId]));
   const { data: units, loading: unitsLoading } = useCollection(useMemo(() => unitsByOwner(ownerId), [ownerId]));
   const [viewerRepair, setViewerRepair] = useState<RepairDoc | null>(null);
@@ -271,6 +271,20 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
   );
   const unitLabel = (unitId: string) => units.find(u => u.id === unitId)?.label;
 
+  // Rent overdue or due within a week, for this property's tenancies. Waits
+  // for periods and payments, so a half-loaded state never shows a paid
+  // tenant as due.
+  const rentDues =
+    remindersOn && !periodsLoading && !paymentsLoading
+      ? rentDueSoon(
+          tenancies.filter(t => propertyTenancyIds.has(t.id)),
+          periods,
+          payments,
+          todayIST(),
+          rentCollection,
+        )
+      : [];
+
   const hour = new Date().getHours();
 
   return (
@@ -319,6 +333,17 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
           <ThemedText variant="muted">{` / ${statValue(expectedPaise)}`}</ThemedText>
         </View>
         <ProgressBar fraction={expectedPaise > ZERO ? paidPaise / expectedPaise : 0} />
+
+        <RentDueCard
+          dues={rentDues}
+          tenancies={tenancies}
+          unitLabel={unitLabel}
+          {...(ownerUser?.name ? { ownerName: ownerUser.name } : {})}
+          onOpenLedger={tenancyId => navigation.navigate('Ledger', { tenancyId })}
+          onSeeAll={() => navigation.navigate('Rent')}
+        />
+
+        <AgreementsCard tenancies={tenancies} onOpen={tenancyId => navigation.navigate('EditTenant', { tenancyId })} />
 
         <ThemedText variant="subtitle" style={{ marginTop: theme.spacing.lg, marginBottom: theme.spacing.sm }}>
           Quick actions
@@ -428,8 +453,6 @@ const styles = StyleSheet.create({
   propertyHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
   statRow: { flexDirection: 'row' },
   monthRow: { flexDirection: 'row', alignItems: 'baseline' },
-  track: { height: 8, borderRadius: 4, overflow: 'hidden' },
-  fill: { height: 8, borderRadius: 4 },
   quickRow: { flexDirection: 'row' },
   quickCol: { flex: 1 },
   chipScroll: { flexGrow: 0 },

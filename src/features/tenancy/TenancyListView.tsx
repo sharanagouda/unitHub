@@ -6,7 +6,7 @@ import { Badge, type BadgeTone } from '@ui/components/Badge';
 import { EmptyState } from '@ui/components/EmptyState';
 import { ListRow } from '@ui/components/ListRow';
 import { ThemedText } from '@ui/components/ThemedText';
-import { ScreenScrollView } from '@ui/components/ScreenScrollView';
+import { ScreenFlatList } from '@ui/components/ScreenScrollView';
 
 interface Props {
   tenancies: readonly TenancyDoc[];
@@ -71,8 +71,11 @@ export function TenancyListView({
   const sorted = [...tenancies].sort((a, b) => Number(a.status === 'ended') - Number(b.status === 'ended'));
 
   return (
-    <ScreenScrollView bleedTop={false}>
-      {sorted.map(t => {
+    <ScreenFlatList
+      bleedTop={false}
+      data={sorted}
+      keyExtractor={t => t.id}
+      renderItem={({ item: t }) => {
         const base = t.status === 'ended' ? 'Ended tenancy' : 'Active';
         const extra = subtitleExtra?.(t.id);
         const location = locationLabel?.(t.id);
@@ -96,17 +99,9 @@ export function TenancyListView({
           ) : undefined;
         const statusLine = extra ? `${base} · ${extra}` : base;
         const subtitle = location ? `${location}\n${statusLine}` : statusLine;
-        return (
-          <ListRow
-            key={t.id}
-            title={t.tenantName}
-            subtitle={subtitle}
-            trailing={trailing}
-            onPress={() => onSelect(t.id)}
-          />
-        );
-      })}
-    </ScreenScrollView>
+        return <ListRow title={t.tenantName} subtitle={subtitle} trailing={trailing} onPress={() => onSelect(t.id)} />;
+      }}
+    />
   );
 }
 

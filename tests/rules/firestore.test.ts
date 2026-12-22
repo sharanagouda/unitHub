@@ -182,6 +182,66 @@ describe('rent period ownership', () => {
   });
 });
 
+describe('agreed charges on a tenancy (@data/saveCharges)', () => {
+  beforeEach(seed);
+
+  it('the owner saves charges on their tenancy and its months in one batch', async () => {
+    const db = asOwnerA();
+    await env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(), 'rentPeriods/t1_2026-11'), {
+        ownerId: OWNER_A, tenancyId: 't1', key: '2026-11', rentPaise: 1800000, lineItems: [], expectedPaise: 1800000,
+      });
+    });
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'tenancies/t1'), {
+      charges: [{ id: 'm', label: 'Maintenance', amountPaise: 50000, fromKey: '2026-11' }],
+    });
+    batch.update(doc(db, 'rentPeriods/t1_2026-11'), {
+      lineItems: [{ label: 'Maintenance', amountPaise: 50000, chargeId: 'm' }], expectedPaise: 1850000,
+    });
+    await assertSucceeds(batch.commit());
+  });
+
+  it('the tenant cannot change their own charges', async () => {
+    await assertFails(updateDoc(doc(asTenant(), 'tenancies/t1'), { charges: [] }));
+  });
+});
+
+describe('splitting a bill across tenants (@data/saveExpense)', () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(), 'rentPeriods/t1_2026-11'), {
+        ownerId: OWNER_A, tenancyId: 't1', key: '2026-11', rentPaise: 1800000, lineItems: [], expectedPaise: 1800000,
+      });
+    });
+  });
+
+  it('the owner writes the expense, adds a share to an existing period and creates a missing one, in one batch', async () => {
+    const db = asOwnerA();
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'expenses/split1'), {
+      ownerId: OWNER_A, category: 'maintenance', amountPaise: 100000, date: '2026-12-10', note: 'Tanker cleaning',
+      split: { monthKey: '2026-11', shares: [{ tenancyId: 't1', amountPaise: 50000 }, { tenancyId: 't2', amountPaise: 50000 }] },
+    });
+    batch.update(doc(db, 'rentPeriods/t1_2026-11'), {
+      lineItems: [{ label: 'Tanker cleaning', amountPaise: 50000, expenseId: 'split1' }], expectedPaise: 1850000,
+    });
+    batch.set(doc(db, 'rentPeriods/t2_2026-11'), {
+      ownerId: OWNER_A, tenancyId: 't2', tenantUserId: null, key: '2026-11', rentPaise: 1800000,
+      lineItems: [{ label: 'Tanker cleaning', amountPaise: 50000, expenseId: 'split1' }], expectedPaise: 1850000,
+    });
+    await assertSucceeds(batch.commit());
+  });
+
+  it("another owner cannot add a charge to owner A's period", async () => {
+    await assertFails(
+      updateDoc(doc(asOwnerB(), 'rentPeriods/t1_2026-11'), {
+        lineItems: [{ label: 'Tanker cleaning', amountPaise: 50000 }], expectedPaise: 1850000,
+      }),
+    );
+  });
+});
+
 describe('expense immutability — owner-only, no tenant visibility', () => {
   beforeEach(seed);
 
@@ -449,6 +509,35 @@ describe('property / floor / unit / meter isolation', () => {
   });
 });
 
+describe('meter readings — owner-only (DECISIONS #25)', () => {
+  const reading = (ownerId: string, extra: Record<string, unknown> = {}) => ({
+    id: 'r1', ownerId, meterId: 'm1', date: '2026-12-01', reading: 1234.5, ratePaise: 800,
+    createdAt: serverTimestamp(), ...extra,
+  });
+
+  it('the owner can record, read and delete a reading', async () => {
+    await assertSucceeds(setDoc(doc(asOwnerA(), 'meterReadings/r1'), reading(OWNER_A)));
+    await assertSucceeds(getDoc(doc(asOwnerA(), 'meterReadings/r1')));
+    await assertSucceeds(deleteDoc(doc(asOwnerA(), 'meterReadings/r1')));
+  });
+
+  it("nobody else can write or read an owner's readings", async () => {
+    await assertFails(setDoc(doc(asOwnerB(), 'meterReadings/r1'), reading(OWNER_A)));
+    await setDoc(doc(asOwnerA(), 'meterReadings/r1'), reading(OWNER_A));
+    await assertFails(getDoc(doc(asOwnerB(), 'meterReadings/r1')));
+    await assertFails(getDoc(doc(asTenant(), 'meterReadings/r1')));
+    await assertFails(getDoc(doc(asPublic(), 'meterReadings/r1')));
+    await assertFails(deleteDoc(doc(asOwnerB(), 'meterReadings/r1')));
+  });
+
+  it('readings are never edited in place, and must be sane numbers', async () => {
+    await setDoc(doc(asOwnerA(), 'meterReadings/r1'), reading(OWNER_A));
+    await assertFails(updateDoc(doc(asOwnerA(), 'meterReadings/r1'), { reading: 2000 }));
+    await assertFails(setDoc(doc(asOwnerA(), 'meterReadings/r2'), reading(OWNER_A, { reading: -1 })));
+    await assertFails(setDoc(doc(asOwnerA(), 'meterReadings/r3'), reading(OWNER_A, { ratePaise: 8.5 })));
+  });
+});
+
 describe('repairs', () => {
   const OTHER_TENANT = 'tenantOther';
   const asOtherTenant = () => env.authenticatedContext(OTHER_TENANT).firestore();
@@ -533,6 +622,32 @@ describe('repairs', () => {
     );
   });
 
+  it('the tenant may record what they paid when completing, but not a fake or owner cost', async () => {
+    await assertFails(
+      updateDoc(doc(asTenant(), 'repairs/r1'), {
+        status: 'completed', completedAt: new Date(), completedBy: 'tenant', tenantCostPaise: -100,
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(asTenant(), 'repairs/r1'), {
+        status: 'completed', completedAt: new Date(), completedBy: 'tenant', costPaise: 50000,
+      }),
+    );
+    await assertSucceeds(
+      updateDoc(doc(asTenant(), 'repairs/r1'), {
+        status: 'completed', completedAt: new Date(), completedBy: 'tenant', tenantCostPaise: 50000,
+      }),
+    );
+  });
+
+  it('a tenant can log a repair they paid for in their own expenses', async () => {
+    await assertSucceeds(
+      setDoc(doc(asTenant(), 'personalExpenses/pe-r1'), {
+        id: 'pe-r1', tenantUserId: TENANT, category: 'repairs', amountPaise: 50000, date: '2026-12-22', note: 'Tap leak', createdAt: new Date(),
+      }),
+    );
+  });
+
   it('a different tenant cannot mark it completed', async () => {
     await assertFails(
       updateDoc(doc(asOtherTenant(), 'repairs/r1'), {
@@ -552,6 +667,14 @@ describe('repairs', () => {
         status: 'completed', completedAt: new Date(), completedBy: 'tenant', title: 'hijacked',
       }),
     );
+  });
+
+  it('after closing, the tenant may add what they paid once — nothing else', async () => {
+    await assertFails(updateDoc(doc(asTenant(), 'repairs/r-completed'), { tenantCostPaise: 30000, title: 'x' }));
+    await assertFails(updateDoc(doc(asTenant(), 'repairs/r-completed'), { costPaise: 30000 }));
+    await assertFails(updateDoc(doc(asOtherTenant(), 'repairs/r-completed'), { tenantCostPaise: 30000 }));
+    await assertSucceeds(updateDoc(doc(asTenant(), 'repairs/r-completed'), { tenantCostPaise: 30000 }));
+    await assertFails(updateDoc(doc(asTenant(), 'repairs/r-completed'), { tenantCostPaise: 40000 }));
   });
 
   it('a tenant cannot reopen an already-completed repair', async () => {

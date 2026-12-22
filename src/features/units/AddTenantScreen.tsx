@@ -1,10 +1,13 @@
 import { useLayoutEffect, useMemo, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { useRentCollection } from '@data/hooks/useRentCollection';
 
 import { serverTimestamp, Timestamp, doc } from '@react-native-firebase/firestore';
 import { asTenancyId, asUnitId, asUserId } from '@domain/ids';
-import { addDays, calendarDate, todayIST } from '@domain/dates';
+import { addDays, calendarDate, todayIST, toPeriodKey } from '@domain/dates';
 import { rupees } from '@domain/money';
 import { floorDocRef, newBatch, tenanciesCol, unitDocRef } from '@data/refs';
+import { chargeToFirestore, newChargeId } from '@data/saveCharges';
 import { useDoc } from '@data/hooks/useDoc';
 import { authInstance } from '@lib/auth';
 import { useTheme } from '@ui/ThemeProvider';
@@ -16,6 +19,7 @@ import { DateField } from '@ui/components/DateField';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
+import { Icon } from '@ui/components/Icon';
 
 // Loose on purpose: only route.params and navigation.goBack() are ever
 // read, so there's no need to couple this to the full Units stack's
@@ -41,6 +45,8 @@ export function AddTenantScreen({ route, navigation }: Props) {
   const theme = useTheme();
   const forceEnded = route.params.forceEnded ?? false;
   const unitId = useMemo(() => asUnitId(route.params.unitId), [route.params.unitId]);
+  // Copied onto the tenancy so the tenant sees the same rent month.
+  const rentCollection = useRentCollection(authInstance().currentUser?.uid ?? '');
 
   useLayoutEffect(() => {
     navigation.setOptions({ title: forceEnded ? 'Add past tenant' : 'Add tenant' });
@@ -60,10 +66,14 @@ export function AddTenantScreen({ route, navigation }: Props) {
   const [phoneDigits, setPhoneDigits] = useState('');
   const [moveInDate, setMoveInDate] = useState(todayIST() as string);
   const [moveOutDate, setMoveOutDate] = useState('');
+  const [agreementEnd, setAgreementEnd] = useState('');
   const [bhkType, setBhkType] = useState<string | null>(null);
   const [dueDay, setDueDay] = useState('5');
   const [rent, setRent] = useState('');
   const [deposit, setDeposit] = useState('');
+  // Agreed monthly charges on top of rent (@domain/rent/charges), from the
+  // move-in month. None when, e.g., water is included in the rent.
+  const [charges, setCharges] = useState<{ key: string; label: string; amount: string }[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -85,6 +95,7 @@ export function AddTenantScreen({ route, navigation }: Props) {
     Number.isFinite(depositNum) &&
     depositNum >= 0 &&
     moveOutValid &&
+    charges.every(c => c.label.trim().length > 0 && Number(c.amount) > 0) &&
     (!forceEnded || moveOutEntered) &&
     !saving;
 
@@ -118,6 +129,20 @@ export function AddTenantScreen({ route, navigation }: Props) {
         depositPaise: rupees(depositNum),
         cycle: 'calendar-month',
         proration: 'full-month',
+        rentCollection,
+        agreementEndDate: agreementEnd ? calendarDate(agreementEnd) : null,
+        ...(charges.length > 0
+          ? {
+              charges: charges.map(c =>
+                chargeToFirestore({
+                  id: newChargeId(),
+                  label: c.label.trim(),
+                  amountPaise: rupees(Number(c.amount)),
+                  fromKey: toPeriodKey(moveIn),
+                }),
+              ),
+            }
+          : {}),
         createdAt: serverTimestamp(),
         inviteToken: null,
         inviteSentAt: null,
@@ -205,6 +230,68 @@ export function AddTenantScreen({ route, navigation }: Props) {
           placeholder="54000"
         />
 
+        <ThemedText variant="label" style={{ marginTop: theme.spacing.sm, marginBottom: theme.spacing.xs }}>
+          Monthly charges (optional)
+        </ThemedText>
+        <ThemedText variant="muted" style={{ marginBottom: theme.spacing.sm }}>
+          Added to every month&apos;s rent, e.g. maintenance. Leave water out if it&apos;s included in the rent.
+        </ThemedText>
+        {charges.map((c, i) => (
+          <View key={c.key} style={[styles.chargeRow, { gap: theme.spacing.sm }]}>
+            <View style={styles.chargeLabel}>
+              <TextField
+                label="Charge"
+                value={c.label}
+                onChangeText={text => setCharges(prev => prev.map((x, j) => (j === i ? { ...x, label: text } : x)))}
+                placeholder="Maintenance"
+              />
+            </View>
+            <View style={styles.chargeAmount}>
+              <TextField
+                label="₹ / month"
+                value={c.amount}
+                onChangeText={text =>
+                  setCharges(prev => prev.map((x, j) => (j === i ? { ...x, amount: sanitizeDecimal(text) } : x)))
+                }
+                keyboardType="decimal-pad"
+                placeholder="500"
+              />
+            </View>
+            <Pressable
+              onPress={() => setCharges(prev => prev.filter((_, j) => j !== i))}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={`Remove ${c.label || 'charge'}`}
+              style={styles.chargeRemove}
+            >
+              <ThemedText variant="subtitle" style={{ color: theme.colors.textMuted }}>
+                ×
+              </ThemedText>
+            </Pressable>
+          </View>
+        ))}
+        <View style={[styles.chargeRow, { gap: theme.spacing.md, marginBottom: theme.spacing.md }]}>
+          {(['Maintenance', 'Water', 'Other'] as const).map(l => (
+            <Pressable
+              key={l}
+              onPress={() =>
+                setCharges(prev => [...prev, { key: `${l}-${prev.length}-${Date.now()}`, label: l === 'Other' ? '' : l, amount: '' }])
+              }
+              hitSlop={8}
+              accessibilityRole="button"
+              style={styles.addCharge}
+            >
+              <Icon name="add" size={16} color={theme.colors.primary} />
+              <ThemedText variant="label" style={{ color: theme.colors.primary }}>
+                {l}
+              </ThemedText>
+            </Pressable>
+          ))}
+        </View>
+
+        {/* Home reminds the owner a month before it ends. */}
+        <DateField label="Agreement ends (optional)" value={agreementEnd} onChangeText={setAgreementEnd} />
+
         {error ? (
           <ThemedText variant="error" style={{ marginTop: theme.spacing.md }}>
             {error}
@@ -220,3 +307,11 @@ export function AddTenantScreen({ route, navigation }: Props) {
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  chargeRow: { flexDirection: 'row', alignItems: 'center' },
+  chargeLabel: { flex: 3 },
+  chargeAmount: { flex: 2 },
+  chargeRemove: { paddingTop: 12 },
+  addCharge: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+});

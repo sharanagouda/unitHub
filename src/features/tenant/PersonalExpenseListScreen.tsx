@@ -31,6 +31,7 @@ import { Screen } from '@ui/components/Screen';
 import { StatCard } from '@ui/components/StatCard';
 import { ThemedText } from '@ui/components/ThemedText';
 import { ScreenScrollView } from '@ui/components/ScreenScrollView';
+import { BudgetCard } from './BudgetCard';
 
 type Props = NativeStackScreenProps<TenantExpensesStackParamList, 'ExpenseList'> & {
   uid: string;
@@ -107,6 +108,9 @@ export function PersonalExpenseListScreen({ navigation, uid }: Props) {
   return (
     <Screen>
       <OfflineBanner visible={fromCache} />
+
+      {/* All of this month's spending, whatever the filters below say. */}
+      <BudgetCard uid={uid} expenses={expenses} currentKey={todayKey} />
 
       {/* StatCard uses flex:1 — see ExpenseListScreen.tsx's identical
           comment for why this needs a row wrapper even with one card. */}

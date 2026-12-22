@@ -1,8 +1,11 @@
 import { useMemo } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, Share, StyleSheet, View } from 'react-native';
 import { asUserId } from '@domain/ids';
 import { formatCalendarDate, todayIST, type CalendarDate } from '@domain/dates';
-import { collectingPeriodKey } from '@domain/rent/collection';
+import { collectiblePeriods, collectingPeriodKey, effectiveDueDate, tenancyCollection } from '@domain/rent/collection';
+import { computeLedger } from '@domain/rent/ledger';
+import { dueMonthsFromLedger, formatRentRecordText, onTimeRecord, onTimeSummary, type OnTimeRecord } from '@domain/rent/onTime';
+import { withGeneratedPeriods } from '@domain/rent/reminders';
 import { formatINR, ZERO } from '@domain/money';
 import { tenancyRentRow } from '@domain/rent/status';
 import type { PeriodLedgerRow } from '@domain/types';
@@ -74,6 +77,7 @@ function TenancySummaryCard({
   row,
   lastPaid,
   latestRepair,
+  record,
   onViewRent,
   onReportIssue,
 }: {
@@ -81,6 +85,7 @@ function TenancySummaryCard({
   row: PeriodLedgerRow | undefined;
   lastPaid: CalendarDate | undefined;
   latestRepair: RepairDoc | undefined;
+  record: OnTimeRecord;
   onViewRent: () => void;
   onReportIssue: () => void;
 }) {
@@ -96,6 +101,22 @@ function TenancySummaryCard({
   // summary card, without having to drill into Rent History first.
   const { data: ownerUser } = useDoc(useMemo(() => userDocRef(tenancy.ownerId), [tenancy.ownerId]));
   const ownerPhone = ownerUser?.phone;
+
+  // On-time record (@domain/rent/onTime), shareable as a rent reference for
+  // a future landlord — the payments were recorded by this landlord.
+  const recordLine = onTimeSummary(record);
+  function shareRecord() {
+    const message = formatRentRecordText({
+      tenantName: tenancy.tenantName,
+      ...(ownerUser?.name ? { ownerName: ownerUser.name } : {}),
+      moveInDate: tenancy.moveInDate,
+      moveOutDate: tenancy.moveOutDate,
+      rentPaise: currentRent ?? ZERO,
+      record,
+      generatedOn: todayIST(),
+    });
+    Share.share({ message }).catch(() => {});
+  }
 
   return (
     <Card>
@@ -135,7 +156,7 @@ function TenancySummaryCard({
             {`${formatINR(row.pendingPaise)} pending`}
           </ThemedText>
           <ThemedText variant="muted" style={{ marginTop: theme.spacing.xs }}>
-            {`Next due ${formatCalendarDate(row.period.dueDate)}`}
+            {`Next due ${formatCalendarDate(effectiveDueDate(row.period.dueDate, tenancyCollection(tenancy)))}`}
           </ThemedText>
         </>
       ) : null}
@@ -143,6 +164,18 @@ function TenancySummaryCard({
         <ThemedText variant="muted" style={{ marginTop: theme.spacing.xs }}>
           {`Last paid ${formatCalendarDate(lastPaid)}`}
         </ThemedText>
+      ) : null}
+      {recordLine ? (
+        <View style={[styles.recordRow, { marginTop: theme.spacing.sm }]}>
+          <ThemedText variant="body" style={styles.recordText}>
+            {`${record.streak >= 3 ? '🔥 ' : ''}${recordLine}`}
+          </ThemedText>
+          <Pressable onPress={shareRecord} hitSlop={8} accessibilityRole="button">
+            <ThemedText variant="label" style={{ color: theme.colors.primary }}>
+              Share
+            </ThemedText>
+          </Pressable>
+        </View>
       ) : null}
 
       <View style={[styles.quickRow, { gap: theme.spacing.sm, marginTop: theme.spacing.md }]}>
@@ -216,9 +249,9 @@ export function TenantHomeScreen({ navigation, uid }: Props) {
     navigation.navigate('Issues', { screen: 'ReportIssue', params: { tenancyId } });
   }
 
-  // Tenants can't read the owner's user doc, so this follows the default
-  // collection setting (arrears) — see @domain/rent/collection.
-  const thisMonthKey = collectingPeriodKey(todayIST());
+  // The owner's collection setting is copied onto each tenancy (tenants
+  // can't read the owner's user doc) — see @domain/rent/collection.
+  const monthKeyFor = (t: TenancyDoc) => collectingPeriodKey(todayIST(), tenancyCollection(t));
 
   // Most recent paidOn across a tenancy's payments — same "Last paid"
   // phrasing/logic as the owner's RentListScreen.
@@ -236,6 +269,21 @@ export function TenantHomeScreen({ navigation, uid }: Props) {
       .sort((a, b) => b.reportedAt.toDate().getTime() - a.reportedAt.toDate().getTime())[0];
   }
 
+  // Due dates follow the tenancy's collection setting, like monthKeyFor
+  // above. Periods the owner hasn't written yet are filled in memory.
+  function recordFor(tenancy: TenancyDoc): OnTimeRecord {
+    const today = todayIST();
+    const own = collectiblePeriods(
+      withGeneratedPeriods(tenancy, periods, today),
+      today,
+      tenancyCollection(tenancy),
+      tenancy.status === 'ended',
+    );
+    const tenancyPayments = payments.filter(p => p.tenancyId === tenancy.id);
+    const ledger = computeLedger(own, tenancyPayments);
+    return onTimeRecord(dueMonthsFromLedger(ledger.rows, tenancyPayments), today);
+  }
+
   // Active first, ended last — same precedent as the owner's
   // TenancyListView; a plain equality query has no guaranteed order.
   const sorted = [...tenancies].sort((a, b) => Number(a.status === 'ended') - Number(b.status === 'ended'));
@@ -249,9 +297,10 @@ export function TenantHomeScreen({ navigation, uid }: Props) {
           <TenancySummaryCard
             key={tenancy.id}
             tenancy={tenancy}
-            row={tenancyRentRow(tenancy.id, thisMonthKey, periods, payments)}
+            row={tenancyRentRow(tenancy.id, monthKeyFor(tenancy), periods, payments)}
             lastPaid={lastPaidOn(tenancy.id)}
             latestRepair={latestRepairFor(tenancy.id)}
+            record={recordFor(tenancy)}
             onViewRent={() => goToRent(tenancy.id)}
             onReportIssue={() => reportIssue(tenancy.id)}
           />
@@ -272,5 +321,7 @@ const styles = StyleSheet.create({
   badges: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   quickRow: { flexDirection: 'row' },
   quickCol: { flex: 1 },
+  recordRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  recordText: { flex: 1 },
   emptyCenter: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 });

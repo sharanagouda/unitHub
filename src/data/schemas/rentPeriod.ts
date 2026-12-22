@@ -39,6 +39,10 @@ export const rentPeriodDocSchema = z.object({
     z.object({
       label: z.string().min(1),
       amountPaise: zPaise,
+      // A share of a split expense (@domain/rent/splitBill).
+      expenseId: z.string().optional(),
+      // From one of the tenancy's recurring charges (@domain/rent/charges).
+      chargeId: z.string().optional(),
     }),
   ),
   expectedPaise: zPaise,

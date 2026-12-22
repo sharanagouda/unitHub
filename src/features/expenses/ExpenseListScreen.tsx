@@ -6,14 +6,18 @@ import {
   addMonthsToKey,
   firstOfMonth,
   formatCalendarDate,
+  periodKeyLabel,
   todayIST,
   toPeriodKey,
   type CalendarDate,
   type PeriodKey,
 } from '@domain/dates';
 import { formatINR, sum } from '@domain/money';
-import { EXPENSE_CATEGORIES, EXPENSE_CATEGORY_LABEL, type ExpenseCategory } from '@data/schemas/expense';
-import { expensesByOwner } from '@data/refs';
+import { EXPENSE_CATEGORIES, EXPENSE_CATEGORY_LABEL, type ExpenseCategory, type ExpenseDoc } from '@data/schemas/expense';
+import { expensesByOwner, repairsByOwner, unitsByOwner } from '@data/refs';
+import { RepairsListView } from '@features/repairs/RepairsListView';
+import { SegmentedControl } from '@ui/components/SegmentedControl';
+import { unitLabel } from '@ui/unitLabel';
 import { useCollection } from '@data/hooks/useCollection';
 import type { OwnerExpensesStackParamList } from '@navigation/types';
 import { useTheme } from '@ui/ThemeProvider';
@@ -31,6 +35,11 @@ import { ScreenScrollView } from '@ui/components/ScreenScrollView';
 type Props = NativeStackScreenProps<OwnerExpensesStackParamList, 'ExpenseList'> & {
   uid: string;
 };
+
+const SECTION_OPTIONS: ReadonlyArray<{ value: 'expenses' | 'issues'; label: string }> = [
+  { value: 'expenses', label: 'Expenses' },
+  { value: 'issues', label: 'Issues' },
+];
 
 type RangeFilter = 'month' | 'last3' | 'all';
 const RANGE_LABEL: Record<RangeFilter, string> = {
@@ -80,6 +89,11 @@ export function ExpenseListScreen({ navigation, uid }: Props) {
 
   const query = useMemo(() => expensesByOwner(ownerId), [ownerId]);
   const { data: expenses, loading, error, fromCache } = useCollection(query);
+  // Issues live here too (Expenses | Issues), so fixed ones and what they
+  // cost stay findable after they leave Home's open list.
+  const [section, setSection] = useState<'expenses' | 'issues'>('expenses');
+  const { data: repairs } = useCollection(useMemo(() => repairsByOwner(ownerId), [ownerId]));
+  const { data: units } = useCollection(useMemo(() => unitsByOwner(ownerId), [ownerId]));
 
   if (loading && expenses.length === 0) {
     return <CenteredMessage text="Loading expenses…" />;
@@ -101,9 +115,32 @@ export function ExpenseListScreen({ navigation, uid }: Props) {
   // total.
   const filteredSpent = sum(filtered.map(e => e.amountPaise));
 
+  const sectionSwitch = (
+    <View style={{ marginBottom: theme.spacing.md }}>
+      <SegmentedControl options={SECTION_OPTIONS} value={section} onChange={setSection} />
+    </View>
+  );
+
+  if (section === 'issues') {
+    const unitName = new Map(units.map(u => [u.id as string, unitLabel(u)]));
+    return (
+      <Screen>
+        <OfflineBanner visible={fromCache} />
+        {sectionSwitch}
+        <RepairsListView
+          repairs={repairs}
+          viewer="owner"
+          context={r => unitName.get(r.unitId)}
+          onOpen={repairId => navigation.navigate('RepairDetail', { repairId })}
+        />
+      </Screen>
+    );
+  }
+
   return (
     <Screen>
       <OfflineBanner visible={fromCache} />
+      {sectionSwitch}
 
       {/* StatCard uses flex:1, which only resolves against a bounded
           flexDirection:'row' sibling group (see OwnerHomeScreen's 3-card
@@ -142,23 +179,37 @@ export function ExpenseListScreen({ navigation, uid }: Props) {
         <EmptyState title="No expenses" message="Expenses matching these filters will show up here." />
       ) : (
         <ScreenScrollView bleedTop={false}>
-          {filtered.map(e => (
-            <ListRow
-              key={e.id}
-              title={formatCalendarDate(e.date)}
-              {...(e.note !== undefined ? { subtitle: e.note } : {})}
-              trailing={
-                <View style={[styles.trailingColumn, { gap: theme.spacing.xs }]}>
-                  <ThemedText variant="body">{formatINR(e.amountPaise)}</ThemedText>
-                  <Badge label={EXPENSE_CATEGORY_LABEL[e.category]} tone="neutral" />
-                </View>
-              }
-            />
-          ))}
+          {filtered.map(e => {
+            const subtitle = splitSubtitle(e);
+            return (
+              <ListRow
+                key={e.id}
+                title={formatCalendarDate(e.date)}
+                {...(subtitle !== undefined ? { subtitle } : {})}
+                trailing={
+                  <View style={[styles.trailingColumn, { gap: theme.spacing.xs }]}>
+                    <ThemedText variant="body">{formatINR(e.amountPaise)}</ThemedText>
+                    <Badge label={EXPENSE_CATEGORY_LABEL[e.category]} tone="neutral" />
+                    {e.split ? <Badge label={`Split · ${e.split.shares.length}`} tone="credit" /> : null}
+                  </View>
+                }
+              />
+            );
+          })}
         </ScreenScrollView>
       )}
     </Screen>
   );
+}
+
+/** The note, plus for a split bill which month's rent the shares went on:
+ *  "Tanker cleaning\nSplit with 6 tenants · added to November 2026 rent". */
+function splitSubtitle(e: ExpenseDoc): string | undefined {
+  const n = e.split?.shares.length ?? 0;
+  const split = e.split
+    ? `Split with ${n} tenant${n === 1 ? '' : 's'} · added to ${periodKeyLabel(e.split.monthKey)} rent`
+    : undefined;
+  return [e.note, split].filter(Boolean).join('\n') || undefined;
 }
 
 const styles = StyleSheet.create({

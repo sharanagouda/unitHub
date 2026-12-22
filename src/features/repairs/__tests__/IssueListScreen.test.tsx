@@ -67,10 +67,26 @@ describe('IssueListScreen', () => {
       ],
     });
     const { renderer } = renderScreen('tenant1');
-    const text = allText(renderer);
-    expect(text).toContain('Leaking tap');
-    expect(text).toContain('Broken fan');
-    expect(badgeLabels(renderer)).toEqual(expect.arrayContaining(['Open', 'Completed']));
+    // Open first; completed ones are kept under their own tab, not dropped.
+    expect(allText(renderer)).toContain('Leaking tap');
+    expect(allText(renderer)).not.toContain('Broken fan');
+    pressByText(renderer, 'Completed (1)');
+    expect(allText(renderer)).toContain('Broken fan');
+    expect(badgeLabels(renderer)).toEqual(['Completed']);
+  });
+
+  it('the Completed tab totals what the tenant paid for repairs', () => {
+    installFakeFirestore({
+      repairs: [
+        fakeRepair({ id: 'r1', tenantUserId: 'tenant1', title: 'Tap', status: 'completed', tenantCostPaise: 50_000 }),
+        fakeRepair({ id: 'r2', tenantUserId: 'tenant1', title: 'Fan', status: 'completed', costPaise: 90_000 }),
+      ],
+    });
+    const { renderer } = renderScreen('tenant1');
+    pressByText(renderer, 'Completed (2)');
+    // Only the tenant's own spend — the owner's ₹900 isn't theirs.
+    expect(allText(renderer)).toContain('₹500');
+    expect(allText(renderer)).not.toContain('₹900');
   });
 
   it('navigates to RepairDetail when a row is tapped', () => {
