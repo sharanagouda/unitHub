@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { deleteDoc } from '@react-native-firebase/firestore';
 import { generatePDF } from 'react-native-html-to-pdf';
 import RNShare from 'react-native-share';
@@ -23,6 +23,7 @@ import { Icon } from '@ui/components/Icon';
 import { Screen } from '@ui/components/Screen';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
+import { ScreenScrollView } from '@ui/components/ScreenScrollView';
 import { STATUS_LABEL, STATUS_TONE, toMyRental, toMyRentPayment } from './shared';
 
 interface Props {
@@ -83,7 +84,7 @@ export function MyRentalScreen({ uid, rentalId, navigation }: Props) {
 
   return (
     <Screen>
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScreenScrollView showsVerticalScrollIndicator={false}>
         <Card>
           <View style={styles.row}>
             <ThemedText variant="subtitle" style={styles.flex}>
@@ -167,7 +168,7 @@ export function MyRentalScreen({ uid, rentalId, navigation }: Props) {
             Long-press a payment to delete it.
           </ThemedText>
         ) : null}
-      </ScrollView>
+      </ScreenScrollView>
     </Screen>
   );
 }

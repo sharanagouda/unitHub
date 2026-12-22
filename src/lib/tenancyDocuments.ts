@@ -1,6 +1,7 @@
 import { collection, doc, getDoc, getDocs, query, serverTimestamp, where, writeBatch } from '@react-native-firebase/firestore';
 import ImageResizer from '@bam.tech/react-native-image-resizer';
 import { launchCamera, launchImageLibrary, type ImagePickerResponse } from 'react-native-image-picker';
+import { handlePhotoAccessError } from './photoAccess';
 import RNShare from 'react-native-share';
 import { firestoreDb } from '@data/firestore';
 import { tenancyDocumentFileRef, tenancyDocumentRef } from '@data/refs';
@@ -57,6 +58,7 @@ export async function pickDocumentPhoto(source: 'camera' | 'gallery'): Promise<P
       ? await launchCamera({ ...PICK_OPTIONS, saveToPhotos: false })
       : await launchImageLibrary({ ...PICK_OPTIONS, selectionLimit: 1 });
   if (response.didCancel) return null;
+  if (handlePhotoAccessError(response, source)) return null;
   if (response.errorMessage) throw new Error(response.errorMessage);
   const asset = response.assets?.[0];
   if (!asset?.base64) return null;

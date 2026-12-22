@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react';
 import { act, create } from 'react-test-renderer';
 import { Text, TextInput } from 'react-native';
+import { Icon } from '../Icon';
 import { ThemedText } from '../ThemedText';
 import { TextField } from '../TextField';
 import { TestProviders } from '../../../features/testUtils/providers';
@@ -57,5 +58,21 @@ describe('TextField', () => {
   it('marks the input non-editable when editable is false', () => {
     const { renderer } = render({ editable: false });
     expect(renderer.root.findByType(TextInput).props.editable).toBe(false);
+  });
+
+  it('hides a password by default behind a closed eye, and the eye toggles it', () => {
+    const { renderer } = render({ label: 'Password', secureTextEntry: true });
+    const input = () => renderer.root.findByType(TextInput);
+    const eye = () => renderer.root.findByType(Icon);
+    expect(input().props.secureTextEntry).toBe(true);
+    expect(eye().props.name).toBe('eyeOff');
+    act(() => renderer.root.findByProps({ accessibilityLabel: 'Show Password' }).props.onPress());
+    expect(input().props.secureTextEntry).toBe(false);
+    expect(eye().props.name).toBe('eye');
+  });
+
+  it('shows no eye on a normal field', () => {
+    const { renderer } = render();
+    expect(renderer.root.findAllByType(Icon)).toHaveLength(0);
   });
 });

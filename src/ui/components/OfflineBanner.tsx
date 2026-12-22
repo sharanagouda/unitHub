@@ -48,7 +48,7 @@ export function OfflineBanner({ visible }: { visible: boolean }) {
       accessibilityRole="alert"
       style={[
         styles.banner,
-        { backgroundColor: theme.colors.warning, padding: theme.spacing.sm, marginBottom: theme.spacing.md },
+        { backgroundColor: theme.colors.warning, padding: theme.spacing.sm, marginBottom: theme.sizes.screenMargin },
       ]}
     >
       <ThemedText variant="label" style={{ color: theme.colors.onWarning }}>

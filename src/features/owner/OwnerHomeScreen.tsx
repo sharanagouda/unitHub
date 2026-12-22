@@ -33,6 +33,7 @@ import { Screen } from '@ui/components/Screen';
 import { StatCard } from '@ui/components/StatCard';
 import { ThemedText } from '@ui/components/ThemedText';
 import { ZoomableImageViewer } from '@ui/components/ZoomableImageViewer';
+import { ScreenScrollView } from '@ui/components/ScreenScrollView';
 import { FloorsAccordion } from '@features/units/FloorListScreen';
 
 // Loose on purpose, same precedent as FloorListScreen.tsx's UnitsNav: this
@@ -276,7 +277,7 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
     <Screen>
       <OfflineBanner visible={fromCache} />
 
-      <ScrollView ref={scrollRef} showsVerticalScrollIndicator={false}>
+      <ScreenScrollView ref={scrollRef} showsVerticalScrollIndicator={false}>
         <ThemedText variant="subtitle">{`${greeting(hour)} 👋`}</ThemedText>
 
         <View style={styles.propertyHeaderRow}>
@@ -418,7 +419,7 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
           visible={viewerRepair !== null}
           onClose={() => setViewerRepair(null)}
         />
-      </ScrollView>
+      </ScreenScrollView>
     </Screen>
   );
 }

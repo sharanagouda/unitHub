@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { asUserId } from '@domain/ids';
 import type { RepairDoc } from '@data/schemas/repair';
@@ -16,6 +16,7 @@ import { PhotoThumbnail } from '@ui/components/PhotoThumbnail';
 import { QuickActionTile } from '@ui/components/QuickActionTile';
 import { Screen } from '@ui/components/Screen';
 import { ZoomableImageViewer } from '@ui/components/ZoomableImageViewer';
+import { ScreenScrollView } from '@ui/components/ScreenScrollView';
 
 type Props = NativeStackScreenProps<TenantIssuesStackParamList, 'IssueList'> & {
   uid: string;
@@ -61,7 +62,7 @@ export function IssueListScreen({ navigation, uid }: Props) {
           message={activeTenancy ? 'Report an issue above and track it here.' : 'You need an active tenancy to report an issue.'}
         />
       ) : (
-        <ScrollView>
+        <ScreenScrollView bleedTop={false}>
           {repairs.map(r => (
             <ListRow
               key={r.id}
@@ -73,7 +74,7 @@ export function IssueListScreen({ navigation, uid }: Props) {
               onPress={() => navigation.navigate('RepairDetail', { repairId: r.id })}
             />
           ))}
-        </ScrollView>
+        </ScreenScrollView>
       )}
 
       <ZoomableImageViewer

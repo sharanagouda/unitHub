@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { todayIST } from '@domain/dates';
 import { asUserId } from '@domain/ids';
 import { formatINR, paise } from '@domain/money';
@@ -14,6 +14,7 @@ import { EmptyState } from '@ui/components/EmptyState';
 import { Screen } from '@ui/components/Screen';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
+import { ScreenScrollView } from '@ui/components/ScreenScrollView';
 import { STATUS_LABEL, STATUS_TONE, toMyRental, toMyRentPayment } from './shared';
 
 interface Props {
@@ -37,7 +38,7 @@ export function MyRentalsScreen({ uid, navigation }: Props) {
 
   return (
     <Screen>
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScreenScrollView showsVerticalScrollIndicator={false}>
         <ThemedText variant="muted" style={{ marginBottom: theme.spacing.md }}>
           Track rent you pay to your own landlord, and download receipts (e.g. for HRA).
         </ThemedText>
@@ -78,7 +79,7 @@ export function MyRentalsScreen({ uid, navigation }: Props) {
         <View style={{ marginTop: theme.spacing.md }}>
           <ThemedButton title="+ Add a rental" onPress={() => navigation.navigate('AddMyRental')} />
         </View>
-      </ScrollView>
+      </ScreenScrollView>
     </Screen>
   );
 }

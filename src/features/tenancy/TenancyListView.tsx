@@ -1,4 +1,4 @@
-import { StyleSheet, View, ScrollView } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import type { TenancyDoc } from '@data/schemas/tenancy';
 import { formatINR, ZERO } from '@domain/money';
 import type { PeriodLedgerRow } from '@domain/types';
@@ -6,6 +6,7 @@ import { Badge, type BadgeTone } from '@ui/components/Badge';
 import { EmptyState } from '@ui/components/EmptyState';
 import { ListRow } from '@ui/components/ListRow';
 import { ThemedText } from '@ui/components/ThemedText';
+import { ScreenScrollView } from '@ui/components/ScreenScrollView';
 
 interface Props {
   tenancies: readonly TenancyDoc[];
@@ -70,7 +71,7 @@ export function TenancyListView({
   const sorted = [...tenancies].sort((a, b) => Number(a.status === 'ended') - Number(b.status === 'ended'));
 
   return (
-    <ScrollView>
+    <ScreenScrollView bleedTop={false}>
       {sorted.map(t => {
         const base = t.status === 'ended' ? 'Ended tenancy' : 'Active';
         const extra = subtitleExtra?.(t.id);
@@ -105,7 +106,7 @@ export function TenancyListView({
           />
         );
       })}
-    </ScrollView>
+    </ScreenScrollView>
   );
 }
 

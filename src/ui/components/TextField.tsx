@@ -1,6 +1,7 @@
 import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { StyleSheet, TextInput, View, type KeyboardTypeOptions, type TextInputProps, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, TextInput, View, type KeyboardTypeOptions, type TextInputProps, type ViewStyle } from 'react-native';
 import { useTheme } from '../ThemeProvider';
+import { Icon } from './Icon';
 import { useRevealOnFocus } from './KeyboardAwareScrollView';
 import { ThemedText } from './ThemedText';
 
@@ -14,7 +15,7 @@ interface Props {
   maxLength?: number;
   editable?: boolean;
   autoFocus?: boolean;
-  /** For password fields. */
+  /** For password fields: hidden by default, with an eye button to show it. */
   secureTextEntry?: boolean;
   autoCapitalize?: TextInputProps['autoCapitalize'];
   /** Lets the OS offer saved emails/passwords (autofill / password managers). */
@@ -53,6 +54,7 @@ export function TextField({
   const [focused, setFocused] = useState(false);
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const revealOnFocus = useRevealOnFocus();
+  const [shown, setShown] = useState(false);
 
   const borderColor = error ? theme.colors.danger : focused ? theme.colors.primary : theme.colors.border;
 
@@ -92,10 +94,22 @@ export function TextField({
           maxLength={maxLength}
           editable={editable}
           autoFocus={autoFocus}
-          secureTextEntry={secureTextEntry}
+          secureTextEntry={secureTextEntry && !shown}
           autoCapitalize={autoCapitalize}
           autoComplete={autoComplete}
         />
+        {secureTextEntry ? (
+          <Pressable
+            onPress={() => setShown(v => !v)}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel={shown ? `Hide ${label}` : `Show ${label}`}
+            style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, paddingLeft: theme.spacing.sm })}
+          >
+            {/* Closed eye while hidden (the default), open eye while shown. */}
+            <Icon name={shown ? 'eye' : 'eyeOff'} size={20} color={theme.colors.textMuted} />
+          </Pressable>
+        ) : null}
       </View>
       {error ? (
         <ThemedText variant="error" style={{ marginTop: theme.spacing.xs }}>

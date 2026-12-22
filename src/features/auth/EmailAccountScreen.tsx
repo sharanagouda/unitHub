@@ -36,6 +36,9 @@ interface Props {
   onAttached?: (email: string) => Promise<void>;
 }
 
+export const TENANT_EMAIL_TAKEN =
+  "This email already has an account. Sign in, then use More → \"I'm also a tenant somewhere\" to add your rental.";
+
 const COPY: Record<EmailAccountMode, { title: string; intro: string; submit: string; busy: string }> = {
   create: {
     title: 'Create your owner account',
@@ -83,21 +86,26 @@ export function EmailAccountScreen({ mode, onBack, onAttached }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // "Forgot password?" opens its own page over the sign-in form.
+  const [resetting, setResetting] = useState(false);
 
   const emailOk = isValidEmail(email);
   const passwordOk = password.length >= MIN_PASSWORD_LENGTH;
   const confirmOk = isSignIn || password === confirm;
   const canSubmit = emailOk && passwordOk && confirmOk && !busy;
 
-  const back = useCallback(() => onBack?.(), [onBack]);
+  const back = useCallback(() => {
+    if (resetting) setResetting(false);
+    else onBack?.();
+  }, [onBack, resetting]);
   useEffect(() => {
-    if (!onBack) return;
+    if (!onBack && !resetting) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       back();
       return true;
     });
     return () => sub.remove();
-  }, [onBack, back]);
+  }, [onBack, resetting, back]);
 
   async function handleSubmit() {
     setBusy(true);
@@ -111,24 +119,18 @@ export function EmailAccountScreen({ mode, onBack, onAttached }: Props) {
         await onAttached?.(normalizeEmail(email));
       }
     } catch (err) {
-      setError(friendlyAuthError(err, isSignIn ? 'Could not sign in. Try again.' : 'Could not save that. Try again.'));
+      const code = (err as { code?: string } | null)?.code ?? '';
+      const emailTaken = /email-already-in-use|credential-already-in-use/.test(code || String(err));
+      // An owner signing up again as a tenant: one account holds both roles.
+      if (mode === 'createTenant' && emailTaken) setError(TENANT_EMAIL_TAKEN);
+      else setError(friendlyAuthError(err, isSignIn ? 'Could not sign in. Try again.' : 'Could not save that. Try again.'));
       setBusy(false);
     }
     // No `finally` on success — RootNavigator replaces this screen.
   }
 
-  async function handleForgot() {
-    if (!emailOk) {
-      setError('Enter your email above first, then tap "Forgot password?".');
-      return;
-    }
-    setError(null);
-    try {
-      await sendPasswordReset(email);
-      setNotice(`We've sent a password reset link to ${normalizeEmail(email)}. Check your inbox (and spam).`);
-    } catch (err) {
-      setError(friendlyAuthError(err, 'Could not send the reset email. Try again.'));
-    }
+  if (resetting) {
+    return <ResetPasswordView initialEmail={email} onBack={() => setResetting(false)} />;
   }
 
   const passwordHint =
@@ -138,7 +140,7 @@ export function EmailAccountScreen({ mode, onBack, onAttached }: Props) {
   return (
     <Screen topInset>
       {onBack ? <NavBar title={copy.title} onBack={back} disabled={busy} /> : null}
-      <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <KeyboardAwareScrollView bleedTop={false} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {onBack ? null : (
           <ThemedText variant="title" style={{ marginBottom: theme.spacing.md }}>
             {copy.title}
@@ -192,12 +194,88 @@ export function EmailAccountScreen({ mode, onBack, onAttached }: Props) {
         <ThemedButton title={busy ? copy.busy : copy.submit} onPress={handleSubmit} disabled={!canSubmit} />
 
         {isSignIn ? (
-          <Pressable onPress={handleForgot} hitSlop={8} style={{ alignSelf: 'center', marginTop: theme.spacing.lg }}>
+          <Pressable
+            onPress={() => {
+              setError(null);
+              setNotice(null);
+              setResetting(true);
+            }}
+            hitSlop={8}
+            accessibilityRole="button" style={{ alignSelf: 'center', marginTop: theme.spacing.lg }}>
             <ThemedText variant="label" style={{ color: theme.colors.primary }}>
               Forgot password?
             </ThemedText>
           </Pressable>
         ) : null}
+      </KeyboardAwareScrollView>
+    </Screen>
+  );
+}
+
+/** "Forgot password?" — its own page: email (prefilled from the sign-in
+ *  form), one button, and a clear result, instead of a line of text that
+ *  appeared above the Sign in button and shifted it. */
+function ResetPasswordView({ initialEmail, onBack }: { initialEmail: string; onBack: () => void }) {
+  const theme = useTheme();
+  const [email, setEmail] = useState(initialEmail);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [sentTo, setSentTo] = useState<string | null>(null);
+
+  async function handleSend() {
+    setBusy(true);
+    setError(null);
+    try {
+      await sendPasswordReset(email);
+      setSentTo(normalizeEmail(email));
+    } catch (err) {
+      setError(friendlyAuthError(err, 'Could not send the reset email. Try again.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Screen topInset>
+      <NavBar title="Reset password" onBack={onBack} disabled={busy} />
+      <KeyboardAwareScrollView bleedTop={false} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        {sentTo ? (
+          <>
+            <ThemedText variant="body" style={{ marginBottom: theme.spacing.md }}>
+              {`We've sent a password reset link to ${sentTo}.`}
+            </ThemedText>
+            <ThemedText variant="muted" style={{ marginBottom: theme.spacing.lg }}>
+              Open it, choose a new password, then come back and sign in. Can't find it? Check your spam folder.
+            </ThemedText>
+            <ThemedButton title="Back to sign in" onPress={onBack} />
+          </>
+        ) : (
+          <>
+            <ThemedText variant="muted" style={{ marginBottom: theme.spacing.lg }}>
+              Enter the email you sign in with. We'll send you a link to choose a new password.
+            </ThemedText>
+            <TextField
+              label="Email"
+              value={email}
+              onChangeText={setEmail}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoComplete="email"
+              placeholder="you@example.com"
+              autoFocus={!initialEmail}
+            />
+            {error ? (
+              <ThemedText variant="error" style={{ marginBottom: theme.spacing.md }}>
+                {error}
+              </ThemedText>
+            ) : null}
+            <ThemedButton
+              title={busy ? 'Sending…' : 'Send reset link'}
+              onPress={handleSend}
+              disabled={!isValidEmail(email) || busy}
+            />
+          </>
+        )}
       </KeyboardAwareScrollView>
     </Screen>
   );

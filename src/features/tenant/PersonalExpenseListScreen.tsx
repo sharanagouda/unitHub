@@ -30,6 +30,7 @@ import { QuickActionTile } from '@ui/components/QuickActionTile';
 import { Screen } from '@ui/components/Screen';
 import { StatCard } from '@ui/components/StatCard';
 import { ThemedText } from '@ui/components/ThemedText';
+import { ScreenScrollView } from '@ui/components/ScreenScrollView';
 
 type Props = NativeStackScreenProps<TenantExpensesStackParamList, 'ExpenseList'> & {
   uid: string;
@@ -146,7 +147,7 @@ export function PersonalExpenseListScreen({ navigation, uid }: Props) {
       {filtered.length === 0 ? (
         <EmptyState title="No expenses" message="Expenses matching these filters will show up here." />
       ) : (
-        <ScrollView>
+        <ScreenScrollView bleedTop={false}>
           {filtered.map(e => (
             <ListRow
               key={e.id}
@@ -160,7 +161,7 @@ export function PersonalExpenseListScreen({ navigation, uid }: Props) {
               }
             />
           ))}
-        </ScrollView>
+        </ScreenScrollView>
       )}
     </Screen>
   );

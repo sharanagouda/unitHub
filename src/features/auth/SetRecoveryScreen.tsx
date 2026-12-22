@@ -134,7 +134,7 @@ export function SetRecoveryScreen({ navigation, onBack, becomeOwner = false }: P
   return (
     <Screen topInset={!navigation}>
       {onBack ? <NavBar title={screenTitle} onBack={onBack} disabled={saving} /> : null}
-      <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <KeyboardAwareScrollView bleedTop={false} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {onBack ? null : (
           <ThemedText variant="title" style={{ marginBottom: theme.spacing.md }}>
             {screenTitle}

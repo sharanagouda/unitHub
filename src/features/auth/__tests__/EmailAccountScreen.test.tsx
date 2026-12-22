@@ -138,16 +138,29 @@ describe('EmailAccountScreen', () => {
       });
     }
 
-    it('"Forgot password?" asks for the email first, then sends a reset link', async () => {
-      const { r, type, texts } = render('signIn');
+    it('"Forgot password?" opens its own page, prefilled, and sends a reset link from there', async () => {
+      const { r, type, texts, button, field } = render('signIn');
+      type('Email', 'Me@Example.com');
       await pressForgot(r);
       expect(sendPasswordResetEmail).not.toHaveBeenCalled();
-      expect(texts().join(' ')).toContain('Enter your email above first');
+      expect(texts()).toContain('Reset password');
+      expect(field('Email').props.value).toBe('Me@Example.com');
+      expect(button('Sign in')).toBeUndefined();
 
-      type('Email', 'me@example.com');
-      await pressForgot(r);
+      await act(async () => {
+        await button('Send reset link')!.props.onPress();
+      });
       expect(sendPasswordResetEmail).toHaveBeenCalledWith(expect.anything(), 'me@example.com');
       expect(texts().join(' ')).toContain('password reset link to me@example.com');
+
+      act(() => button('Back to sign in')!.props.onPress());
+      expect(button('Sign in')).toBeDefined();
+    });
+
+    it('the reset page needs a valid email before it can send', async () => {
+      const { r, button } = render('signIn');
+      await pressForgot(r);
+      expect(button('Send reset link')!.props.disabled).toBe(true);
     });
   });
 });

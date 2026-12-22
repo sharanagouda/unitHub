@@ -162,16 +162,22 @@ export function FloorsAccordion({
                       />
                     );
                   })}
-                  <QuickActionTile
-                    label="Add unit"
-                    onPress={() => navigation.navigate('AddUnit', { propertyId, floorId: floor.id })}
-                  />
+                  {/* A small gap before the next floor's row. */}
+                  <View style={{ marginBottom: theme.spacing.md }}>
+                    <QuickActionTile
+                      label="Add unit"
+                      onPress={() => navigation.navigate('AddUnit', { propertyId, floorId: floor.id })}
+                    />
+                  </View>
                 </View>
               ) : null}
             </View>
           );
           })}
-          <QuickActionTile label="+ Add floor" onPress={() => navigation.navigate('AddFloor', { propertyId })} />
+          {/* And after the last tile, so it doesn't sit against the tab bar. */}
+          <View style={{ marginTop: theme.spacing.sm, marginBottom: theme.spacing.lg }}>
+            <QuickActionTile label="+ Add floor" onPress={() => navigation.navigate('AddFloor', { propertyId })} />
+          </View>
         </>
       )}
     </>

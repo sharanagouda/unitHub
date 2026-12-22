@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { asUserId } from '@domain/ids';
 import { formatCalendarDate, todayIST, type CalendarDate } from '@domain/dates';
 import { collectingPeriodKey } from '@domain/rent/collection';
@@ -29,6 +29,7 @@ import { Screen } from '@ui/components/Screen';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
 import { Badge, type BadgeTone } from '@ui/components/Badge';
+import { ScreenScrollView } from '@ui/components/ScreenScrollView';
 
 const STATUS_TONE: Record<'paid' | 'partial' | 'pending', BadgeTone> = {
   paid: 'success',
@@ -243,7 +244,7 @@ export function TenantHomeScreen({ navigation, uid }: Props) {
     <Screen>
       <OfflineBanner visible={fromCache} />
 
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScreenScrollView showsVerticalScrollIndicator={false}>
         {sorted.map(tenancy => (
           <TenancySummaryCard
             key={tenancy.id}
@@ -260,7 +261,7 @@ export function TenantHomeScreen({ navigation, uid }: Props) {
           onPress={() => navigation.navigate('RedeemCode')}
           variant="secondary"
         />
-      </ScrollView>
+      </ScreenScrollView>
     </Screen>
   );
 }

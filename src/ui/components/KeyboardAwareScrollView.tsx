@@ -21,6 +21,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { useScreenBleed } from './ScreenScrollView';
 
 /** Gap kept between the focused field's bottom edge and the keyboard's top. */
 const MARGIN_ABOVE_KEYBOARD = 24;
@@ -60,8 +61,11 @@ export function KeyboardAwareScrollView({
   children,
   contentContainerStyle,
   onScroll,
+  style,
+  bleedTop = true,
   ...rest
-}: ScrollViewProps & { children: ReactNode }) {
+}: ScrollViewProps & { children: ReactNode; bleedTop?: boolean }) {
+  const bleed = useScreenBleed(bleedTop);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const offsetY = useRef(0);
   const keyboardTop = useRef<number | null>(null);
@@ -94,6 +98,7 @@ export function KeyboardAwareScrollView({
   const ctx = useMemo(() => ({ reveal }), [reveal]);
   const padStyle: StyleProp<ViewStyle> =
     Platform.OS === 'android' && keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : null;
+  // Edge to edge inside a Screen — see useScreenBleed.
 
   return (
     <KeyboardAwareContext.Provider value={ctx}>
@@ -103,7 +108,8 @@ export function KeyboardAwareScrollView({
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
         {...rest}
-        contentContainerStyle={[contentContainerStyle, padStyle]}
+        style={[bleed.style, style]}
+        contentContainerStyle={[bleed.contentStyle, contentContainerStyle, padStyle]}
         onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
           offsetY.current = e.nativeEvent.contentOffset.y;
           onScroll?.(e);

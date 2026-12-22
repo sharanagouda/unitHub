@@ -1,4 +1,4 @@
-import { useContext, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { BottomTabBarHeightContext } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -30,6 +30,11 @@ import { useTheme } from '../ThemeProvider';
  * from KeyboardAwareScrollView instead (which also scrolls the focused
  * field into view on both platforms).
  */
+/** The Screen's own top/bottom padding, so a scroll view inside it can
+ *  extend over that padding (see ScreenScrollView) — otherwise scrolled
+ *  content vanishes a margin's width short of the header or bottom bar. */
+export const ScreenPaddingContext = createContext<{ top: number; bottom: number }>({ top: 0, bottom: 0 });
+
 export function Screen({ children, topInset = false }: { children: ReactNode; topInset?: boolean }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -44,9 +49,12 @@ export function Screen({ children, topInset = false }: { children: ReactNode; to
     paddingLeft: Math.max(insets.left, theme.sizes.screenMargin),
     paddingRight: Math.max(insets.right, theme.sizes.screenMargin),
   };
+  const padding = useMemo(() => ({ top: style.paddingTop, bottom: style.paddingBottom }), [style.paddingTop, style.paddingBottom]);
   return (
     <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <View style={[styles.container, style]}>{children}</View>
+      <View style={[styles.container, style]}>
+        <ScreenPaddingContext.Provider value={padding}>{children}</ScreenPaddingContext.Provider>
+      </View>
     </KeyboardAvoidingView>
   );
 }

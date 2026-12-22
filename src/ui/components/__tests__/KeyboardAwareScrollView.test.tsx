@@ -68,7 +68,7 @@ describe('KeyboardAwareScrollView', () => {
       act(() => listeners.keyboardDidShow!(keyboard(500, 300)));
       expect(JSON.stringify(scroll.props.contentContainerStyle)).toContain('"paddingBottom":300');
       act(() => (listeners.keyboardDidHide as unknown as () => void)());
-      expect(JSON.stringify(scroll.props.contentContainerStyle)).not.toContain('paddingBottom');
+      expect(JSON.stringify(scroll.props.contentContainerStyle)).not.toContain('"paddingBottom":300');
     } finally {
       Object.defineProperty(Platform, 'OS', { value: original, configurable: true });
     }

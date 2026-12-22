@@ -58,7 +58,7 @@ export function RecoverAccountScreen({ onBack }: Props) {
   return (
     <Screen topInset>
       <NavBar title="Recover your account" onBack={onBack} disabled={recovering} />
-      <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <KeyboardAwareScrollView bleedTop={false} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <ThemedText variant="muted" style={{ marginBottom: theme.spacing.lg }}>
           Enter the phone number and PIN you set up earlier.
         </ThemedText>

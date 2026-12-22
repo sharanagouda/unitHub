@@ -103,6 +103,23 @@ describe('free-plan mode', () => {
       expect(httpsCallable).not.toHaveBeenCalled();
     });
 
+    it('tenant sign-up with an owner\'s email points them to sign in and add the rental there', async () => {
+      jest.mocked(linkWithCredential).mockRejectedValueOnce(Object.assign(new Error('[auth/credential-already-in-use] x'), { code: 'auth/credential-already-in-use' }));
+      const r = render(<RoleSelectScreen />);
+      await act(async () => {
+        r.root.findAllByType(ThemedButton).find(b => b.props.title === "I'm a Tenant")!.props.onPress();
+      });
+      const field = (label: string) => r.root.findAllByType(TextField).find(f => f.props.label === label)!;
+      act(() => field('Email').props.onChangeText('owner@example.com'));
+      act(() => field('Password').props.onChangeText('secret1'));
+      act(() => field('Confirm password').props.onChangeText('secret1'));
+      await act(async () => {
+        await r.root.findAllByType(ThemedButton).find(b => b.props.title === 'Create account')!.props.onPress();
+      });
+      expect(texts(r).some(t => t.includes("I'm also a tenant somewhere"))).toBe(true);
+      expect(setDoc).not.toHaveBeenCalled();
+    });
+
     it('offers "Sign in" for an existing account and the tenant role, but not PIN recovery', () => {
       const r = render(<RoleSelectScreen />);
       expect(buttonTitles(r)).toContain("I'm a Tenant");

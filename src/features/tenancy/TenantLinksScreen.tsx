@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Share, ScrollView, View } from 'react-native';
+import { Share, View } from 'react-native';
 import Clipboard from '@react-native-clipboard/clipboard';
 import { asUserId } from '@domain/ids';
 import { unitDocRef, tenanciesByOwner } from '@data/refs';
@@ -18,6 +18,7 @@ import { OfflineBanner } from '@ui/components/OfflineBanner';
 import { Screen } from '@ui/components/Screen';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
+import { ScreenScrollView } from '@ui/components/ScreenScrollView';
 
 interface Props {
   uid: string;
@@ -162,7 +163,7 @@ export function TenantLinksScreen({ uid }: Props) {
   return (
     <Screen>
       <OfflineBanner visible={fromCache} />
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScreenScrollView showsVerticalScrollIndicator={false}>
         {active.length === 0 ? (
           <EmptyState title="No active tenants yet" message="Tenants you add will show up here." />
         ) : (
@@ -177,7 +178,7 @@ export function TenantLinksScreen({ uid }: Props) {
             ))}
           </>
         )}
-      </ScrollView>
+      </ScreenScrollView>
     </Screen>
   );
 }

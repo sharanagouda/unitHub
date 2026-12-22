@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Alert, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { launchCamera, launchImageLibrary, type Asset } from 'react-native-image-picker';
+import { handlePhotoAccessError } from '@lib/photoAccess';
 import { useTheme } from '../ThemeProvider';
 import { QuickActionTile } from './QuickActionTile';
 import { ThemedText } from './ThemedText';
@@ -59,6 +60,7 @@ export function PhotoPicker({ photos, onChange, max = 5 }: Props) {
         ? await launchCamera({ mediaType: 'photo', quality: 0.8 })
         : await launchImageLibrary({ mediaType: 'photo', quality: 0.8, selectionLimit: remaining });
     if (response.didCancel) return;
+    if (handlePhotoAccessError(response, source)) return;
     if (response.errorMessage) {
       setError(response.errorMessage);
       return;
