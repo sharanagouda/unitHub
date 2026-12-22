@@ -5,7 +5,7 @@ import {
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'fs';
-import { collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, deleteDoc, where } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, deleteDoc, where, writeBatch } from 'firebase/firestore';
 
 let env: RulesTestEnvironment;
 
@@ -817,5 +817,117 @@ describe('self-service account deletion (free-plan mode, DECISIONS #17)', () => 
   it('payments stay immutable — the deletion flag does not unlock updates', async () => {
     await seedOwnerData(true);
     await assertFails(updateDoc(doc(asOwnerA(), 'rentPayments/a1'), { amountPaise: 1 }));
+  });
+});
+
+describe('free-plan invite codes (DECISIONS #24)', () => {
+  const CODE = 'ABCD2345';
+  const NEW_TENANT = 'newTenant';
+  const asNewTenant = () => env.authenticatedContext(NEW_TENANT).firestore();
+  const inHours = (h: number) => new Date(Date.now() + h * 3600_000);
+
+  async function seedCode(expiresAt = inHours(48), linkCode = CODE) {
+    await env.withSecurityRulesDisabled(async ctx => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenancies/t1'), {
+        ownerId: OWNER_A, tenantUserId: null, status: 'active', tenantName: 'Rahul', linkCode, linkCodeExpiresAt: expiresAt,
+      });
+      await setDoc(doc(db, `linkCodes/${CODE}`), { ownerId: OWNER_A, tenancyId: 't1', expiresAt });
+      await setDoc(doc(db, 'rentPeriods/r1'), { ownerId: OWNER_A, tenancyId: 't1', tenantUserId: null });
+      await setDoc(doc(db, 'rentPayments/p9'), { ownerId: OWNER_A, tenancyId: 't1', tenantUserId: 'oldAccount', amountPaise: 1 });
+      await setDoc(doc(db, `users/${NEW_TENANT}`), { id: NEW_TENANT, roles: [] });
+    });
+  }
+
+  function claim(db: ReturnType<typeof asNewTenant>) {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'tenancies/t1'), {
+      tenantUserId: NEW_TENANT, claimedAt: serverTimestamp(), linkCode: null, linkCodeExpiresAt: null,
+    });
+    batch.delete(doc(db, `linkCodes/${CODE}`));
+    return batch.commit();
+  }
+
+  beforeEach(seed);
+
+  it('owner can create a code for their own active tenancy, not for another owner\'s', async () => {
+    await assertSucceeds(setDoc(doc(asOwnerA(), 'linkCodes/QRST6789'), { ownerId: OWNER_A, tenancyId: 't1', expiresAt: inHours(48) }));
+    await assertFails(setDoc(doc(asOwnerA(), 'linkCodes/QRST6788'), { ownerId: OWNER_A, tenancyId: 't2', expiresAt: inHours(48) }));
+  });
+
+  it('rejects a badly formed code, extra fields, or a far-off expiry', async () => {
+    await assertFails(setDoc(doc(asOwnerA(), 'linkCodes/abc'), { ownerId: OWNER_A, tenancyId: 't1', expiresAt: inHours(48) }));
+    await assertFails(setDoc(doc(asOwnerA(), 'linkCodes/QRST6789'), { ownerId: OWNER_A, tenancyId: 't1', expiresAt: inHours(48), x: 1 }));
+    await assertFails(setDoc(doc(asOwnerA(), 'linkCodes/QRST6789'), { ownerId: OWNER_A, tenancyId: 't1', expiresAt: inHours(24 * 30) }));
+  });
+
+  it('anyone signed in can fetch a code by its exact value, but nobody can list codes', async () => {
+    await seedCode();
+    await assertSucceeds(getDoc(doc(asNewTenant(), `linkCodes/${CODE}`)));
+    await assertFails(getDocs(collection(asNewTenant(), 'linkCodes')));
+    await assertFails(getDoc(doc(asPublic(), `linkCodes/${CODE}`)));
+  });
+
+  it('a tenant links with a valid code, consuming it', async () => {
+    await seedCode();
+    await assertSucceeds(claim(asNewTenant()));
+    await assertSucceeds(getDoc(doc(asNewTenant(), 'tenancies/t1')));
+  });
+
+  it('the code must be consumed in the same batch (single use)', async () => {
+    await seedCode();
+    const db = asNewTenant();
+    await assertFails(
+      updateDoc(doc(db, 'tenancies/t1'), { tenantUserId: NEW_TENANT, claimedAt: serverTimestamp(), linkCode: null, linkCodeExpiresAt: null }),
+    );
+  });
+
+  it('an expired code cannot link', async () => {
+    await seedCode(inHours(-1));
+    await assertFails(claim(asNewTenant()));
+  });
+
+  it('a code for a different tenancy cannot link this one', async () => {
+    await seedCode();
+    await env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(), `linkCodes/${CODE}`), { ownerId: OWNER_A, tenancyId: 'other', expiresAt: inHours(48) });
+    });
+    await assertFails(claim(asNewTenant()));
+  });
+
+  it('the claim may not change anything else on the tenancy', async () => {
+    await seedCode();
+    const db = asNewTenant();
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'tenancies/t1'), { tenantUserId: NEW_TENANT, linkCode: null, linkCodeExpiresAt: null, monthlyRentPaise: 1 });
+    batch.delete(doc(db, `linkCodes/${CODE}`));
+    await assertFails(batch.commit());
+  });
+
+  it('a stranger cannot delete an owner\'s code', async () => {
+    await seedCode();
+    await assertFails(deleteDoc(doc(asNewTenant(), `linkCodes/${CODE}`)));
+    await assertSucceeds(deleteDoc(doc(asOwnerA(), `linkCodes/${CODE}`)));
+  });
+
+  it('a linked tenant can read and stamp their uid on the tenancy\'s rent records; others cannot', async () => {
+    await seedCode();
+    await assertFails(getDocs(query(collection(asNewTenant(), 'rentPeriods'), where('tenancyId', '==', 't1'))));
+    await claim(asNewTenant());
+    const db = asNewTenant();
+    await assertSucceeds(getDocs(query(collection(db, 'rentPeriods'), where('tenancyId', '==', 't1'))));
+    await assertSucceeds(getDocs(query(collection(db, 'rentPayments'), where('tenancyId', '==', 't1'))));
+    await assertSucceeds(updateDoc(doc(db, 'rentPeriods/r1'), { tenantUserId: NEW_TENANT }));
+    await assertSucceeds(updateDoc(doc(db, 'rentPayments/p9'), { tenantUserId: NEW_TENANT }));
+    await assertFails(updateDoc(doc(db, 'rentPayments/p9'), { amountPaise: 999 }));
+    await assertFails(updateDoc(doc(asOwnerB(), 'rentPeriods/r1'), { tenantUserId: OWNER_B }));
+  });
+
+  it('a user may add exactly the tenant role to themselves, nothing else', async () => {
+    await seedCode();
+    const db = asNewTenant();
+    await assertFails(updateDoc(doc(db, `users/${NEW_TENANT}`), { roles: ['owner'] }));
+    await assertFails(updateDoc(doc(db, `users/${NEW_TENANT}`), { roles: ['tenant', 'owner'] }));
+    await assertSucceeds(updateDoc(doc(db, `users/${NEW_TENANT}`), { roles: ['tenant'] }));
   });
 });

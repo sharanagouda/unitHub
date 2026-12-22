@@ -72,6 +72,14 @@ service cloud.firestore {
                       'roles', 'recoveryPhone', 'recoveryPinHash',
                       'recoveryPinSalt', 'recoveryAttempts', 'recoveryLockedUntil'
                     ]);
+      // Free-plan invite linking (DECISIONS #24): a user may add exactly
+      // 'tenant' to their own roles — the role only picks which tabs show;
+      // tenant data access is gated by tenantUserId on each doc, which only
+      // a valid owner-issued code can set (see linkCodes below).
+      allow update: if signedIn() && userId == uid()
+                    && changedKeys().hasOnly(['roles'])
+                    && request.resource.data.roles.toSet()
+                         == resource.data.get('roles', []).toSet().union(['tenant'].toSet());
       // Account deletion: via the deleteAccount callable (Admin SDK), or —
       // free-plan mode — by the user themselves once they've flagged it.
       allow delete: if signedIn() && userId == uid()
@@ -137,12 +145,71 @@ service cloud.firestore {
                     && request.resource.data.tenantUserId == uid()
                     && changedKeys().hasOnly(['tenantUserId', 'claimedAt']);
 
+      // Free-plan invite linking (DECISIONS #24): the tenant redeems the
+      // code currently on this tenancy. The code doc must exist, point at
+      // this tenancy, be unexpired, and be deleted in the same batch — so
+      // each code links exactly one account. Also covers re-linking (a new
+      // account replacing a lost one): the owner issuing the code is the
+      // consent, same as the redeemLinkCode callable.
+      allow update: if signedIn()
+                    && resource.data.status == 'active'
+                    && validLinkCode(resource.data.get('linkCode', null), tenancyId)
+                    && !existsAfter(/databases/$(database)/documents/linkCodes/$(resource.data.linkCode))
+                    && request.resource.data.tenantUserId == uid()
+                    && request.resource.data.linkCode == null
+                    && request.resource.data.get('linkCodeExpiresAt', null) == null
+                    && changedKeys().hasOnly(['tenantUserId', 'claimedAt', 'linkCode', 'linkCodeExpiresAt']);
+
       allow delete: if ownerDeletingAccount(); // Rule 6: move-out never deletes history
+    }
+
+    // --- invite codes (free plan, DECISIONS #24) -------------------------
+    // linkCodes/{code} → { ownerId, tenancyId, expiresAt }. Fetched by exact
+    // code only (no list), so a code can't be discovered by browsing; 8
+    // characters from a 31-letter alphabet is ~8.5e11 guesses.
+    function codeFormatOk(code) {
+      return code is string && code.matches('^[A-HJKMNP-Z2-9]{8}$');
+    }
+    function validLinkCode(code, tenancyId) {
+      return codeFormatOk(code)
+        && exists(/databases/$(database)/documents/linkCodes/$(code))
+        && get(/databases/$(database)/documents/linkCodes/$(code)).data.tenancyId == tenancyId
+        && request.time < get(/databases/$(database)/documents/linkCodes/$(code)).data.expiresAt;
+    }
+    match /linkCodes/{code} {
+      allow get: if signedIn();
+      allow list, update: if false;
+      allow create: if ownsIncoming()
+                    && codeFormatOk(code)
+                    && request.resource.data.keys().hasOnly(['ownerId', 'tenancyId', 'expiresAt'])
+                    && request.resource.data.tenancyId is string
+                    && request.resource.data.expiresAt is timestamp
+                    && request.resource.data.expiresAt < request.time + duration.value(49, 'h')
+                    && get(/databases/$(database)/documents/tenancies/$(request.resource.data.tenancyId)).data.ownerId == uid()
+                    && get(/databases/$(database)/documents/tenancies/$(request.resource.data.tenancyId)).data.status == 'active';
+      // The owner replaces or withdraws a code; the tenant consumes it in
+      // the same batch that links them (getAfter: post-batch tenancy).
+      allow delete: if ownsExisting()
+                    || (signedIn() && getAfter(/databases/$(database)/documents/tenancies/$(resource.data.tenancyId)).data.tenantUserId == uid());
+    }
+
+    // A tenant just linked by code may read their tenancy's rent records,
+    // and stamp their uid on them — the records created before they had an
+    // account (or under a lost one). Mirrors the callable's backfill.
+    function linkedTenantOf(tenancyId) {
+      let t = get(/databases/$(database)/documents/tenancies/$(tenancyId)).data;
+      return signedIn() && t.tenantUserId == uid() && t.status == 'active';
+    }
+    function tenantBackfill() {
+      return linkedTenantOf(resource.data.tenancyId)
+        && request.resource.data.tenantUserId == uid()
+        && changedKeys().hasOnly(['tenantUserId']);
     }
 
     // --- rent ------------------------------------------------------------
     match /rentPeriods/{periodId} {
-      allow read: if ownsExisting() || isTenantOf(resource.data);
+      allow read: if ownsExisting() || isTenantOf(resource.data) || linkedTenantOf(resource.data.tenancyId);
+      allow update: if tenantBackfill();
       allow create: if ownsIncoming();
       // ownsExisting too: an update must not move someone else's period
       // into the caller's account.
@@ -151,7 +218,8 @@ service cloud.firestore {
     }
 
     match /rentPayments/{paymentId} {
-      allow read: if ownsExisting() || isTenantOf(resource.data);
+      allow read: if ownsExisting() || isTenantOf(resource.data) || linkedTenantOf(resource.data.tenancyId);
+      allow update: if tenantBackfill();
       allow create: if ownsIncoming();
 
       // Rules 3 and 5: amounts and allocations are immutable from the client.

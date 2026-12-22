@@ -6,7 +6,7 @@ import {
   NavigationContainer,
   type Theme as NavTheme,
 } from '@react-navigation/native';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { updateDoc } from '@react-native-firebase/firestore';
 import { setNavigationBarStyle } from '@lib/systemBars';
 import { setCrashUser } from '@lib/crashReporting';
@@ -49,6 +49,10 @@ function toNavigationTheme(theme: ReturnType<typeof useTheme>): NavTheme {
 // navigates with a param shape that would need the real union type.
 export const navigationRef = createNavigationContainerRef();
 
+/** The splash stays up at least this long, so it reads as a deliberate
+ *  brand moment rather than a flash, even when sign-in resolves at once. */
+export const MIN_SPLASH_MS = 1500;
+
 export function RootNavigator() {
   const theme = useTheme();
   const { user, initializing, signInError } = useAuthUser();
@@ -60,8 +64,14 @@ export function RootNavigator() {
     setCrashUser(uid);
   }, [uid]);
 
+  const [minSplashDone, setMinSplashDone] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setMinSplashDone(true), MIN_SPLASH_MS);
+    return () => clearTimeout(t);
+  }, []);
+
   let content;
-  if (initializing) {
+  if (initializing || !minSplashDone) {
     content = <SplashScreen />;
   } else if (!user) {
     // Anonymous sign-in is near-instant and automatic (useAuthUser) — there

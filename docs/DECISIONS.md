@@ -545,3 +545,27 @@ crashes on real phones.
   user's crashes can be grouped. They never carry a name, email, phone, PAN or
   rent data, and `reportError` contexts are fixed strings. The privacy policy
   and the Data safety answers declare crash logs and diagnostics.
+
+## 24. Tenant sign-up and invite codes on the free plan
+
+Tenant linking used to need two callables, `createLinkCode` and
+`redeemLinkCode`, so release builds on the free plan hid "I'm a Tenant" and
+"Tenant invite codes". Both now work without Cloud Functions.
+
+- **Sign-up:** "I'm a Tenant" creates an email + password account (the same
+  form owners use, `createTenant` mode) and writes `roles: ['tenant']`.
+- **Codes:** the owner's client writes `linkCodes/{code}` →
+  `{ownerId, tenancyId, expiresAt}` and stamps the code on the tenancy, in one
+  batch. Codes are 8 characters (not the callable's 6), valid 48 hours. The
+  rules allow fetching a code by its exact value but never listing them,
+  because there's no server-side rate limit.
+- **Redeeming:** one batch sets `tenantUserId` on the tenancy and deletes the
+  code doc. The rules check that the code on the tenancy exists, points at
+  that tenancy, hasn't expired, and is gone after the batch, so each code links
+  one account. Re-linking a new account after a lost one works the same way.
+- **Afterwards:** the tenant adds `'tenant'` to their own roles (the only role
+  change the rules allow a client), then stamps their uid on the tenancy's
+  existing rent periods and payments. The rules allow that read and that
+  single-field update only for the tenancy's current, linked tenant.
+- **Still callable-only:** PIN recovery and a tenant becoming an owner. Both
+  stay hidden on the free plan.

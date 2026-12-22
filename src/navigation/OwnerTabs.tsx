@@ -175,15 +175,23 @@ function MoreStackNavigator({ uid, canSwitch, onSwitchRole }: { uid: string; can
                   onPress={() => props.navigation.navigate('MyRentals')}
                   variant="secondary"
                 />
-                {/* Tenant links, recovery and redeeming a code are all
-                    callables — nothing to show in free-plan mode. */}
+                {/* Invite codes work on both plans (DECISIONS #24). */}
+                <ThemedButton
+                  title="Tenant invite codes"
+                  onPress={() => props.navigation.navigate('TenantLinks')}
+                  variant="secondary"
+                />
+                {canSwitch ? null : (
+                  <ThemedButton
+                    title="I'm also a tenant somewhere"
+                    onPress={() => props.navigation.navigate('RedeemCode')}
+                    variant="secondary"
+                  />
+                )}
+                {/* PIN recovery is a callable; free-plan owners already
+                    sign in with email — nothing to show there. */}
                 {FREE_PLAN_MODE ? null : (
                   <>
-                    <ThemedButton
-                      title="Tenant invite codes"
-                      onPress={() => props.navigation.navigate('TenantLinks')}
-                      variant="secondary"
-                    />
                     <ThemedButton
                       title="Account recovery"
                       onPress={() => props.navigation.navigate('ChangeRecovery')}
@@ -195,13 +203,6 @@ function MoreStackNavigator({ uid, canSwitch, onSwitchRole }: { uid: string; can
                       <ThemedButton
                         title="Add sign-in email"
                         onPress={() => props.navigation.navigate('AddSignInEmail')}
-                        variant="secondary"
-                      />
-                    )}
-                    {canSwitch ? null : (
-                      <ThemedButton
-                        title="I'm also a tenant somewhere"
-                        onPress={() => props.navigation.navigate('RedeemCode')}
                         variant="secondary"
                       />
                     )}

@@ -1,3 +1,4 @@
+import { FREE_PLAN_MODE } from '@lib/plan';
 import { useMemo, useState } from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -168,13 +169,19 @@ function MoreStackNavigator({
             extraSettingsRow={
               <View style={{ gap: theme.spacing.sm }}>
                 <DefaultTabSettingRow />
-                <ThemedButton
-                  title="Account recovery"
-                  onPress={() => props.navigation.navigate('ChangeRecovery')}
-                  variant="secondary"
-                />
-                {canSwitch ? null : (
-                  <BecomeOwnerRow uid={uid} onSetUpRecovery={() => props.navigation.navigate('BecomeOwner')} />
+                {/* PIN recovery and becomeOwner are callables; free-plan
+                    tenants already sign in with email. */}
+                {FREE_PLAN_MODE ? null : (
+                  <>
+                    <ThemedButton
+                      title="Account recovery"
+                      onPress={() => props.navigation.navigate('ChangeRecovery')}
+                      variant="secondary"
+                    />
+                    {canSwitch ? null : (
+                      <BecomeOwnerRow uid={uid} onSetUpRecovery={() => props.navigation.navigate('BecomeOwner')} />
+                    )}
+                  </>
                 )}
               </View>
             }

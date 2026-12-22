@@ -1,6 +1,8 @@
 import { useState } from 'react';
 
+import { FREE_LINK_CODE_LENGTH, redeemLinkCodeDirect } from '@lib/freePlanActions';
 import { redeemLinkCode } from '@lib/functions';
+import { FREE_PLAN_MODE } from '@lib/plan';
 import { useTheme } from '@ui/ThemeProvider';
 import { KeyboardAwareScrollView } from '@ui/components/KeyboardAwareScrollView';
 import { Screen } from '@ui/components/Screen';
@@ -12,7 +14,9 @@ interface Props {
   navigation: { goBack: () => void };
 }
 
-const CODE_LENGTH = 6;
+// Free-plan codes are longer: they're looked up client-side, so they need
+// more guessing resistance than the rate-limited callable's (DECISIONS #24).
+const CODE_LENGTH = FREE_PLAN_MODE ? FREE_LINK_CODE_LENGTH : 6;
 
 /**
  * Redeems a code an owner generated (TenantLinksScreen) for one of their
@@ -34,7 +38,8 @@ export function RedeemCodeScreen({ navigation }: Props) {
     setSaving(true);
     setError(null);
     try {
-      await redeemLinkCode({ code });
+      if (FREE_PLAN_MODE) await redeemLinkCodeDirect(code);
+      else await redeemLinkCode({ code });
       navigation.goBack();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not redeem that code. Try again.');
@@ -54,7 +59,7 @@ export function RedeemCodeScreen({ navigation }: Props) {
           label="Code"
           value={code}
           onChangeText={text => setCode(text.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, CODE_LENGTH))}
-          placeholder="A3F9K2"
+          placeholder={FREE_PLAN_MODE ? 'A3F9K2QX' : 'A3F9K2'}
           maxLength={CODE_LENGTH}
           autoFocus
         />

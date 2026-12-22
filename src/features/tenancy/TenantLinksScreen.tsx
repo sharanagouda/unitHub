@@ -6,7 +6,9 @@ import { unitDocRef, tenanciesByOwner } from '@data/refs';
 import type { TenancyDoc } from '@data/schemas/tenancy';
 import { useCollection } from '@data/hooks/useCollection';
 import { useDoc } from '@data/hooks/useDoc';
+import { createLinkCodeDirect } from '@lib/freePlanActions';
 import { createLinkCode } from '@lib/functions';
+import { FREE_PLAN_MODE } from '@lib/plan';
 import { CenteredMessage } from '@navigation/CenteredMessage';
 import { useTheme } from '@ui/ThemeProvider';
 import { unitLabel } from '@ui/unitLabel';
@@ -53,7 +55,8 @@ function TenantLinkRow({ tenancy }: { tenancy: TenancyDoc }) {
     setGenerating(true);
     setError(null);
     try {
-      await createLinkCode({ tenancyId: tenancy.id });
+      if (FREE_PLAN_MODE) await createLinkCodeDirect(tenancy.id);
+      else await createLinkCode({ tenancyId: tenancy.id });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not generate a code. Try again.');
     } finally {

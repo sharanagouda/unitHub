@@ -86,9 +86,26 @@ describe('free-plan mode', () => {
       expect(setDoc).toHaveBeenCalledWith(expect.anything(), { id: 'user1', roles: ['owner'], email: 'owner@example.com' });
     });
 
-    it('offers "Sign in" for an existing account, and neither the tenant role nor PIN recovery', () => {
+    it('"I\'m a Tenant" creates an email account, then writes the tenant role — no callable', async () => {
       const r = render(<RoleSelectScreen />);
-      expect(buttonTitles(r)).not.toContain("I'm a Tenant");
+      await act(async () => {
+        r.root.findAllByType(ThemedButton).find(b => b.props.title === "I'm a Tenant")!.props.onPress();
+      });
+      expect(texts(r)).toContain('Create your tenant account');
+      const field = (label: string) => r.root.findAllByType(TextField).find(f => f.props.label === label)!;
+      act(() => field('Email').props.onChangeText('tenant@example.com'));
+      act(() => field('Password').props.onChangeText('secret1'));
+      act(() => field('Confirm password').props.onChangeText('secret1'));
+      await act(async () => {
+        await r.root.findAllByType(ThemedButton).find(b => b.props.title === 'Create account')!.props.onPress();
+      });
+      expect(setDoc).toHaveBeenCalledWith(expect.anything(), { id: 'user1', roles: ['tenant'], email: 'tenant@example.com' });
+      expect(httpsCallable).not.toHaveBeenCalled();
+    });
+
+    it('offers "Sign in" for an existing account and the tenant role, but not PIN recovery', () => {
+      const r = render(<RoleSelectScreen />);
+      expect(buttonTitles(r)).toContain("I'm a Tenant");
       expect(texts(r)).not.toContain('Recover with phone number and PIN');
       expect(texts(r)).toContain('Already have an account? Sign in');
     });

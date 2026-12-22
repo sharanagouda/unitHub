@@ -17,11 +17,12 @@ import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
 
-export type EmailAccountMode = 'create' | 'secure' | 'signIn';
+export type EmailAccountMode = 'create' | 'createTenant' | 'secure' | 'signIn';
 
 interface Props {
   /**
    *  - `create`: a brand-new owner (RoleSelectScreen's "I'm an Owner").
+   *  - `createTenant`: a brand-new tenant (free-plan "I'm a Tenant").
    *  - `secure`: an existing owner account that has no email yet —
    *    RootNavigator's mandatory `needsEmail` phase. No way back: until an
    *    email is attached, a reinstall would lose this account's data.
@@ -40,6 +41,13 @@ const COPY: Record<EmailAccountMode, { title: string; intro: string; submit: str
     title: 'Create your owner account',
     intro:
       "Use an email and password you'll remember — they're how you get your properties and rent records back if you reinstall the app or change phones.",
+    submit: 'Create account',
+    busy: 'Creating…',
+  },
+  createTenant: {
+    title: 'Create your tenant account',
+    intro:
+      "Use an email and password you'll remember — they're how you get your rent receipts back if you reinstall the app or change phones. Next, you'll enter the code your owner shared.",
     submit: 'Create account',
     busy: 'Creating…',
   },

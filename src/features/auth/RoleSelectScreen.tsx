@@ -43,7 +43,7 @@ export function RoleSelectScreen() {
   const [showDevTools, setShowDevTools] = useState(false);
   const backToRoleChoice = useCallback(() => setSettingUpOwner(false), []);
   // Free-plan mode: owners use email + password instead of phone + PIN.
-  const [emailMode, setEmailMode] = useState<'create' | 'signIn' | null>(null);
+  const [emailMode, setEmailMode] = useState<'create' | 'createTenant' | 'signIn' | null>(null);
   const closeEmail = useCallback(() => setEmailMode(null), []);
   const [choosing, setChoosing] = useState<'owner' | 'tenant' | null>(null);
   const [devBusy, setDevBusy] = useState<string | null>(null);
@@ -62,7 +62,7 @@ export function RoleSelectScreen() {
         onBack={closeEmail}
         onAttached={async email => {
           const uid = authInstance().currentUser?.uid;
-          if (uid) await chooseRole(uid, 'owner', { email });
+          if (uid) await chooseRole(uid, emailMode === 'createTenant' ? 'tenant' : 'owner', { email });
         }}
       />
     );
@@ -124,14 +124,26 @@ export function RoleSelectScreen() {
           }}
           disabled={choosing !== null}
         />
-        {/* Tenants can only link to a unit, and PIN recovery only works,
-            through callables — free-plan owners sign back in by email. */}
+        {/* Free-plan mode: tenants sign up by email too, then link with
+            the owner's code (DECISIONS #24); PIN recovery is a callable,
+            so everyone signs back in by email. */}
         {FREE_PLAN_MODE ? (
-          <Pressable onPress={() => setEmailMode('signIn')} hitSlop={8} style={{ alignSelf: 'center' }}>
-            <ThemedText variant="label" style={{ color: theme.colors.primary }}>
-              Already have an account? Sign in
-            </ThemedText>
-          </Pressable>
+          <>
+            <ThemedButton
+              title="I'm a Tenant"
+              onPress={() => {
+                setError(null);
+                setEmailMode('createTenant');
+              }}
+              disabled={choosing !== null}
+              variant="secondary"
+            />
+            <Pressable onPress={() => setEmailMode('signIn')} hitSlop={8} style={{ alignSelf: 'center' }}>
+              <ThemedText variant="label" style={{ color: theme.colors.primary }}>
+                Already have an account? Sign in
+              </ThemedText>
+            </Pressable>
+          </>
         ) : (
           <>
             <ThemedButton
