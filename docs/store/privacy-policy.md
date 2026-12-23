@@ -26,7 +26,8 @@ choose to add a tenant document.
 | Electricity meter readings and rates | To work out electricity charges |
 | Rental agreement end dates | To remind you before an agreement ends |
 | Repair issues reported by a tenant or owner, and what was paid for them | To keep track of repairs |
-| Photos of tenant documents you add (for example ID proof or the rental agreement), compressed | So you can keep and share your tenants' papers. They are deleted automatically when the tenant moves out |
+| Photos of tenant documents you add (for example ID proof or the rental agreement), compressed | So you can keep and share your tenants' papers. The tenant they belong to can see them too. They are deleted automatically when the tenant moves out |
+| Notices you send to the tenants of a property (a short message, up to 300 characters) | So your tenants see news about their home, such as a water cut or a planned visit |
 | "Rent I pay" records: your landlord's name, phone, PAN and address, and your payments | To track rent you pay and create receipts |
 | If you use the app as a tenant: your own spending entries and monthly budget | To track your spending. Your landlord can never see these |
 | App settings such as theme, rent collection mode and reminders on/off | To remember your preferences |
@@ -48,8 +49,8 @@ Your data is stored in Google Firebase (Cloud Firestore), in Google's Mumbai
 (asia-south1) region. It is encrypted in transit and at rest. Access is
 restricted to your signed-in account, with one exception: when an owner links a
 tenant with an invite code, that tenant can see their own tenancy, rent months,
-payments and repair issues (never the owner's other tenants, expenses or
-documents). A tenant's access ends about a year after they move out.
+payments, repair issues, the documents added to their tenancy and the notices
+sent to them (never the owner's other tenants or expenses). A tenant's access ends about a year after they move out.
 
 ## Sharing
 

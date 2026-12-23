@@ -13,28 +13,55 @@ interface TenancyLike {
   unitId: string;
   status: 'active' | 'ended';
   tenantUserId: string | null;
+  tenantName?: string;
 }
 interface UnitLike {
   id: string;
   propertyId: string;
+  label?: string;
+}
+
+export interface NoticeRecipient {
+  tenantUserId: string;
+  /** "Ravi Kumar · 101", or "Ravi Kumar · 101, 102" for someone renting two units. */
+  title: string;
 }
 
 /**
- * Who a notice for `propertyId` goes to: the linked tenants of the
- * property's active tenancies, once each. A tenant who hasn't linked the
- * app has no account to send to.
+ * Who can get a notice for `propertyId`: the linked tenants of the
+ * property's active tenancies, once each, in unit order. A tenant who
+ * hasn't linked the app has no account to send to.
  */
+export function noticeRecipientOptions(
+  propertyId: string,
+  tenancies: readonly TenancyLike[],
+  units: readonly UnitLike[],
+): NoticeRecipient[] {
+  const own = units
+    .filter(u => u.propertyId === propertyId)
+    .sort((a, b) => (a.label ?? '').localeCompare(b.label ?? '', undefined, { numeric: true }));
+  const byTenant = new Map<string, { name: string; units: string[] }>();
+  for (const unit of own) {
+    for (const tn of tenancies) {
+      if (tn.unitId !== unit.id || tn.status !== 'active' || !tn.tenantUserId) continue;
+      const entry = byTenant.get(tn.tenantUserId) ?? { name: tn.tenantName ?? '', units: [] };
+      if (unit.label) entry.units.push(unit.label);
+      byTenant.set(tn.tenantUserId, entry);
+    }
+  }
+  return [...byTenant].map(([tenantUserId, { name, units: labels }]) => ({
+    tenantUserId,
+    title: [name, labels.join(', ')].filter(Boolean).join(' · '),
+  }));
+}
+
+/** The uids from noticeRecipientOptions. */
 export function noticeRecipients(
   propertyId: string,
   tenancies: readonly TenancyLike[],
   units: readonly UnitLike[],
 ): string[] {
-  const unitIds = new Set(units.filter(u => u.propertyId === propertyId).map(u => u.id));
-  const ids = new Set<string>();
-  for (const tn of tenancies) {
-    if (tn.status === 'active' && tn.tenantUserId && unitIds.has(tn.unitId)) ids.add(tn.tenantUserId);
-  }
-  return [...ids];
+  return noticeRecipientOptions(propertyId, tenancies, units).map(r => r.tenantUserId);
 }
 
 /** Newest first. `createdAt` is null only for a moment after posting. */

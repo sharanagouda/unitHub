@@ -1,4 +1,4 @@
-import { NOTICE_SHOW_MAX, noticeRecipients, noticesToShow, sortNoticesNewestFirst } from '../notices';
+import { NOTICE_SHOW_MAX, noticeRecipientOptions, noticeRecipients, noticesToShow, sortNoticesNewestFirst } from '../notices';
 
 const units = [
   { id: 'u1', propertyId: 'p1' },
@@ -20,6 +20,28 @@ describe('noticeRecipients', () => {
 
   it('is empty when nobody in the property has linked the app', () => {
     expect(noticeRecipients('p1', [{ unitId: 'u1', status: 'active', tenantUserId: null }], units)).toEqual([]);
+  });
+});
+
+describe('noticeRecipientOptions', () => {
+  const named = [
+    { id: 'u1', propertyId: 'p1', label: '101' },
+    { id: 'u2', propertyId: 'p1', label: '102' },
+    { id: 'u3', propertyId: 'p1', label: '201' },
+    { id: 'u9', propertyId: 'p2', label: '901' },
+  ];
+  it('names each linked tenant with their units, once each, in unit order', () => {
+    const tenancies = [
+      { unitId: 'u3', status: 'active' as const, tenantUserId: 'b', tenantName: 'Neha' },
+      { unitId: 'u1', status: 'active' as const, tenantUserId: 'a', tenantName: 'Ravi' },
+      { unitId: 'u2', status: 'active' as const, tenantUserId: 'a', tenantName: 'Ravi' },
+      { unitId: 'u2', status: 'active' as const, tenantUserId: null, tenantName: 'Unlinked' },
+      { unitId: 'u9', status: 'active' as const, tenantUserId: 'c', tenantName: 'Elsewhere' },
+    ];
+    expect(noticeRecipientOptions('p1', tenancies, named)).toEqual([
+      { tenantUserId: 'a', title: 'Ravi · 101, 102' },
+      { tenantUserId: 'b', title: 'Neha · 201' },
+    ]);
   });
 });
 

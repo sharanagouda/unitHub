@@ -289,6 +289,29 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
 
   const hour = new Date().getHours();
 
+  // Quick actions, dealt alternately into two rows (see the ScrollView below).
+  const quickActions: { key: string; label: string; onPress: () => void }[] = [
+    // The Rent tab only exists once there's a tenancy (OwnerTabs).
+    ...(tenancies.length > 0 ? [{ key: 'rent', label: t('ownerHome.addRent'), onPress: () => navigation.navigate('Rent') }] : []),
+    { key: 'repair', label: t('ownerHome.addRepair'), onPress: () => navigation.navigate('AddExpense') },
+    // Only with someone to send to: a tenancy in this property.
+    ...(propertyTenancyIds.size > 0
+      ? [
+          {
+            key: 'notice',
+            label: t('ownerHome.postNotice'),
+            onPress: () => navigation.navigate('Notices', { propertyId: selectedProperty.id }),
+          },
+        ]
+      : []),
+    // Both reveal the vacant units rather than guessing which one: picking
+    // automatically read as "it just took me somewhere". They stay separate
+    // since they read differently (adding a tenant vs. seeing what's vacant).
+    ...(vacantUnits[0] ? [{ key: 'tenant', label: t('ownerHome.addTenant'), onPress: revealVacantUnits }] : []),
+    { key: 'vacancy', label: t('ownerHome.listVacancy'), onPress: revealVacantUnits },
+  ];
+  const quickActionRows = [quickActions.filter((_, i) => i % 2 === 0), quickActions.filter((_, i) => i % 2 === 1)];
+
   return (
     <Screen topInset>
       <OfflineBanner visible={fromCache} />
@@ -354,46 +377,23 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
         <ThemedText variant="subtitle" style={{ marginTop: theme.spacing.lg, marginBottom: theme.spacing.sm }}>
           {t('ownerHome.quickActions')}
         </ThemedText>
-        <View style={{ gap: theme.spacing.sm, marginBottom: theme.spacing.lg }}>
-          <View style={[styles.quickRow, { gap: theme.spacing.sm }]}>
-            {/* The Rent tab only exists once there's a tenancy (OwnerTabs). */}
-            {tenancies.length > 0 ? (
-              <View style={styles.quickCol}>
-                <QuickActionTile label={t('ownerHome.addRent')} onPress={() => navigation.navigate('Rent')} />
+        {/* Two rows of one-line pills that scroll sideways together, so a
+            longer label (or language) never wraps and more fit later. */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={[styles.chipScroll, { marginBottom: theme.spacing.lg }]}
+        >
+          <View style={{ gap: theme.spacing.sm }}>
+            {quickActionRows.map((row, i) => (
+              <View key={i} style={[styles.quickRow, { gap: theme.spacing.sm }]}>
+                {row.map(a => (
+                  <QuickActionTile key={a.key} label={a.label} onPress={a.onPress} pill />
+                ))}
               </View>
-            ) : null}
-            <View style={styles.quickCol}>
-              <QuickActionTile label={t('ownerHome.addRepair')} onPress={() => navigation.navigate('AddExpense')} />
-            </View>
-            {/* Only with someone to send to: a tenancy in this property. */}
-            {propertyTenancyIds.size > 0 ? (
-              <View style={styles.quickCol}>
-                <QuickActionTile
-                  label={t('ownerHome.postNotice')}
-                  onPress={() => navigation.navigate('Notices', { propertyId: selectedProperty.id })}
-                />
-              </View>
-            ) : null}
+            ))}
           </View>
-          <View style={[styles.quickRow, { gap: theme.spacing.sm }]}>
-            <View style={styles.quickCol}>
-              {vacantUnits[0] ? (
-                // Always reveals the vacant units instead of guessing which
-                // one — picking automatically even when there's only one
-                // still means navigating to a specific unit's form with no
-                // on-screen confirmation of which floor it's on beyond this
-                // tap itself, which read as "it just took me somewhere" in
-                // practice. Same action as "List Vacancy" below now; both
-                // stay as separate tiles since they read differently
-                // (coming here to add a tenant vs. to see what's vacant).
-                <QuickActionTile label={t('ownerHome.addTenant')} onPress={revealVacantUnits} />
-              ) : null}
-            </View>
-            <View style={styles.quickCol}>
-              <QuickActionTile label={t('ownerHome.listVacancy')} onPress={revealVacantUnits} />
-            </View>
-          </View>
-        </View>
+        </ScrollView>
 
         <View onLayout={e => setUnitsSectionY(e.nativeEvent.layout.y)}>
           {activeProperties.length > 1 ? (
@@ -470,7 +470,6 @@ const styles = StyleSheet.create({
   statRow: { flexDirection: 'row' },
   monthRow: { flexDirection: 'row', alignItems: 'baseline' },
   quickRow: { flexDirection: 'row' },
-  quickCol: { flex: 1 },
   chipScroll: { flexGrow: 0 },
   chipRow: { flexDirection: 'row', alignItems: 'center' },
   chip: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6 },

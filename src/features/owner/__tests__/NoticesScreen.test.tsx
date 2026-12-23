@@ -54,6 +54,39 @@ describe('NoticesScreen', () => {
     expect(r.root.findByType(TextField).props.value).toBe('');
   });
 
+  it('sends to the ticked tenants only, and All tenants ticks or clears everyone', async () => {
+    installFakeFirestore({
+      properties: [fakeProperty()],
+      units,
+      tenancies: [
+        fakeTenancy({ id: 't1', unitId: 'u1', tenantUserId: 'a', tenantName: 'Ravi' }),
+        fakeTenancy({ id: 't2', unitId: 'u2', tenantUserId: 'b', tenantName: 'Neha' }),
+      ],
+      notices: [],
+    });
+    const r = render();
+    const checkbox = (label: string) =>
+      r.root.find(n => n.props.accessibilityRole === 'checkbox' && n.props.accessibilityLabel === label && typeof n.props.onPress === 'function');
+    const boxes = () =>
+      r.root
+        .findAll(n => n.props.accessibilityRole === 'checkbox' && typeof n.props.onPress === 'function')
+        .filter((n, i, all) => all.findIndex(m => m.props.accessibilityLabel === n.props.accessibilityLabel) === i);
+    // "All tenants" plus one row per linked tenant.
+    expect(boxes()).toHaveLength(3);
+    const [, first] = boxes();
+
+    act(() => r.root.findByType(TextField).props.onChangeText('Lift service Friday'));
+    act(() => first!.props.onPress());
+    expect(checkbox('All tenants').props.accessibilityState).toEqual({ checked: false });
+    await act(async () => button(r, 'Send to 1 tenant')!.props.onPress());
+    expect(setDoc).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ tenantUserIds: ['b'] }));
+
+    act(() => checkbox('All tenants').props.onPress()); // ticks everyone again
+    expect(button(r, 'Send to 2 tenants')).toBeDefined();
+    act(() => checkbox('All tenants').props.onPress()); // clears everyone
+    expect(button(r, 'Choose at least one tenant')!.props.disabled).toBe(true);
+  });
+
   it('asks for text before sending', async () => {
     installFakeFirestore({ properties: [fakeProperty()], units, tenancies: [fakeTenancy({ unitId: 'u1' })], notices: [] });
     const r = render();

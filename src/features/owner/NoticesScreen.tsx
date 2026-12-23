@@ -2,15 +2,16 @@ import { useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { formatCalendarDate, toCalendarDateIST } from '@domain/dates';
 import { asPropertyId, asUserId } from '@domain/ids';
-import { NOTICE_MAX_LENGTH, noticeRecipients, sortNoticesNewestFirst } from '@domain/notices';
+import { NOTICE_MAX_LENGTH, noticeRecipientOptions, sortNoticesNewestFirst } from '@domain/notices';
 import { noticesByProperty, propertyDocRef, tenanciesByOwner, unitsByOwner } from '@data/refs';
 import { deleteNotice, postNotice } from '@data/saveNotice';
 import { useCollection } from '@data/hooks/useCollection';
 import { useDoc } from '@data/hooks/useDoc';
 import { useTheme } from '@ui/ThemeProvider';
 import { Card } from '@ui/components/Card';
+import { Icon } from '@ui/components/Icon';
 import { Screen } from '@ui/components/Screen';
-import { ScreenScrollView } from '@ui/components/ScreenScrollView';
+import { KeyboardAwareScrollView } from '@ui/components/KeyboardAwareScrollView';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
@@ -26,8 +27,40 @@ function toDate(ts: unknown): Date | null {
   return t?.toDate ? t.toDate() : null;
 }
 
+function CheckRow({
+  label,
+  checked,
+  onPress,
+  bold = false,
+}: {
+  label: string;
+  checked: boolean;
+  onPress: () => void;
+  bold?: boolean;
+}) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked }}
+      accessibilityLabel={label}
+      style={({ pressed }) => [styles.checkRow, { paddingVertical: theme.spacing.xs, opacity: pressed ? 0.7 : 1 }]}
+    >
+      <Icon
+        name={checked ? 'checkBox' : 'checkBoxBlank'}
+        size={22}
+        color={checked ? theme.colors.primary : theme.colors.textMuted}
+      />
+      <ThemedText variant={bold ? 'label' : 'body'} style={styles.flex}>
+        {label}
+      </ThemedText>
+    </Pressable>
+  );
+}
+
 /**
- * Post a short notice to every linked tenant of one property, and see or
+ * Post a short notice to all or some linked tenants of one property, and see or
  * delete the ones already posted (DECISIONS #28). Tenants see a notice on
  * their Home for 30 days.
  */
@@ -44,7 +77,27 @@ export function NoticesScreen({ route, uid }: Props) {
     useMemo(() => noticesByProperty(propertyId, ownerId), [propertyId, ownerId]),
   );
 
-  const recipients = useMemo(() => noticeRecipients(propertyId, tenancies, units), [propertyId, tenancies, units]);
+  const options = useMemo(() => noticeRecipientOptions(propertyId, tenancies, units), [propertyId, tenancies, units]);
+  // Who is left out, not who is in: everyone starts selected, and a tenant
+  // who links while the screen is open is included too.
+  const [excluded, setExcluded] = useState<ReadonlySet<string>>(new Set());
+  const recipients = useMemo(
+    () => options.filter(o => !excluded.has(o.tenantUserId)).map(o => o.tenantUserId),
+    [options, excluded],
+  );
+  const allSelected = recipients.length === options.length;
+
+  function toggle(tenantUserId: string) {
+    setExcluded(prev => {
+      const next = new Set(prev);
+      if (next.has(tenantUserId)) next.delete(tenantUserId);
+      else next.add(tenantUserId);
+      return next;
+    });
+  }
+  function toggleAll() {
+    setExcluded(allSelected ? new Set(options.map(o => o.tenantUserId)) : new Set());
+  }
   const sorted = useMemo(
     () => sortNoticesNewestFirst(notices.map(n => ({ ...n, createdAt: toDate(n.createdAt) }))),
     [notices],
@@ -57,6 +110,10 @@ export function NoticesScreen({ route, uid }: Props) {
   async function handlePost() {
     if (!message.trim()) {
       setError(t('notices.needText'));
+      return;
+    }
+    if (recipients.length === 0) {
+      setError(t('notices.chooseOne'));
       return;
     }
     setPosting(true);
@@ -86,12 +143,14 @@ export function NoticesScreen({ route, uid }: Props) {
 
   return (
     <Screen>
-      <ScreenScrollView showsVerticalScrollIndicator={false}>
+      {/* "handled": tapping Send with the keyboard open sends, instead of
+          only closing the keyboard. */}
+      <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <ThemedText variant="muted" style={{ marginBottom: theme.spacing.md }}>
           {t('notices.hint', { property: property?.name ?? '' })}
         </ThemedText>
 
-        {recipients.length === 0 ? (
+        {options.length === 0 ? (
           <ThemedText variant="body" style={{ marginBottom: theme.spacing.md }}>
             {t('notices.noLinked')}
           </ThemedText>
@@ -104,16 +163,34 @@ export function NoticesScreen({ route, uid }: Props) {
               placeholder={t('notices.placeholder')}
               maxLength={NOTICE_MAX_LENGTH}
             />
+            {options.length > 1 ? (
+              <View style={{ marginBottom: theme.spacing.md }}>
+                <ThemedText variant="label" style={{ marginBottom: theme.spacing.xs }}>
+                  {t('notices.sendTo')}
+                </ThemedText>
+                <CheckRow label={t('notices.allTenants')} checked={allSelected} onPress={toggleAll} bold />
+                {options.map(o => (
+                  <CheckRow
+                    key={o.tenantUserId}
+                    label={o.title}
+                    checked={!excluded.has(o.tenantUserId)}
+                    onPress={() => toggle(o.tenantUserId)}
+                  />
+                ))}
+              </View>
+            ) : null}
             <ThemedButton
               title={
                 posting
                   ? t('notices.posting')
-                  : recipients.length === 1
+                  : recipients.length === 0
+                    ? t('notices.chooseOne')
+                    : recipients.length === 1
                     ? t('notices.postToOne')
                     : t('notices.postToMany', { n: recipients.length })
               }
               onPress={handlePost}
-              disabled={posting}
+              disabled={posting || recipients.length === 0}
             />
           </>
         )}
@@ -150,11 +227,13 @@ export function NoticesScreen({ route, uid }: Props) {
             </Card>
           ))
         )}
-      </ScreenScrollView>
+      </KeyboardAwareScrollView>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   metaRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  checkRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  flex: { flex: 1 },
 });

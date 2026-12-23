@@ -654,3 +654,34 @@ Tenant linking used to need two callables, `createLinkCode` and
   show their ISO code.
 - **Still India-specific:** the +91 phone prefix and 10-digit check, PAN,
   UPI, HRA wording and the April–March financial year.
+
+## 28. Notices to tenants, and tenants seeing their documents
+
+Tenants had little reason to open the app between rent days. Two additions
+give them one, both within the free plan (no Functions, no Storage):
+
+- **Notices.** An owner posts a short note (≤ 300 characters) to a
+  property from the Dashboard's "+ Post Notice". It goes to the linked
+  tenants of that property's active tenancies — all of them by default; with
+  two or more, the owner can untick some or use "All tenants" to tick or
+  clear everyone. The rule caps `tenantUserIds` at 1–1,000 (about 30 KB of
+  uids, far under the 1 MiB doc limit). It shows on their Home for
+  30 days (at most 5, newest first). `notices/{id}` stores
+  `tenantUserIds`, fixed at posting, so firestore.rules checks
+  `uid() in tenantUserIds` with no get(). The trade-offs: a tenant linked
+  later doesn't see older notices, and a moved-out tenant could still read
+  ones sent while they lived there (the app hides them). A tenant's query
+  is a single `array-contains` with age filtered on the device, so no
+  composite index. Notices are never edited; the owner deletes them, and
+  account deletion sweeps them. One-way only: no replies, so this is not
+  user-to-user chat.
+- **Documents.** The linked tenant of an *active* tenancy may read its
+  `tenancyDocuments` and `tenancyDocumentFiles` (read-only), through the
+  existing `linkedTenantOf()` helper. That is one get() per read, only when
+  the tenant opens Documents, which is cheaper than stamping
+  `tenantUserId` onto every document and backfilling it on each link. A
+  tenant's list query must filter on `tenancyId` so the rule can be proven.
+  The tenant Home's "Receipts" tile, which opened the same screen as "Rent
+  History", became "Documents". The owner's card now says the tenant can
+  see them.
+

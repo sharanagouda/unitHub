@@ -188,6 +188,16 @@ describe('SetRecoveryScreen', () => {
       expect(goBack).toHaveBeenCalled();
     });
 
+    it("prefills the tenant's saved contact number when there's no recovery phone yet", () => {
+      fakeAuth.currentUser = { uid: 'tenant1' };
+      installFakeFirestore({ users: [fakeUser({ id: 'tenant1', roles: ['tenant'], phone: '+919812345678' })] });
+      const renderer = renderScreen({ goBack: jest.fn() }, { becomeOwner: true });
+      expect(fieldLabeled(renderer, 'Phone number').props.value).toBe('9812345678');
+      // Still editable: typing replaces it.
+      act(() => fieldLabeled(renderer, 'Phone number').props.onChangeText('9000000001'));
+      expect(fieldLabeled(renderer, 'Phone number').props.value).toBe('9000000001');
+    });
+
     it('shows a top bar with a back arrow (no Back button) when rendered outside a navigator', () => {
       const onBack = jest.fn();
       const renderer = renderScreen(undefined, { onBack, becomeOwner: true });

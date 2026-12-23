@@ -20,12 +20,17 @@
 | Personal info → Other info (PAN) | Yes | No | Optional | App functionality |
 | Financial info → Other financial info (rent, payments, charges, expenses, electricity readings; a tenant's own spending and budget) | Yes | No | Required | App functionality |
 | Photos and videos → Photos (tenant document photos the owner takes or picks) | Yes | No | Optional | App functionality |
+| Messages → Other in-app messages (notices an owner sends to their tenants) | Yes | No | Optional | App functionality |
 | App info and performance → Crash logs | Yes | No | Required | Analytics (app stability) |
 | App info and performance → Diagnostics | Yes | No | Required | Analytics (app stability) |
 | Device or other IDs | No* | — | — | — |
 
 Photos are only the ones the owner chooses to add as tenant documents; the app
-never scans the gallery. They are deleted when the tenant moves out.
+never scans the gallery. The linked tenant of that tenancy can view them. They
+are deleted when the tenant moves out.
+
+Notices are one-way, owner → their own linked tenants: short text, no replies,
+no photos. Not a chat between strangers.
 
 For every type: "Processed ephemerally?" No. "Is this data required?" as in the table.
 
@@ -36,9 +41,10 @@ against the user. If the console asks about them, declare "Device or other IDs
 Crash logs and diagnostics come from Firebase Crashlytics: stack traces, device
 model, OS version and a random account id. No name, email, phone or PAN.
 
-Not "shared": a linked tenant seeing their own rent records, and anything the
-user sends from the share sheet or WhatsApp/SMS, are user-initiated transfers
-between the app's own users, which Play doesn't count as sharing.
+Not "shared": a linked tenant seeing their own rent records, documents and
+notices, and anything the user sends from the share sheet or WhatsApp/SMS, are
+user-initiated transfers between the app's own users, which Play doesn't count
+as sharing.
 
 Find a home: a listing's contact name, phone and (only if the owner opts in)
 address are seen by other UnitHub users. This is the owner publishing their own
@@ -48,7 +54,7 @@ report one from the listing (hidden for everyone at 4 reports, and at once for
 whoever reported it), which covers Play's UGC reporting requirement.
 
 Not collected: location, contacts, videos, audio, files, calendar, health,
-messages, web history or app activity.
+SMS or email, web history or app activity.
 
 ## Other declarations
 - **Content rating questionnaire:** Utility/productivity; no violence, sexual

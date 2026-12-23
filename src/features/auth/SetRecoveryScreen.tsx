@@ -41,7 +41,8 @@ interface Props {
  * useAuthBootstrap's `needsRecovery` phase — optional for a tenant, via
  * More) and changing an already-set credential later. Which one it is
  * isn't a prop: it reads the signed-in user's own doc and adapts its copy
- * and prefills the phone field whenever `recoveryPhone` is already there,
+ * and prefills the phone field from `recoveryPhone`, or else from the
+ * contact `phone` saved under More,
  * regardless of which entry point was used to reach it. Phone + PIN is
  * this app's only way back into an anonymous account once the device is
  * lost (see RecoverAccountScreen.tsx). With no `navigation` prop (the
@@ -78,7 +79,10 @@ export function SetRecoveryScreen({ navigation, onBack, becomeOwner = false }: P
   const passwordHint =
     wantsEmail && password.length < MIN_PASSWORD_LENGTH ? t('auth.minChars', { n: MIN_PASSWORD_LENGTH }) : undefined;
 
-  const phone = phoneDigits ?? existingPhone?.replace(COUNTRY_CODE, '') ?? '';
+  // Prefilled from the recovery phone if there is one, else the contact
+  // number saved under More (a tenant becoming an owner usually has that).
+  const savedPhone = existingPhone ?? userDoc?.phone;
+  const phone = phoneDigits ?? savedPhone?.replace(COUNTRY_CODE, '') ?? '';
   const pinsMatch = pin.length === 6 && pin === confirmPin;
   const canSubmit = phone.length === 10 && pinsMatch && emailOk && !saving;
 

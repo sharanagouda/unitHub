@@ -1,0 +1,65 @@
+# Notices and tenant documents (DECISIONS #28): the owner sends a notice to
+# Shanti Residency's linked tenants (tenant-demo's Ravi and dual-demo's
+# Sana), then tenant-demo sees it on Home and opens their documents
+# read-only.
+# Needs a document on t-ravi: the seed has none, so add one first, e.g. with
+# the emulator REST API (Authorization: Bearer owner) — tenancyDocuments/
+# e2e-doc1 labelled "Rental agreement", plus tenancyDocumentFiles/e2e-doc1.
+appId: com.unithub.app
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true   # see 01-auth-validation.yaml
+- runFlow:
+    file: devSignIn.yaml
+    env:
+      LABEL: "owner-demo"
+- extendedWaitUntil:
+    visible: "Shanti Residency"
+    timeout: 20000
+
+# --- Owner: send a notice ---
+- scrollUntilVisible:
+    element: "+ Post Notice"
+    direction: DOWN
+- tapOn: "+ Post Notice"
+- assertVisible: ".*tenants of Shanti Residency.*"
+- tapOn: "e.g. Water will be off.*"
+- inputText: "E2E water off Tuesday"
+# No hideKeyboard: on Android it presses Back and leaves the screen.
+- tapOn: "Send to 2 tenants"
+# The sent list's date line, not the text box, which also holds the message.
+- extendedWaitUntil:
+    visible: ".* · 2 tenants"
+    timeout: 10000
+- back
+- tapOn: "More"
+- runFlow: signOut.yaml
+
+# --- Tenant: the notice on Home, documents read-only ---
+- runFlow:
+    file: devSignIn.yaml
+    env:
+      LABEL: "tenant-demo"
+- extendedWaitUntil:
+    visible: "Ravi Kumar"
+    timeout: 20000
+- assertVisible: ".*Notices"
+- assertVisible: "E2E water off Tuesday"
+- tapOn:
+    text: "Documents"
+    index: 0
+- extendedWaitUntil:
+    visible: ".*Added by your owner.*"
+    timeout: 10000
+- assertVisible: "Rental agreement"
+- assertNotVisible: "Add"
+- tapOn: "Rental agreement"
+- extendedWaitUntil:
+    visible: "Download / Share"
+    timeout: 10000
+- assertNotVisible: "Delete"
+- back
+- back
+- tapOn: "More"
+- runFlow: signOut.yaml

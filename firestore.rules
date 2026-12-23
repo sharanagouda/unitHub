@@ -342,7 +342,7 @@ service cloud.firestore {
                     && request.resource.data.message.size() <= 300
                     && request.resource.data.tenantUserIds is list
                     && request.resource.data.tenantUserIds.size() > 0
-                    && request.resource.data.tenantUserIds.size() <= 200
+                    && request.resource.data.tenantUserIds.size() <= 1000
                     && request.resource.data.createdAt == request.time;
       allow update: if false;
       allow delete: if ownsExisting();

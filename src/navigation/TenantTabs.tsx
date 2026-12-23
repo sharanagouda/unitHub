@@ -21,7 +21,9 @@ import { FindHomeDetailScreen } from '@features/findHome/FindHomeDetailScreen';
 import { FindHomeScreen } from '@features/findHome/FindHomeScreen';
 import { asUserId } from '@domain/ids';
 import { arrayUnion, updateDoc } from '@react-native-firebase/firestore';
-import { tenanciesByTenant, userDocRef } from '@data/refs';
+import { liveVacancyListings, tenanciesByTenant, userDocRef } from '@data/refs';
+import { todayIST } from '@domain/dates';
+import { visibleListings } from '@domain/vacancyListing';
 import { useCollection } from '@data/hooks/useCollection';
 import { useDoc } from '@data/hooks/useDoc';
 import { becomeOwner } from '@lib/functions';
@@ -302,6 +304,12 @@ export function TenantTabs({ uid, canSwitch, onSwitchRole }: Props) {
   // this one never strands initialRouteName.
   const { data: tenancies } = useCollection(useMemo(() => tenanciesByTenant(asUserId(uid)), [uid]));
   const hasTenancy = tenancies.length > 0;
+  // Find a home only while there's a house to show this tenant — the same
+  // query and filter as FindHomeScreen, so Firestore shares one listener.
+  // Never the default tab (Home or Expenses), so hiding it strands nothing.
+  const today = todayIST();
+  const { data: listings } = useCollection(useMemo(() => liveVacancyListings(today), [today]));
+  const hasListings = useMemo(() => visibleListings(listings, { today, viewerId: uid }).length > 0, [listings, today, uid]);
   return (
     <Tab.Navigator screenOptions={tabBarOptions} initialRouteName={defaultTab} backBehavior="initialRoute">
       <Tab.Screen name="Home" options={{ title: t('tabs.home'), tabBarIcon: HOME_ICON }}>
@@ -315,9 +323,11 @@ export function TenantTabs({ uid, canSwitch, onSwitchRole }: Props) {
       <Tab.Screen name="Expenses" options={{ title: t('tabs.expenses'), tabBarIcon: EXPENSES_ICON }}>
         {() => <ExpensesStackNavigator uid={uid} />}
       </Tab.Screen>
-      <Tab.Screen name="FindHome" options={{ title: t('tabs.findHome'), tabBarIcon: FIND_HOME_ICON }}>
-        {() => <FindHomeStackNavigator uid={uid} />}
-      </Tab.Screen>
+      {hasListings ? (
+        <Tab.Screen name="FindHome" options={{ title: t('tabs.findHome'), tabBarIcon: FIND_HOME_ICON }}>
+          {() => <FindHomeStackNavigator uid={uid} />}
+        </Tab.Screen>
+      ) : null}
       <Tab.Screen name="More" options={{ title: t('tabs.more'), tabBarIcon: MORE_ICON }}>
         {() => <MoreStackNavigator uid={uid} canSwitch={canSwitch} onSwitchRole={onSwitchRole} />}
       </Tab.Screen>

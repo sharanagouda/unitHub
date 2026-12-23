@@ -989,6 +989,14 @@ describe('notices — owner to the tenants of a property (DECISIONS #28)', () =>
     await assertSucceeds(deleteDoc(doc(db, 'notices/n1')));
   });
 
+  it('goes to 1–1,000 tenants', async () => {
+    const db = asOwnerA();
+    const uids = (n: number) => Array.from({ length: n }, (_, i) => `tenant${i}`);
+    await assertSucceeds(setDoc(doc(db, 'notices/big'), notice({ tenantUserIds: uids(1000) })));
+    await assertFails(setDoc(doc(db, 'notices/tooBig'), notice({ tenantUserIds: uids(1001) })));
+    await assertFails(setDoc(doc(db, 'notices/none'), notice({ tenantUserIds: [] })));
+  });
+
   it('a tenant it was sent to can read it, and list theirs; nobody else can', async () => {
     await assertSucceeds(getDoc(doc(asTenant(), 'notices/n1')));
     await assertSucceeds(getDocs(query(collection(asTenant(), 'notices'), where('tenantUserIds', 'array-contains', TENANT))));
