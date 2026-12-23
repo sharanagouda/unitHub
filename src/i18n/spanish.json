@@ -340,6 +340,7 @@
   "notices.sendTo": "Enviar a",
   "notices.allTenants": "Todos los inquilinos",
   "notices.chooseOne": "Elige al menos un inquilino",
+  "notices.notLinked": "Aún no están en la app, así que no lo recibirán: {names}.",
   "notices.posting": "Enviando…",
   "notices.needText": "Escribe el aviso primero.",
   "notices.postError": "No se pudo enviar el aviso. Revisa tu conexión.",

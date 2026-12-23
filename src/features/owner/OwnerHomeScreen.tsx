@@ -49,7 +49,9 @@ import { useT, greetingKey } from '@i18n';
 // stack's routes. React Navigation resolves a route name it can't find in
 // the current navigator by asking the parent automatically, so a plain
 // `navigate('Rent')` from here works with no extra wiring — the type just
-// needs to say so explicitly.
+// needs to say so explicitly. The Rent tab keeps its own stack, so a plain
+// `navigate('Rent')` would reopen whatever ledger was left open there;
+// `{ screen: 'RentList', pop: true }` goes back to the list instead.
 type DashboardNav = {
   navigate: {
     (screen: 'AddProperty'): void;
@@ -61,7 +63,7 @@ type DashboardNav = {
     (screen: 'EditTenant', params: { tenancyId: string }): void;
     (screen: 'RepairDetail', params: { repairId: string }): void;
     (screen: 'AddExpense'): void;
-    (screen: 'Rent'): void;
+    (screen: 'Rent', params: { screen: 'RentList'; pop: true }): void;
     (screen: 'Expenses', params: { screen: 'AddExpense' }): void;
     (screen: 'Notices', params: { propertyId: string }): void;
   };
@@ -118,6 +120,7 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
   const theme = useTheme();
   const t = useT();
   const ownerId = useMemo(() => asUserId(uid), [uid]);
+  const openRentList = () => navigation.navigate('Rent', { screen: 'RentList', pop: true });
 
   const {
     data: properties,
@@ -292,7 +295,7 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
   // Quick actions, dealt alternately into two rows (see the ScrollView below).
   const quickActions: { key: string; label: string; onPress: () => void }[] = [
     // The Rent tab only exists once there's a tenancy (OwnerTabs).
-    ...(tenancies.length > 0 ? [{ key: 'rent', label: t('ownerHome.addRent'), onPress: () => navigation.navigate('Rent') }] : []),
+    ...(tenancies.length > 0 ? [{ key: 'rent', label: t('ownerHome.addRent'), onPress: openRentList }] : []),
     { key: 'repair', label: t('ownerHome.addRepair'), onPress: () => navigation.navigate('AddExpense') },
     // Only with someone to send to: a tenancy in this property.
     ...(propertyTenancyIds.size > 0
@@ -369,7 +372,7 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
           unitLabel={unitLabel}
           {...(ownerUser?.name ? { ownerName: ownerUser.name } : {})}
           onOpenLedger={tenancyId => navigation.navigate('Ledger', { tenancyId })}
-          onSeeAll={() => navigation.navigate('Rent')}
+          onSeeAll={openRentList}
         />
 
         <AgreementsCard tenancies={tenancies} onOpen={tenancyId => navigation.navigate('EditTenant', { tenancyId })} />

@@ -340,6 +340,7 @@
   "notices.sendTo": "କାହାକୁ ପଠାଇବେ",
   "notices.allTenants": "ସମସ୍ତ ଭଡ଼ାଟିଆ",
   "notices.chooseOne": "ଅତି କମରେ ଜଣେ ଭଡ଼ାଟିଆ ବାଛନ୍ତୁ",
+  "notices.notLinked": "ଏପର୍ଯ୍ୟନ୍ତ ଆପରେ ନାହାନ୍ତି, ତେଣୁ ସେମାନେ ଏହା ପାଇବେ ନାହିଁ: {names}।",
   "notices.posting": "ପଠାଯାଉଛି…",
   "notices.needText": "ପ୍ରଥମେ ସୂଚନା ଲେଖନ୍ତୁ।",
   "notices.postError": "ସୂଚନା ପଠାଯାଇପାରିଲା ନାହିଁ। ସଂଯୋଗ ଯାଞ୍ଚ କରନ୍ତୁ।",

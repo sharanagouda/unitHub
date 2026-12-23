@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { I18nManager } from 'react-native';
-import { createMMKV, useMMKVString } from 'react-native-mmkv';
+import { createMMKV, useMMKVBoolean, useMMKVString } from 'react-native-mmkv';
 import { formatCalendarDate, periodKeyLabel, type CalendarDate, type PeriodKey } from '@domain/dates';
 import {
   currencyLabel,
@@ -117,9 +117,32 @@ export const currentT: Translate = (key, vars) => {
 /** MMKV key for the chosen currency — per device, like the language. */
 export const CURRENCY_KEY = 'unithub.currency';
 
-/** The chosen currency code and a setter; unset means ₹. */
+/** Set once the person picks a currency themselves; from then on a language change never touches it. */
+export const CURRENCY_CHOSEN_KEY = 'unithub.currencyChosen';
+
+const INDIAN_LANGUAGES: readonly string[] = ['hi', 'kn', 'te', 'ta', 'ml', 'mr', 'bn', 'gu', 'pa', 'or'];
+/** Indian languages also spoken where another currency is used: Bengali in Bangladesh, Tamil in Sri Lanka and SE Asia. */
+const KEEP_CURRENCY: Readonly<Record<string, readonly string[]>> = { bn: ['BDT'], ta: ['LKR', 'SGD', 'MYR'] };
+
+/**
+ * The currency to switch to when the language changes, or undefined to
+ * leave it: an Indian language means ₹, unless the person picked a
+ * currency themselves or it's already that language's other home currency.
+ */
+export function currencyForLanguage(
+  language: string,
+  current: string | undefined,
+  chosenByUser: boolean,
+): CurrencyCode | undefined {
+  if (chosenByUser || !INDIAN_LANGUAGES.includes(language) || current === 'INR') return undefined;
+  if (current && KEEP_CURRENCY[language]?.includes(current)) return undefined;
+  return 'INR';
+}
+
+/** The chosen currency code and a setter (the person's own pick); unset means ₹. */
 export function useCurrency(): [CurrencyCode, (code: CurrencyCode) => void] {
   const [stored, setStored] = useMMKVString(CURRENCY_KEY);
+  const [, setChosen] = useMMKVBoolean(CURRENCY_CHOSEN_KEY);
   // Applied during render so formatMoney is right for this render and its
   // children — every translated screen calls useT, which calls this.
   setDisplayCurrency(stored);
@@ -127,8 +150,9 @@ export function useCurrency(): [CurrencyCode, (code: CurrencyCode) => void] {
     (code: CurrencyCode) => {
       setDisplayCurrency(code);
       setStored(code);
+      setChosen(true);
     },
-    [setStored],
+    [setStored, setChosen],
   );
   return [(displayCurrency().code as CurrencyCode) ?? DEFAULT_CURRENCY, set];
 }
@@ -137,6 +161,24 @@ export function useCurrency(): [CurrencyCode, (code: CurrencyCode) => void] {
 export function useLanguage(): [LanguageCode, (code: LanguageCode) => void] {
   const [stored, setStored] = useMMKVString(LANGUAGE_KEY);
   return [isLanguage(stored) ? stored : 'en', setStored];
+}
+
+/** For the language pickers: sets the language, and ₹ along with an Indian one (see currencyForLanguage). */
+export function useChooseLanguage(): (code: LanguageCode) => void {
+  const [, setLanguage] = useLanguage();
+  const [currency, setCurrency] = useMMKVString(CURRENCY_KEY);
+  const [chosen] = useMMKVBoolean(CURRENCY_CHOSEN_KEY);
+  return useCallback(
+    (code: LanguageCode) => {
+      setLanguage(code);
+      const next = currencyForLanguage(code, currency, chosen === true);
+      if (next) {
+        setDisplayCurrency(next);
+        setCurrency(next);
+      }
+    },
+    [setLanguage, currency, setCurrency, chosen],
+  );
 }
 
 /** `t('tabs.home')` in the chosen language; re-renders when it changes. */

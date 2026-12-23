@@ -340,6 +340,7 @@
   "notices.sendTo": "ఎవరికి పంపాలి",
   "notices.allTenants": "అందరు అద్దెదారులు",
   "notices.chooseOne": "కనీసం ఒక అద్దెదారుని ఎంచుకోండి",
+  "notices.notLinked": "ఇంకా యాప్‌లో లేరు, కాబట్టి వారికి ఇది అందదు: {names}.",
   "notices.posting": "పంపుతోంది…",
   "notices.needText": "ముందు నోటీసు రాయండి.",
   "notices.postError": "నోటీసు పంపలేకపోయాం. మీ కనెక్షన్ చూడండి.",

@@ -340,6 +340,7 @@
   "notices.sendTo": "Kirim ke",
   "notices.allTenants": "Semua penyewa",
   "notices.chooseOne": "Pilih setidaknya satu penyewa",
+  "notices.notLinked": "Belum ada di aplikasi, jadi mereka tidak akan menerimanya: {names}.",
   "notices.posting": "Mengirim…",
   "notices.needText": "Tulis pengumumannya dulu.",
   "notices.postError": "Pengumuman tidak terkirim. Periksa koneksi Anda.",

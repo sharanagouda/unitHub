@@ -340,6 +340,7 @@
   "notices.sendTo": "کسے بھیجیں",
   "notices.allTenants": "تمام کرایہ دار",
   "notices.chooseOne": "کم از کم ایک کرایہ دار منتخب کریں",
+  "notices.notLinked": "ابھی ایپ پر نہیں ہیں، اس لیے انہیں یہ نہیں ملے گا: {names}۔",
   "notices.posting": "بھیجا جا رہا ہے…",
   "notices.needText": "پہلے اطلاع لکھیں۔",
   "notices.postError": "اطلاع نہیں بھیجی جا سکی۔ اپنا کنکشن دیکھیں۔",

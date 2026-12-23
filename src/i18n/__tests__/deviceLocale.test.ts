@@ -1,5 +1,5 @@
 import { createMMKV } from 'react-native-mmkv';
-import { CURRENCY_KEY, LANGUAGE_KEY } from '../index';
+import { currencyForLanguage, CURRENCY_KEY, LANGUAGE_KEY } from '../index';
 import { applyDeviceDefaults, currencyForLocale, languageForLocale } from '../deviceLocale';
 
 describe('languageForLocale', () => {
@@ -61,5 +61,26 @@ describe('layout direction', () => {
     expect(isRtlLanguage('hi')).toBe(false);
     expect(languageForLocale('ar-AE')).toBe('ar');
     expect(languageForLocale('ur-PK')).toBe('ur');
+  });
+});
+
+describe('currencyForLanguage (an Indian language brings ₹ unless the person chose a currency)', () => {
+  it('switches to ₹ for an Indian language', () => {
+    expect(currencyForLanguage('hi', 'USD', false)).toBe('INR');
+    expect(currencyForLanguage('kn', undefined, false)).toBe('INR');
+  });
+
+  it("never overrides a currency the person picked, and leaves other languages alone", () => {
+    expect(currencyForLanguage('hi', 'USD', true)).toBeUndefined();
+    expect(currencyForLanguage('es', 'USD', false)).toBeUndefined();
+    expect(currencyForLanguage('ur', 'PKR', false)).toBeUndefined();
+    expect(currencyForLanguage('hi', 'INR', false)).toBeUndefined();
+  });
+
+  it("keeps Bengali's taka and Tamil's rupee/dollar where those languages are also at home", () => {
+    expect(currencyForLanguage('bn', 'BDT', false)).toBeUndefined();
+    expect(currencyForLanguage('ta', 'LKR', false)).toBeUndefined();
+    expect(currencyForLanguage('ta', 'SGD', false)).toBeUndefined();
+    expect(currencyForLanguage('bn', 'USD', false)).toBe('INR');
   });
 });

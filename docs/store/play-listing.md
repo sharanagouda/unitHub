@@ -7,9 +7,16 @@ UnitHub: Rent & Tenant Manager
 Track rent, tenants and expenses for your properties. Receipts & Excel reports.
 
 ## Full description (max 4000)
-UnitHub is a simple rent manager made for Indian landlords. Replace the
+UnitHub is a simple rent manager for landlords and tenants. Replace the
 notebook: see who has paid, who hasn't, and what's pending, for every unit
 in every building you own.
+
+YOUR LANGUAGE, YOUR CURRENCY
+• 21 languages: English, Hindi, Kannada, Telugu, Tamil, Malayalam, Marathi,
+  Bengali, Gujarati, Punjabi, Odia, Urdu, Spanish, French, Portuguese, German,
+  Russian, Indonesian, Chinese, Japanese and Arabic
+• 27 currencies, including ₹, $, €, £, AED and more. The app starts in your
+  phone's language and currency, and you can change both anytime
 
 PROPERTIES AND UNITS
 • Add buildings, floors and units, and see vacant and occupied units at a glance
@@ -25,10 +32,12 @@ RENT, THE WAY YOU COLLECT IT
 • Add agreed monthly charges per house, like maintenance or water, or leave
   them out where water is included in the rent
 
-REMINDERS
+REMINDERS AND NOTICES
 • Home shows rent that is overdue or due this week
 • Send a friendly reminder on WhatsApp or SMS in one tap
 • Turn reminders off anytime
+• Post a notice to all or chosen tenants of a building, like a water cut or
+  a planned visit
 
 BILLS AND ELECTRICITY
 • Split a bill such as tanker cleaning across tenants; each share is added
@@ -36,7 +45,7 @@ BILLS AND ELECTRICITY
 • Record electricity meter readings and work out each unit's bill
 
 RECEIPTS AND REPORTS
-• Share a standard house-rent receipt as a PDF, with your PAN for HRA
+• Share a standard house-rent receipt as a PDF (in India, with your PAN for HRA)
 • Download an Excel report for any period: rent by month, payments,
   tenants and totals. Pick this month, last month, or a financial year
 • Download a copy of all your data
@@ -47,12 +56,13 @@ EXPENSES AND REPAIRS
 
 FOR TENANTS
 • Link with your owner's invite code to see your rent, receipts and dues
+• See your owner's notices and your tenancy documents, like the rental agreement
 • Keep an on-time rent record you can share with a future landlord
 • Track your own spending with a monthly budget (private to you)
 
 RENT YOU PAY
 • Renting a place yourself? Track the rent you pay your own landlord and
-  create receipts for your HRA claim
+  create rent receipts (in India, for your HRA claim)
 
 PRIVATE AND SECURE
 • Sign in with email. Your data is backed up and comes back if you change phones
@@ -66,7 +76,10 @@ Business (alternative: Finance)
 
 ## Contact details
 Email: Sharanu.mdl@gmail.com
-Privacy policy URL: [URL of privacy-policy page]
+Privacy policy URL: https://unithub-a4b55.web.app/privacy
+Account deletion URL (Data safety form): https://unithub-a4b55.web.app/delete-account
+(Both pages are built from docs/store/*.md by scripts/store/build-pages.py and
+deployed with `firebase deploy --only hosting`.)
 
 ## Graphics checklist
 - App icon 512×512 PNG: scripts/icon/play-store-512.png

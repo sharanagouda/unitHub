@@ -340,6 +340,7 @@
   "notices.sendTo": "送信先",
   "notices.allTenants": "すべての入居者",
   "notices.chooseOne": "入居者を1人以上選んでください",
+  "notices.notLinked": "まだアプリを使っていないため届きません：{names}。",
   "notices.posting": "送信中…",
   "notices.needText": "先にお知らせを入力してください。",
   "notices.postError": "お知らせを送れませんでした。接続を確認してください。",

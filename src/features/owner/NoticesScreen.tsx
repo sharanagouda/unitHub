@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { formatCalendarDate, toCalendarDateIST } from '@domain/dates';
 import { asPropertyId, asUserId } from '@domain/ids';
-import { NOTICE_MAX_LENGTH, noticeRecipientOptions, sortNoticesNewestFirst } from '@domain/notices';
+import { NOTICE_MAX_LENGTH, noticeRecipientOptions, noticeUnlinkedTenants, sortNoticesNewestFirst } from '@domain/notices';
 import { noticesByProperty, propertyDocRef, tenanciesByOwner, unitsByOwner } from '@data/refs';
 import { deleteNotice, postNotice } from '@data/saveNotice';
 import { useCollection } from '@data/hooks/useCollection';
@@ -78,6 +78,7 @@ export function NoticesScreen({ route, uid }: Props) {
   );
 
   const options = useMemo(() => noticeRecipientOptions(propertyId, tenancies, units), [propertyId, tenancies, units]);
+  const unlinked = useMemo(() => noticeUnlinkedTenants(propertyId, tenancies, units), [propertyId, tenancies, units]);
   // Who is left out, not who is in: everyone starts selected, and a tenant
   // who links while the screen is open is included too.
   const [excluded, setExcluded] = useState<ReadonlySet<string>>(new Set());
@@ -194,6 +195,12 @@ export function NoticesScreen({ route, uid }: Props) {
             />
           </>
         )}
+
+        {options.length > 0 && unlinked.length > 0 ? (
+          <ThemedText variant="muted" style={{ marginTop: theme.spacing.sm }}>
+            {t('notices.notLinked', { names: unlinked.join(', ') })}
+          </ThemedText>
+        ) : null}
 
         {error ? (
           <ThemedText variant="error" style={{ marginTop: theme.spacing.sm }}>

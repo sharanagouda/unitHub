@@ -58,4 +58,7 @@ function createMMKV() {
   };
 }
 
-module.exports = { useMMKVString, createMMKV };
+// Booleans live in the same store; the hook behaves the same.
+const useMMKVBoolean = useMMKVString;
+
+module.exports = { useMMKVString, useMMKVBoolean, createMMKV };

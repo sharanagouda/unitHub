@@ -55,6 +55,22 @@ export function noticeRecipientOptions(
   }));
 }
 
+/** Tenants of the property's active tenancies who haven't linked the app, so can't get a notice ("Neha · 201"). */
+export function noticeUnlinkedTenants(
+  propertyId: string,
+  tenancies: readonly TenancyLike[],
+  units: readonly UnitLike[],
+): string[] {
+  const own = units
+    .filter(u => u.propertyId === propertyId)
+    .sort((a, b) => (a.label ?? '').localeCompare(b.label ?? '', undefined, { numeric: true }));
+  return own.flatMap(unit =>
+    tenancies
+      .filter(tn => tn.unitId === unit.id && tn.status === 'active' && !tn.tenantUserId)
+      .map(tn => [tn.tenantName ?? '', unit.label ?? ''].filter(Boolean).join(' · ')),
+  );
+}
+
 /** The uids from noticeRecipientOptions. */
 export function noticeRecipients(
   propertyId: string,

@@ -340,6 +340,7 @@
   "notices.sendTo": "إرسال إلى",
   "notices.allTenants": "جميع المستأجرين",
   "notices.chooseOne": "اختر مستأجرًا واحدًا على الأقل",
+  "notices.notLinked": "ليسوا على التطبيق بعد، لذا لن يصلهم: {names}.",
   "notices.posting": "جارٍ الإرسال…",
   "notices.needText": "اكتب الإشعار أولًا.",
   "notices.postError": "تعذّر إرسال الإشعار. تحقق من اتصالك.",

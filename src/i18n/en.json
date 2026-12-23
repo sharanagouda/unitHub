@@ -340,6 +340,7 @@
   "notices.sendTo": "Send to",
   "notices.allTenants": "All tenants",
   "notices.chooseOne": "Choose at least one tenant",
+  "notices.notLinked": "Not on the app yet, so they won't get it: {names}.",
   "notices.posting": "Sending…",
   "notices.needText": "Write the notice first.",
   "notices.postError": "Could not send the notice. Check your connection.",

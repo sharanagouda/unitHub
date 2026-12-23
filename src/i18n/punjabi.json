@@ -340,6 +340,7 @@
   "notices.sendTo": "ਕਿਸਨੂੰ ਭੇਜਣਾ ਹੈ",
   "notices.allTenants": "ਸਾਰੇ ਕਿਰਾਏਦਾਰ",
   "notices.chooseOne": "ਘੱਟੋ-ਘੱਟ ਇੱਕ ਕਿਰਾਏਦਾਰ ਚੁਣੋ",
+  "notices.notLinked": "ਹਾਲੇ ਐਪ 'ਤੇ ਨਹੀਂ ਹਨ, ਇਸ ਲਈ ਉਹਨਾਂ ਨੂੰ ਇਹ ਨਹੀਂ ਮਿਲੇਗਾ: {names}।",
   "notices.posting": "ਭੇਜਿਆ ਜਾ ਰਿਹਾ ਹੈ…",
   "notices.needText": "ਪਹਿਲਾਂ ਸੂਚਨਾ ਲਿਖੋ।",
   "notices.postError": "ਸੂਚਨਾ ਨਹੀਂ ਭੇਜੀ ਜਾ ਸਕੀ। ਆਪਣਾ ਕਨੈਕਸ਼ਨ ਦੇਖੋ।",

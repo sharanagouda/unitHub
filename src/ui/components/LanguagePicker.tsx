@@ -1,6 +1,6 @@
 import { Alert, Pressable, StyleSheet } from 'react-native';
 import { canRestartApp, restartApp } from '@lib/appRestart';
-import { LANGUAGES, syncLayoutDirection, translate, useLanguage, type LanguageCode } from '@i18n';
+import { LANGUAGES, syncLayoutDirection, translate, useChooseLanguage, useLanguage, type LanguageCode } from '@i18n';
 import { useTheme } from '../ThemeProvider';
 import { ChipRows } from './ChipRows';
 import { ThemedText } from './ThemedText';
@@ -8,7 +8,8 @@ import { ThemedText } from './ThemedText';
 /** Each language in its own script, so anyone can find theirs. Scrolls sideways in 2 rows. */
 export function LanguagePicker() {
   const theme = useTheme();
-  const [code, setCode] = useLanguage();
+  const [code] = useLanguage();
+  const setCode = useChooseLanguage();
   function choose(next: LanguageCode) {
     setCode(next);
     // Urdu and Arabic mirror the layout, which only takes effect after a restart

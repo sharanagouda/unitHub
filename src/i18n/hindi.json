@@ -340,6 +340,7 @@
   "notices.sendTo": "किसे भेजें",
   "notices.allTenants": "सभी किरायेदार",
   "notices.chooseOne": "कम से कम एक किरायेदार चुनें",
+  "notices.notLinked": "अभी ऐप पर नहीं हैं, इसलिए उन्हें यह नहीं मिलेगा: {names}।",
   "notices.posting": "भेजा जा रहा है…",
   "notices.needText": "पहले सूचना लिखें।",
   "notices.postError": "सूचना नहीं भेजी जा सकी। अपना इंटरनेट देखें।",

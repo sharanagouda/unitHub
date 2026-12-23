@@ -340,6 +340,7 @@
   "notices.sendTo": "Кому отправить",
   "notices.allTenants": "Все арендаторы",
   "notices.chooseOne": "Выберите хотя бы одного арендатора",
+  "notices.notLinked": "Ещё не в приложении, поэтому не получат: {names}.",
   "notices.posting": "Отправка…",
   "notices.needText": "Сначала напишите объявление.",
   "notices.postError": "Не удалось отправить объявление. Проверьте подключение.",

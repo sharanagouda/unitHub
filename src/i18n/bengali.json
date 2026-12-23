@@ -340,6 +340,7 @@
   "notices.sendTo": "কাকে পাঠাবেন",
   "notices.allTenants": "সব ভাড়াটে",
   "notices.chooseOne": "অন্তত একজন ভাড়াটে বেছে নিন",
+  "notices.notLinked": "এখনও অ্যাপে নেই, তাই তাঁরা এটি পাবেন না: {names}।",
   "notices.posting": "পাঠানো হচ্ছে…",
   "notices.needText": "আগে নোটিশ লিখুন।",
   "notices.postError": "নোটিশ পাঠানো গেল না। সংযোগ দেখুন।",

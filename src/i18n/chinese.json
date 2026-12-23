@@ -340,6 +340,7 @@
   "notices.sendTo": "发送给",
   "notices.allTenants": "所有租户",
   "notices.chooseOne": "请至少选择一位租户",
+  "notices.notLinked": "尚未使用本应用，因此收不到：{names}。",
   "notices.posting": "正在发送…",
   "notices.needText": "请先填写通知。",
   "notices.postError": "通知发送失败，请检查网络。",

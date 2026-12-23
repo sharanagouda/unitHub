@@ -340,6 +340,7 @@
   "notices.sendTo": "ಯಾರಿಗೆ ಕಳುಹಿಸಬೇಕು",
   "notices.allTenants": "ಎಲ್ಲಾ ಬಾಡಿಗೆದಾರರು",
   "notices.chooseOne": "ಕನಿಷ್ಠ ಒಬ್ಬ ಬಾಡಿಗೆದಾರರನ್ನು ಆಯ್ಕೆಮಾಡಿ",
+  "notices.notLinked": "ಇನ್ನೂ ಆ್ಯಪ್‌ನಲ್ಲಿ ಇಲ್ಲ, ಆದ್ದರಿಂದ ಅವರಿಗೆ ಇದು ಸಿಗುವುದಿಲ್ಲ: {names}.",
   "notices.posting": "ಕಳುಹಿಸಲಾಗುತ್ತಿದೆ…",
   "notices.needText": "ಮೊದಲು ಸೂಚನೆ ಬರೆಯಿರಿ.",
   "notices.postError": "ಸೂಚನೆ ಕಳುಹಿಸಲಾಗಲಿಲ್ಲ. ನಿಮ್ಮ ಸಂಪರ್ಕ ಪರಿಶೀಲಿಸಿ.",

@@ -641,6 +641,11 @@ Tenant linking used to need two callables, `createLinkCode` and
 - **Choice:** More → Currency (MMKV `unithub.currency`), default INR. It
   sets the symbol, digit grouping (lakh for INR/NPR/BDT, thousands
   otherwise) and decimals everywhere: screens, reminders, receipts, exports.
+- **Follows an Indian language:** picking Hindi, Kannada, Tamil or another
+  Indian language switches to ₹ (`currencyForLanguage`), until the person
+  picks a currency themselves (`unithub.currencyChosen`); then a language
+  change never touches it. Bengali keeps ৳ and Tamil keeps LKR/SGD/MYR,
+  where those languages are also at home.
 - **Not per property:** the dashboard, rent list, budgets and exports add
   amounts across properties. Mixed currencies would need exchange rates,
   which a free, offline-first app can't keep current. Owners with homes in

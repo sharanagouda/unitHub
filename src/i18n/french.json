@@ -340,6 +340,7 @@
   "notices.sendTo": "Envoyer à",
   "notices.allTenants": "Tous les locataires",
   "notices.chooseOne": "Choisissez au moins un locataire",
+  "notices.notLinked": "Pas encore sur l’app, ils ne le recevront donc pas : {names}.",
   "notices.posting": "Envoi…",
   "notices.needText": "Écrivez d'abord l'avis.",
   "notices.postError": "Impossible d'envoyer l'avis. Vérifiez votre connexion.",

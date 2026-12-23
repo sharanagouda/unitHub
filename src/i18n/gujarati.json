@@ -340,6 +340,7 @@
   "notices.sendTo": "કોને મોકલવું",
   "notices.allTenants": "બધા ભાડૂઆત",
   "notices.chooseOne": "ઓછામાં ઓછો એક ભાડૂઆત પસંદ કરો",
+  "notices.notLinked": "હજી એપ પર નથી, તેથી તેમને આ નહીં મળે: {names}.",
   "notices.posting": "મોકલી રહ્યા છીએ…",
   "notices.needText": "પહેલાં સૂચના લખો.",
   "notices.postError": "સૂચના મોકલી શકાઈ નહીં. કનેક્શન તપાસો.",

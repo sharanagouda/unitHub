@@ -87,6 +87,21 @@ describe('NoticesScreen', () => {
     expect(button(r, 'Choose at least one tenant')!.props.disabled).toBe(true);
   });
 
+  it("names tenants who haven't linked the app, so the count makes sense", () => {
+    installFakeFirestore({
+      properties: [fakeProperty()],
+      units,
+      tenancies: [
+        fakeTenancy({ id: 't1', unitId: 'u1', tenantUserId: 'a', tenantName: 'Ravi' }),
+        fakeTenancy({ id: 't2', unitId: 'u2', tenantUserId: null, tenantName: 'Neha' }),
+      ],
+      notices: [],
+    });
+    const r = render();
+    expect(button(r, 'Send to 1 tenant')).toBeDefined();
+    expect(texts(r)).toMatch(/Not on the app yet, so they won't get it: Neha/);
+  });
+
   it('asks for text before sending', async () => {
     installFakeFirestore({ properties: [fakeProperty()], units, tenancies: [fakeTenancy({ unitId: 'u1' })], notices: [] });
     const r = render();

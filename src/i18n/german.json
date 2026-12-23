@@ -340,6 +340,7 @@
   "notices.sendTo": "Senden an",
   "notices.allTenants": "Alle Mieter",
   "notices.chooseOne": "Wähle mindestens einen Mieter",
+  "notices.notLinked": "Noch nicht in der App, daher erhalten sie es nicht: {names}.",
   "notices.posting": "Wird gesendet…",
   "notices.needText": "Schreiben Sie zuerst die Mitteilung.",
   "notices.postError": "Mitteilung konnte nicht gesendet werden. Prüfen Sie Ihre Verbindung.",

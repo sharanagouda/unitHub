@@ -340,6 +340,7 @@
   "notices.sendTo": "ആർക്ക് അയയ്ക്കണം",
   "notices.allTenants": "എല്ലാ വാടകക്കാരും",
   "notices.chooseOne": "കുറഞ്ഞത് ഒരു വാടകക്കാരനെ തിരഞ്ഞെടുക്കുക",
+  "notices.notLinked": "ഇതുവരെ ആപ്പിൽ ഇല്ല, അതിനാൽ അവർക്ക് ഇത് ലഭിക്കില്ല: {names}.",
   "notices.posting": "അയയ്ക്കുന്നു…",
   "notices.needText": "ആദ്യം അറിയിപ്പ് എഴുതുക.",
   "notices.postError": "അറിയിപ്പ് അയയ്ക്കാനായില്ല. കണക്ഷൻ പരിശോധിക്കുക.",

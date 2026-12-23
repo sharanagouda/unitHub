@@ -345,11 +345,11 @@ describe('OwnerHomeScreen', () => {
     });
 
     describe('Quick actions', () => {
-      it('"+ Add Rent" crosses to the Rent tab', () => {
+      it('"+ Add Rent" crosses to the Rent tab\'s list, not a ledger left open there', () => {
         installFakeFirestore({ properties: [fakeProperty({ id: 'prop1' })], tenancies: [fakeTenancy()] });
         const { renderer, navigation } = renderOwnerHome();
         pressByText(renderer, '+ Add Rent');
-        expect(navigation.navigate).toHaveBeenCalledWith('Rent');
+        expect(navigation.navigate).toHaveBeenCalledWith('Rent', { screen: 'RentList', pop: true });
       });
 
       it('"+ Add Rent" is hidden with no tenancies — there is no Rent tab then', () => {

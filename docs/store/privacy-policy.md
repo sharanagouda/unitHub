@@ -2,7 +2,7 @@
 
 _Last updated: 23 December 2026_
 
-UnitHub ("the app") helps property owners in India keep track of their
+UnitHub ("the app") helps property owners keep track of their
 properties, tenants, rent and expenses, and lets tenants see their own rent
 records. This policy explains what
 information the app stores, why, and how you can delete it.
@@ -30,7 +30,7 @@ choose to add a tenant document.
 | Notices you send to the tenants of a property (a short message, up to 300 characters) | So your tenants see news about their home, such as a water cut or a planned visit |
 | "Rent I pay" records: your landlord's name, phone, PAN and address, and your payments | To track rent you pay and create receipts |
 | If you use the app as a tenant: your own spending entries and monthly budget | To track your spending. Your landlord can never see these |
-| App settings such as theme, rent collection mode and reminders on/off | To remember your preferences |
+| App settings such as theme, language, currency, rent collection mode and reminders on/off (kept on your phone; the first language and currency are picked from your phone's settings) | To remember your preferences |
 
 If you add a tenant's details, you are responsible for having their permission
 to do so.
@@ -56,7 +56,7 @@ sent to them (never the owner's other tenants or expenses). A tenant's access en
 
 We do not sell your data, show ads, or share your data with anyone. Google
 provides the storage and sign-in service as our processor. We may disclose
-data only if Indian law requires it.
+data only if the law requires it.
 
 Files you create (Excel reports, PDF receipts, a rent record, a copy of all
 your data) are shared only where you choose to send them. Rent reminders open
@@ -95,4 +95,5 @@ If this policy changes, we will update the date at the top of this page.
 
 ## Contact
 
-Questions: Sharanu.mdl@gmail.com
+Questions, or a correction to the app's wording in your language: Sharanu.mdl@gmail.com. We use your
+email address only to reply.
