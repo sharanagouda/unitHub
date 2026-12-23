@@ -18,7 +18,7 @@
 | Personal info → Phone number | Yes | No | Optional | App functionality |
 | Personal info → Address | Yes | No | Required (property address) | App functionality |
 | Personal info → Other info (PAN) | Yes | No | Optional | App functionality |
-| Financial info → Other financial info (rent, payments, expenses) | Yes | No | Required | App functionality |
+| Financial info → Other financial info (rent, payments, charges, expenses, electricity readings; a tenant's own spending and budget) | Yes | No | Required | App functionality |
 | Photos and videos → Photos (tenant document photos the owner takes or picks) | Yes | No | Optional | App functionality |
 | App info and performance → Crash logs | Yes | No | Required | Analytics (app stability) |
 | App info and performance → Diagnostics | Yes | No | Required | Analytics (app stability) |
@@ -35,6 +35,10 @@ against the user. If the console asks about them, declare "Device or other IDs
 
 Crash logs and diagnostics come from Firebase Crashlytics: stack traces, device
 model, OS version and a random account id. No name, email, phone or PAN.
+
+Not "shared": a linked tenant seeing their own rent records, and anything the
+user sends from the share sheet or WhatsApp/SMS, are user-initiated transfers
+between the app's own users, which Play doesn't count as sharing.
 
 Not collected: location, contacts, videos, audio, files, calendar, health,
 messages, web history or app activity.

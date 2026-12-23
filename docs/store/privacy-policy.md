@@ -1,13 +1,14 @@
 # UnitHub — Privacy Policy
 
-_Last updated: [DATE]_
+_Last updated: 23 December 2026_
 
 UnitHub ("the app") helps property owners in India keep track of their
-properties, tenants, rent and expenses. This policy explains what
+properties, tenants, rent and expenses, and lets tenants see their own rent
+records. This policy explains what
 information the app stores, why, and how you can delete it.
 
-**Developer:** [YOUR NAME / BUSINESS NAME]
-**Contact:** [SUPPORT EMAIL]
+**Developer:** Sharanagouda
+**Contact:** Sharanu.mdl@gmail.com
 
 ## Information the app stores
 
@@ -21,10 +22,14 @@ choose to add a tenant document.
 | Your name, phone number and PAN (PAN is optional) | Shown on rent receipts you create |
 | Your properties, floors, units and their addresses | To organise your rentals |
 | Your tenants' names, phone numbers, move-in dates, deposits and rent | To keep your rent records |
-| Rent payments, rent changes and expenses | To work out what is paid and pending |
+| Rent payments, rent changes, agreed charges (such as maintenance or water), bills split across tenants, and expenses | To work out what is paid and pending |
+| Electricity meter readings and rates | To work out electricity charges |
+| Rental agreement end dates | To remind you before an agreement ends |
+| Repair issues reported by a tenant or owner, and what was paid for them | To keep track of repairs |
 | Photos of tenant documents you add (for example ID proof or the rental agreement), compressed | So you can keep and share your tenants' papers. They are deleted automatically when the tenant moves out |
 | "Rent I pay" records: your landlord's name, phone, PAN and address, and your payments | To track rent you pay and create receipts |
-| App settings such as theme and rent collection mode | To remember your preferences |
+| If you use the app as a tenant: your own spending entries and monthly budget | To track your spending. Your landlord can never see these |
+| App settings such as theme, rent collection mode and reminders on/off | To remember your preferences |
 
 If you add a tenant's details, you are responsible for having their permission
 to do so.
@@ -40,8 +45,11 @@ genuine copy of the app on a genuine device. It does not identify you.
 ## How it is stored
 
 Your data is stored in Google Firebase (Cloud Firestore), in Google's Mumbai
-(asia-south1) region. It is encrypted in transit and at rest. Only you can see
-your data: access is restricted to your signed-in account.
+(asia-south1) region. It is encrypted in transit and at rest. Access is
+restricted to your signed-in account, with one exception: when an owner links a
+tenant with an invite code, that tenant can see their own tenancy, rent months,
+payments and repair issues (never the owner's other tenants, expenses or
+documents). A tenant's access ends about a year after they move out.
 
 ## Sharing
 
@@ -49,8 +57,10 @@ We do not sell your data, show ads, or share your data with anyone. Google
 provides the storage and sign-in service as our processor. We may disclose
 data only if Indian law requires it.
 
-Files you create (Excel reports, PDF receipts) are shared only where you
-choose to send them.
+Files you create (Excel reports, PDF receipts, a rent record, a copy of all
+your data) are shared only where you choose to send them. Rent reminders open
+WhatsApp or your SMS app with a message filled in; nothing is sent unless you
+press Send there.
 
 ## How long we keep it
 
@@ -62,7 +72,7 @@ account, your data is deleted straight away.
 In the app: **More → Delete account**, then confirm with your password. This
 permanently deletes your account and everything listed above.
 
-If you can't use the app, email [SUPPORT EMAIL] from the email address you
+If you can't use the app, email Sharanu.mdl@gmail.com from the email address you
 signed in with, asking us to delete your account. We will do so within 30 days.
 
 ## Children
@@ -75,4 +85,4 @@ If this policy changes, we will update the date at the top of this page.
 
 ## Contact
 
-Questions: [SUPPORT EMAIL]
+Questions: Sharanu.mdl@gmail.com

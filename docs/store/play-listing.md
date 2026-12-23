@@ -14,20 +14,40 @@ in every building you own.
 PROPERTIES AND UNITS
 • Add buildings, floors and units, and see vacant and occupied units at a glance
 • Add tenants with move-in date, deposit, rent and due day
+• Get a reminder before a rental agreement ends
 
 RENT, THE WAY YOU COLLECT IT
 • Monthly rent ledger for each tenant: paid, partial or pending
 • Collect after the month (e.g. November's rent in December) or in advance
 • Record cash, UPI or bank payments, including part payments and advances
 • Rent increases are tracked by date and never rewrite past months
+• Add agreed monthly charges per house, like maintenance or water, or leave
+  them out where water is included in the rent
+
+REMINDERS
+• Home shows rent that is overdue or due this week
+• Send a friendly reminder on WhatsApp or SMS in one tap
+• Turn reminders off anytime
+
+BILLS AND ELECTRICITY
+• Split a bill such as tanker cleaning across tenants; each share is added
+  to their rent
+• Record electricity meter readings and work out each unit's bill
 
 RECEIPTS AND REPORTS
 • Share a standard house-rent receipt as a PDF, with your PAN for HRA
 • Download an Excel report for any period: rent by month, payments,
   tenants and totals. Pick this month, last month, or a financial year
+• Download a copy of all your data
 
-EXPENSES
+EXPENSES AND REPAIRS
 • Log repairs, maintenance and other property costs
+• Tenants can report issues; track them until they're fixed
+
+FOR TENANTS
+• Link with your owner's invite code to see your rent, receipts and dues
+• Keep an on-time rent record you can share with a future landlord
+• Track your own spending with a monthly budget (private to you)
 
 RENT YOU PAY
 • Renting a place yourself? Track the rent you pay your own landlord and
@@ -35,7 +55,7 @@ RENT YOU PAY
 
 PRIVATE AND SECURE
 • Sign in with email. Your data is backed up and comes back if you change phones
-• Only you can see your data. No ads.
+• Your data is private to you; a linked tenant sees only their own rent. No ads.
 • Delete your account and all your data from the app at any time
 
 Light and dark themes included.
@@ -44,11 +64,14 @@ Light and dark themes included.
 Business (alternative: Finance)
 
 ## Contact details
-Email: [SUPPORT EMAIL]
+Email: Sharanu.mdl@gmail.com
 Privacy policy URL: [URL of privacy-policy page]
 
 ## Graphics checklist
 - App icon 512×512 PNG: scripts/icon/play-store-512.png
-- Feature graphic 1024×500 PNG/JPG: to create
-- Phone screenshots, 2–8 (e.g. 1080×2400): Home, Rent list, Ledger, Receipt
-  PDF, Excel report screen, Rent I pay
+- Feature graphic 1024×500 PNG: docs/store/feature-graphic-1024x500.png
+  (source: scripts/store/feature-graphic.html, render with
+  scripts/store/render-feature-graphic.sh)
+- Phone screenshots, 2–8 (e.g. 1080×2400): Home with rent due, Ledger with
+  charges, Receipt PDF, Split a bill, Tenant home with on-time record, Excel
+  report screen

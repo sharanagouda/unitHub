@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<!--
+  Play Store feature graphic (1024×500). Render with:
+    scripts/store/render-feature-graphic.sh
+  Colours and icon match the app (src/ui/tokens/colors.ts, scripts/icon).
+-->
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1024px; height: 500px; overflow: hidden; }
+  body {
+    font-family: -apple-system, "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+    background: linear-gradient(125deg, #14B886 0%, #079568 45%, #05704C 100%);
+    color: #fff;
+    position: relative;
+  }
+  /* soft decorative circles */
+  .blob { position: absolute; border-radius: 50%; background: rgba(255,255,255,0.07); }
+  .b1 { width: 420px; height: 420px; right: -120px; top: -160px; }
+  .b2 { width: 300px; height: 300px; left: -110px; bottom: -150px; }
+
+  .left { position: absolute; left: 64px; top: 0; bottom: 0; width: 470px; display: flex; flex-direction: column; justify-content: center; }
+  .brand { display: flex; align-items: center; gap: 18px; margin-bottom: 26px; }
+  .brand img { width: 84px; height: 84px; border-radius: 20px; box-shadow: 0 8px 24px rgba(0,0,0,0.22); }
+  .brand .name { font-size: 54px; font-weight: 800; letter-spacing: -1px; }
+  .headline { font-size: 35px; font-weight: 700; line-height: 1.18; letter-spacing: -0.5px; }
+  .sub { margin-top: 16px; font-size: 21px; line-height: 1.4; color: rgba(255,255,255,0.88); }
+
+  .phone {
+    position: absolute; right: 70px; top: 46px; width: 300px; height: 520px;
+    background: #F7FAF9; border-radius: 34px; padding: 22px 16px;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.30);
+    border: 8px solid #0A1F1C;
+    color: #172B2A;
+  }
+  .phone h4 { font-size: 13px; color: #5E726F; font-weight: 600; margin-bottom: 4px; }
+  .phone .big { font-size: 26px; font-weight: 800; }
+  .phone .muted { color: #5E726F; font-size: 14px; font-weight: 600; }
+  .bar { height: 8px; background: #E2EAE7; border-radius: 4px; margin: 10px 0 16px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 72%; background: #079568; border-radius: 4px; }
+  .card { background: #fff; border: 1px solid #E2EAE7; border-radius: 14px; padding: 11px 12px; margin-bottom: 9px; display: flex; align-items: center; justify-content: space-between; }
+  .card .t { font-size: 14px; font-weight: 700; }
+  .card .s { font-size: 12px; color: #5E726F; margin-top: 2px; }
+  .pill { white-space: nowrap; font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 999px; }
+  .ok { background: #16A34A; color: #fff; }
+  .late { border: 1.5px solid #EF4444; color: #EF4444; }
+  .streak { background: #EAF9F1; border-color: #BFE9D6; }
+</style>
+</head>
+<body>
+  <div class="blob b1"></div>
+  <div class="blob b2"></div>
+
+  <div class="left">
+    <div class="brand">
+      <img src="../icon/master-1024.png" alt="" />
+      <div class="name">UnitHub</div>
+    </div>
+    <div class="headline">Rent, tenants &amp; expenses.<br />All in one place.</div>
+    <div class="sub">Track who has paid, send reminders and share rent receipts in seconds.</div>
+  </div>
+
+  <div class="phone">
+    <h4>This month's rent</h4>
+    <div><span class="big">₹62,500</span> <span class="muted">/ ₹86,500</span></div>
+    <div class="bar"><i></i></div>
+
+    <div class="card">
+      <div><div class="t">Rahul · G-01</div><div class="s">₹8,500 · Overdue 3 days</div></div>
+      <span class="pill late">Remind</span>
+    </div>
+    <div class="card">
+      <div><div class="t">Priya · F-02</div><div class="s">Rent + maintenance ₹8,500</div></div>
+      <span class="pill ok">Paid ✓</span>
+    </div>
+    <div class="card">
+      <div><div class="t">Tanker cleaning</div><div class="s">Split with 6 tenants · ₹500 each</div></div>
+    </div>
+    <div class="card streak">
+      <div><div class="t">🔥 11 of 12 months on time</div><div class="s">Shareable rent record</div></div>
+    </div>
+  </div>
+</body>
+</html>

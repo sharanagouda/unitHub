@@ -1,6 +1,6 @@
 # Delete your UnitHub account
 
-**App:** UnitHub — **Developer:** [YOUR NAME / BUSINESS NAME]
+**App:** UnitHub — **Developer:** Sharanagouda
 
 ## In the app
 
@@ -10,12 +10,13 @@
 
 ## Without the app
 
-Email [SUPPORT EMAIL] from the email address you use to sign in, with the
+Email Sharanu.mdl@gmail.com from the email address you use to sign in, with the
 subject "Delete my UnitHub account". We will delete it within 30 days and
 reply to confirm.
 
 ## What is deleted
 
 Everything: your sign-in, profile (name, phone, PAN), properties, units,
-tenants, rent and payment records, expenses, and "Rent I pay" records.
-Nothing is kept afterwards.
+tenants, rent and payment records, charges, expenses, electricity readings,
+tenant documents, repair issues, "Rent I pay" records, and (for tenants) your
+own spending entries and budget. Nothing is kept afterwards.
