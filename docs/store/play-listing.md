@@ -13,6 +13,7 @@ in every building you own.
 
 PROPERTIES AND UNITS
 • Add buildings, floors and units, and see vacant and occupied units at a glance
+• List a vacant house in Find a home, where people looking for a house can call or WhatsApp you
 • Add tenants with move-in date, deposit, rent and due day
 • Get a reminder before a rental agreement ends
 

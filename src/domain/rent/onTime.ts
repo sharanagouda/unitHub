@@ -1,5 +1,5 @@
 import { formatCalendarDate, type CalendarDate, type PeriodKey } from '../dates';
-import { formatINR, type Paise } from '../money';
+import { formatMoney, type Paise } from '../money';
 import type { Payment, PeriodLedgerRow } from '../types';
 import type { MyRentMonth, MyRentPayment } from './myRent';
 
@@ -75,7 +75,9 @@ export function dueMonthsFromLedger(rows: readonly PeriodLedgerRow[], payments: 
         p.allocations
           .filter(a => a.rentPeriodId === row.period.id)
           .map(a => ({ paidOn: p.paidOn, amountPaise: a.amountPaise })),
-      ),
+      )
+      // Paid ahead counts from the day it was paid.
+      .concat(row.fromCredit ?? []),
   }));
 }
 
@@ -119,7 +121,7 @@ export function formatRentRecordText(input: {
     `Rent record: ${input.tenantName}`,
     '',
     `Tenant ${period}${input.ownerName ? `, landlord ${input.ownerName}` : ''}`,
-    `Monthly rent: ${formatINR(input.rentPaise)}`,
+    `Monthly rent: ${formatMoney(input.rentPaise)}`,
     `Paid on time: ${record.onTime} of ${record.counted} month${record.counted === 1 ? '' : 's'}`,
   ];
   if (record.streak >= 2) lines.push(`Current streak: ${record.streak} months in a row`);

@@ -48,8 +48,7 @@ async function seed() {
       tenantUserId: TENANT,
       amountPaise: 1800000,
     });
-    await setDoc(doc(db, 'listings/l1'), { ownerId: OWNER_A, status: 'published' });
-    await setDoc(doc(db, 'listings/l2'), { ownerId: OWNER_A, status: 'draft' });
+    await setDoc(doc(db, 'listings/l1'), { ownerId: OWNER_A, unitId: 'l1', reportedBy: [] });
     await setDoc(doc(db, 'expenses/e1'), {
       ownerId: OWNER_A,
       category: 'repairs',
@@ -207,6 +206,101 @@ describe('agreed charges on a tenancy (@data/saveCharges)', () => {
   });
 });
 
+describe('Find a home listings (@data/vacancyListings)', () => {
+  const listing = (over: Record<string, unknown> = {}) => ({
+    ownerId: OWNER_A, unitId: 'u1', propertyId: 'p1', title: '2 BHK', locality: 'Jayanagar', city: 'Bengaluru',
+    cityKey: 'bengaluru', addressLine: '', floorLabel: 'First', rentPaise: 1800000, depositPaise: 5400000,
+    availableFrom: '2027-01-01', furnishing: 'semi', preferred: 'family', note: '', contactName: 'Asha',
+    contactPhone: '+91 98765 43210', listedOn: '2026-12-23', expiresOn: '2027-01-22', reportedBy: [],
+    ...over,
+  });
+  const as = (who: string) => env.authenticatedContext(who).firestore();
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(), 'units/u1'), { ownerId: OWNER_A });
+      await setDoc(doc(ctx.firestore(), 'units/u2'), { ownerId: OWNER_B });
+    });
+  });
+  const seedListing = (over: Record<string, unknown> = {}) =>
+    env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(), 'listings/u1'), listing(over));
+    });
+
+  it('the owner lists their own unit', async () => {
+    await assertSucceeds(setDoc(doc(asOwnerA(), 'listings/u1'), listing()));
+  });
+
+  it("nobody lists a unit that isn't theirs, under another id, already reported, or with extra fields", async () => {
+    await assertFails(setDoc(doc(asOwnerA(), 'listings/u2'), listing({ unitId: 'u2' })));
+    await assertFails(setDoc(doc(asOwnerA(), 'listings/u1'), listing({ unitId: 'u2' })));
+    await assertFails(setDoc(doc(asOwnerA(), 'listings/u1'), listing({ reportedBy: ['x'] })));
+    await assertFails(setDoc(doc(asOwnerA(), 'listings/u1'), listing({ tenantPhone: '+91…' })));
+    await assertFails(setDoc(doc(asOwnerA(), 'listings/u1'), listing({ rentPaise: 0 })));
+    await assertFails(setDoc(doc(asOwnerA(), 'listings/u1'), listing({ note: 'x'.repeat(301) })));
+  });
+
+  it('a map pin is optional and must be a Google Maps link', async () => {
+    await assertSucceeds(setDoc(doc(asOwnerA(), 'listings/u1'), listing({ mapUrl: 'https://maps.app.goo.gl/AbC123' })));
+    await assertSucceeds(setDoc(doc(asOwnerA(), 'listings/u1'), listing({ mapUrl: '' })));
+    await assertFails(setDoc(doc(asOwnerA(), 'listings/u1'), listing({ mapUrl: 'https://evil.com/maps' })));
+  });
+
+  it('the owner renews it but cannot clear reports', async () => {
+    await seedListing({ reportedBy: ['s1'] });
+    await assertSucceeds(setDoc(doc(asOwnerA(), 'listings/u1'), listing({ expiresOn: '2027-02-01', reportedBy: ['s1'] })));
+    await assertFails(setDoc(doc(asOwnerA(), 'listings/u1'), listing({ reportedBy: [] })));
+  });
+
+  it('someone else reports it once, and can change nothing else', async () => {
+    await seedListing();
+    await assertSucceeds(updateDoc(doc(as('s1'), 'listings/u1'), { reportedBy: ['s1'] }));
+    await assertFails(updateDoc(doc(as('s1'), 'listings/u1'), { reportedBy: ['s1', 's1'] }));
+    await assertFails(updateDoc(doc(as('s2'), 'listings/u1'), { reportedBy: ['s2'] })); // drops s1
+    await assertFails(updateDoc(doc(as('s2'), 'listings/u1'), { reportedBy: ['s1', 's2'], rentPaise: 1 }));
+    await assertFails(updateDoc(doc(as('s2'), 'listings/u1'), { reportedBy: ['s1', 'someoneElse'] }));
+  });
+
+  it('only the owner removes it; removing one that does not exist is allowed (adding a tenant)', async () => {
+    await seedListing();
+    await assertFails(deleteDoc(doc(as('s1'), 'listings/u1')));
+    await assertSucceeds(deleteDoc(doc(asOwnerA(), 'listings/u1')));
+    await assertSucceeds(deleteDoc(doc(asOwnerA(), 'listings/u9')));
+  });
+});
+
+describe('correcting a move-in date (@data/saveMoveIn)', () => {
+  beforeEach(async () => {
+    await seed();
+    await env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(), 'rentPeriods/t1_2026-10'), {
+        ownerId: OWNER_A, tenancyId: 't1', key: '2026-10', rentPaise: 1800000, lineItems: [], expectedPaise: 1800000,
+      });
+      await setDoc(doc(ctx.firestore(), 'rentPeriods/t1_2026-11'), {
+        ownerId: OWNER_A, tenancyId: 't1', key: '2026-11', rentPaise: 1800000, lineItems: [], expectedPaise: 1800000,
+      });
+    });
+  });
+
+  it('the owner moves the date, removes a month outside it and redoes the first, in one batch', async () => {
+    const db = asOwnerA();
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'tenancies/t1'), {
+      moveInDate: '2026-11-10', rentRevisions: [{ effectiveFrom: '2026-11-10', rentPaise: 1800000 }], charges: [],
+    });
+    batch.delete(doc(db, 'rentPeriods/t1_2026-10'));
+    batch.update(doc(db, 'rentPeriods/t1_2026-11'), { from: '2026-11-10', rentPaise: 1260000, expectedPaise: 1260000 });
+    await assertSucceeds(batch.commit());
+  });
+
+  it('the tenant cannot delete a month', async () => {
+    await assertFails(deleteDoc(doc(asTenant(), 'rentPeriods/t1_2026-10')));
+  });
+
+  it("another owner cannot delete someone else's month", async () => {
+    await assertFails(deleteDoc(doc(env.authenticatedContext(OWNER_B).firestore(), 'rentPeriods/t1_2026-10')));
+  });
+});
+
 describe('splitting a bill across tenants (@data/saveExpense)', () => {
   beforeEach(async () => {
     await env.withSecurityRulesDisabled(async ctx => {
@@ -285,12 +379,9 @@ describe('expense immutability — owner-only, no tenant visibility', () => {
 describe('public exposure (Rule 8)', () => {
   beforeEach(seed);
 
-  it('anyone may read a published listing', async () => {
-    await assertSucceeds(getDoc(doc(asPublic(), 'listings/l1')));
-  });
-
-  it('an unpublished listing stays private', async () => {
-    await assertFails(getDoc(doc(asPublic(), 'listings/l2')));
+  it('any signed-in user may read a listing; someone signed out may not', async () => {
+    await assertSucceeds(getDoc(doc(env.authenticatedContext('stranger').firestore(), 'listings/l1')));
+    await assertFails(getDoc(doc(asPublic(), 'listings/l1')));
   });
 
   it('the public cannot reach tenancies, payments or repairs', async () => {
@@ -793,7 +884,7 @@ describe('Rent I pay — private to the paying user (DECISIONS #20)', () => {
   });
 });
 
-describe('tenant documents — owner-only photos (DECISIONS #22)', () => {
+describe('tenant documents — owner adds, linked tenant reads (DECISIONS #22, #28)', () => {
   const meta = (over: Record<string, unknown> = {}) => ({
     ownerId: OWNER_A,
     tenancyId: 't1',
@@ -825,13 +916,36 @@ describe('tenant documents — owner-only photos (DECISIONS #22)', () => {
     await assertSucceeds(deleteDoc(doc(db, 'tenancyDocuments/d1')));
   });
 
-  it('nobody else — the tenant included — can read, edit or delete them', async () => {
+  it('nobody else — including a tenant not linked to that tenancy — can read, edit or delete them', async () => {
     for (const db of [asOwnerB(), asTenant(), asPublic()]) {
       await assertFails(getDoc(doc(db, 'tenancyDocuments/d1')));
       await assertFails(getDoc(doc(db, 'tenancyDocumentFiles/d1')));
       await assertFails(deleteDoc(doc(db, 'tenancyDocumentFiles/d1')));
     }
     await assertFails(updateDoc(doc(asOwnerA(), 'tenancyDocuments/d1'), { label: 'Renamed' }));
+  });
+
+  it('the tenant linked to the active tenancy can list and open them, but not delete or add', async () => {
+    await env.withSecurityRulesDisabled(async ctx => {
+      await updateDoc(doc(ctx.firestore(), 'tenancies/t1'), { tenantUserId: TENANT });
+    });
+    const db = asTenant();
+    await assertSucceeds(getDocs(query(collection(db, 'tenancyDocuments'), where('ownerId', '==', OWNER_A), where('tenancyId', '==', 't1'))));
+    await assertSucceeds(getDoc(doc(db, 'tenancyDocuments/d1')));
+    await assertSucceeds(getDoc(doc(db, 'tenancyDocumentFiles/d1')));
+    await assertFails(deleteDoc(doc(db, 'tenancyDocumentFiles/d1')));
+    await assertFails(deleteDoc(doc(db, 'tenancyDocuments/d1')));
+    await assertFails(setDoc(doc(db, 'tenancyDocuments/t-new'), meta({ ownerId: TENANT })));
+    // A query not narrowed to their tenancy can't be proven safe, so it's refused.
+    await assertFails(getDocs(query(collection(db, 'tenancyDocuments'), where('ownerId', '==', OWNER_A))));
+  });
+
+  it('a moved-out tenant loses access', async () => {
+    await env.withSecurityRulesDisabled(async ctx => {
+      await updateDoc(doc(ctx.firestore(), 'tenancies/t1'), { tenantUserId: TENANT, status: 'ended' });
+    });
+    await assertFails(getDoc(doc(asTenant(), 'tenancyDocuments/d1')));
+    await assertFails(getDoc(doc(asTenant(), 'tenancyDocumentFiles/d1')));
   });
 
   it("can't be added to another owner's tenancy, an ended one, or for someone else", async () => {
@@ -849,6 +963,56 @@ describe('tenant documents — owner-only photos (DECISIONS #22)', () => {
     await assertFails(setDoc(doc(db, 'tenancyDocuments/pdf'), meta({ mimeType: 'application/pdf' })));
     await assertFails(setDoc(doc(db, 'tenancyDocuments/extra'), meta({ tenantUserId: TENANT })));
     await assertFails(setDoc(doc(db, 'tenancyDocuments/nolabel'), meta({ label: '' })));
+  });
+});
+
+describe('notices — owner to the tenants of a property (DECISIONS #28)', () => {
+  const notice = (over: Record<string, unknown> = {}) => ({
+    ownerId: OWNER_A,
+    propertyId: 'prop1',
+    message: 'Water off Tuesday 10–2',
+    tenantUserIds: [TENANT],
+    createdAt: serverTimestamp(),
+    ...over,
+  });
+
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(), 'notices/n1'), { ...notice(), createdAt: new Date() });
+    });
+  });
+
+  it('the owner posts, lists and deletes their own notices', async () => {
+    const db = asOwnerA();
+    await assertSucceeds(setDoc(doc(db, 'notices/n2'), notice()));
+    await assertSucceeds(getDocs(query(collection(db, 'notices'), where('ownerId', '==', OWNER_A), where('propertyId', '==', 'prop1'))));
+    await assertSucceeds(deleteDoc(doc(db, 'notices/n1')));
+  });
+
+  it('a tenant it was sent to can read it, and list theirs; nobody else can', async () => {
+    await assertSucceeds(getDoc(doc(asTenant(), 'notices/n1')));
+    await assertSucceeds(getDocs(query(collection(asTenant(), 'notices'), where('tenantUserIds', 'array-contains', TENANT))));
+    const other = env.authenticatedContext('someoneElse').firestore();
+    for (const db of [other, asOwnerB(), asPublic()]) await assertFails(getDoc(doc(db, 'notices/n1')));
+    await assertFails(getDocs(query(collection(other, 'notices'), where('tenantUserIds', 'array-contains', TENANT))));
+  });
+
+  it('is never edited, and only its owner deletes it', async () => {
+    await assertFails(updateDoc(doc(asOwnerA(), 'notices/n1'), { message: 'Changed' }));
+    await assertFails(updateDoc(doc(asTenant(), 'notices/n1'), { tenantUserIds: [] }));
+    await assertFails(deleteDoc(doc(asTenant(), 'notices/n1')));
+    await assertFails(deleteDoc(doc(asOwnerB(), 'notices/n1')));
+  });
+
+  it('rejects a notice for someone else, empty or too long, with no one to send to, or with extra fields', async () => {
+    const db = asOwnerA();
+    await assertFails(setDoc(doc(db, 'notices/x1'), notice({ ownerId: OWNER_B })));
+    await assertFails(setDoc(doc(db, 'notices/x2'), notice({ message: '' })));
+    await assertFails(setDoc(doc(db, 'notices/x3'), notice({ message: 'a'.repeat(301) })));
+    await assertSucceeds(setDoc(doc(db, 'notices/x4'), notice({ message: 'a'.repeat(300) })));
+    await assertFails(setDoc(doc(db, 'notices/x5'), notice({ tenantUserIds: [] })));
+    await assertFails(setDoc(doc(db, 'notices/x6'), notice({ pinned: true })));
+    await assertFails(setDoc(doc(db, 'notices/x7'), notice({ createdAt: new Date('2020-01-01') })));
   });
 });
 
@@ -907,6 +1071,7 @@ describe('self-service account deletion (free-plan mode, DECISIONS #17)', () => 
     'auditEvents',
     'expenses',
     'repairs',
+    'notices',
   ];
 
   async function seedOwnerData(deletionRequested: boolean) {
@@ -921,7 +1086,10 @@ describe('self-service account deletion (free-plan mode, DECISIONS #17)', () => 
     });
   }
 
-  it.each(OWNER_COLLECTIONS)('an owner cannot delete their own %s doc without first requesting deletion', async c => {
+  // rentPeriods excepted: a corrected move-in date removes unpaid months
+  // (see "correcting a move-in date" below). Notices too: the owner may
+  // delete one at any time.
+  it.each(OWNER_COLLECTIONS.filter(c => c !== 'rentPeriods' && c !== 'notices'))('an owner cannot delete their own %s doc without first requesting deletion', async c => {
     await seedOwnerData(false);
     await assertFails(deleteDoc(doc(asOwnerA(), `${c}/a1`)));
   });

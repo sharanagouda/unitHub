@@ -1,5 +1,7 @@
-# Owner: tenancy list, a mixed paid/partial/pending ledger, a credit ledger,
-# an ended tenancy, theme toggle, sign-out.
+# Owner: Home's rent-due list, the Rent tab's tenancy list, a mixed
+# paid/partial/pending ledger, a credit ledger, an ended tenancy, theme, sign-out.
+# Seeded tenancies started in June, so "expected" grows each month — assert
+# only what's fixed (amounts paid, statuses).
 appId: com.unithub.app
 ---
 - launchApp:
@@ -17,39 +19,44 @@ appId: com.unithub.app
 - extendedWaitUntil:
     visible: "Ravi Kumar.*"
     timeout: 20000
-- assertVisible: "Tenancies"
+- assertVisible: "Rent due.*"
+- takeScreenshot: shots/02-owner-home
+
+# --- Rent tab: every tenancy of this owner, ended ones last ---
+- tapOn: "Rent"
 - assertVisible: "Ravi Kumar.*"
 - assertVisible: "Priya Sharma.*"
-- assertVisible: "Arjun Mehta.*"
-- assertVisible: ".*Ended$"
 - assertVisible: "Neha Gupta.*"
 - assertVisible: "Sana Iyer.*"
+- assertVisible: ".*Ended tenancy.*"
 - assertNotVisible: "Karan Singh.*"       # belongs to a different owner
-- assertNotVisible: "View as"            # owner-only account: no Owner/Tenant switch
 - takeScreenshot: shots/02-owner-list
 
-- tapOn: "Ravi Kumar.*"
-- assertVisible: "₹90,000"                # expected, Jun–Oct × ₹18,000
-- assertVisible: "₹66,000"                # paid
-- assertVisible: "₹24,000"                # pending
-- assertVisible: "Cash \\+ UPI"           # July: two payments, two methods
-- assertVisible: "Partial"
-- assertVisible: "Pending"
-- takeScreenshot: shots/02-ravi-ledger
 - tapOn:
-    text: "Share"
+    text: "Ravi Kumar.*"
     index: 0
-- assertVisible: ".*(Copy|Rent statement).*"
-- takeScreenshot: shots/02-share-sheet
-- tapOn: "Close"                          # dismiss share sheet
-- tapOn: "Your tenancies"
+- assertVisible: "Rent ledger"
+- assertVisible: "₹66,000"                # paid so far
+- scrollUntilVisible:
+    element: "Partial"
+    direction: DOWN
+- assertVisible: "Pending"
+- scrollUntilVisible:
+    element: ".*Cash \\+ UPI.*"           # July: two payments, two methods
+    direction: DOWN
+- takeScreenshot: shots/02-ravi-ledger
+- back
 
 - tapOn: "Priya Sharma.*"
-- assertVisible: "Credit \\(unapplied\\)"
-- assertVisible: "₹5,000"
+- scrollUntilVisible:
+    element: "Credit \\(unapplied\\)"
+    direction: DOWN
 - takeScreenshot: shots/02-priya-credit
-- tapOn: "Your tenancies"
+- back
 
+# Owner-only account: no Owner/Tenant switch on More.
+- tapOn: "More"
+- assertNotVisible: "View as"
 - tapOn: "Dark"
 - takeScreenshot: shots/02-dark
 - tapOn: "System"

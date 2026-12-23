@@ -9,6 +9,7 @@ import { Screen } from '@ui/components/Screen';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
+import { useT } from '@i18n';
 
 interface Props {
   navigation: { goBack: () => void };
@@ -28,6 +29,7 @@ const CODE_LENGTH = FREE_PLAN_MODE ? FREE_LINK_CODE_LENGTH : 6;
  */
 export function RedeemCodeScreen({ navigation }: Props) {
   const theme = useTheme();
+  const t = useT();
   const [code, setCode] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,7 +44,7 @@ export function RedeemCodeScreen({ navigation }: Props) {
       else await redeemLinkCode({ code });
       navigation.goBack();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not redeem that code. Try again.');
+      setError(err instanceof Error ? err.message : t('redeem.error'));
     } finally {
       setSaving(false);
     }
@@ -52,11 +54,11 @@ export function RedeemCodeScreen({ navigation }: Props) {
     <Screen>
       <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <ThemedText variant="muted" style={{ marginBottom: theme.spacing.md }}>
-          Enter the code your owner shared with you.
+          {t('redeem.intro')}
         </ThemedText>
 
         <TextField
-          label="Code"
+          label={t('redeem.code')}
           value={code}
           onChangeText={text => setCode(text.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, CODE_LENGTH))}
           placeholder={FREE_PLAN_MODE ? 'A3F9K2QX' : 'A3F9K2'}
@@ -70,7 +72,7 @@ export function RedeemCodeScreen({ navigation }: Props) {
           </ThemedText>
         ) : null}
 
-        <ThemedButton title={saving ? 'Linking…' : 'Link'} onPress={handleRedeem} disabled={!canSubmit} />
+        <ThemedButton title={saving ? t('redeem.linking') : t('redeem.link')} onPress={handleRedeem} disabled={!canSubmit} />
       </KeyboardAwareScrollView>
     </Screen>
   );

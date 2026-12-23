@@ -9,6 +9,7 @@ import { Screen } from '@ui/components/Screen';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
+import { useT } from '@i18n';
 
 interface Props {
   route: { params: { paymentId: string } };
@@ -25,6 +26,7 @@ interface Props {
  */
 export function VoidPaymentScreen({ route, navigation }: Props) {
   const theme = useTheme();
+  const t = useT();
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,7 +41,7 @@ export function VoidPaymentScreen({ route, navigation }: Props) {
       else await voidPayment({ paymentId: route.params.paymentId, reason: reason.trim() });
       navigation.goBack();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not void this payment. Try again.');
+      setError(err instanceof Error ? err.message : t('void.error'));
     } finally {
       setSaving(false);
     }
@@ -49,11 +51,10 @@ export function VoidPaymentScreen({ route, navigation }: Props) {
     <Screen>
       <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <ThemedText variant="muted" style={{ marginBottom: theme.spacing.md }}>
-          This marks the payment voided — it's never edited or deleted, just excluded from the balance. Once voided,
-          record the correct payment separately.
+          {t('void.intro')}
         </ThemedText>
 
-        <TextField label="Reason" value={reason} onChangeText={setReason} placeholder="Entered against the wrong month" />
+        <TextField label={t('void.reason')} value={reason} onChangeText={setReason} placeholder={t('void.reasonPlaceholder')} />
 
         {error ? (
           <ThemedText variant="error" style={{ marginTop: theme.spacing.md }}>
@@ -61,7 +62,7 @@ export function VoidPaymentScreen({ route, navigation }: Props) {
           </ThemedText>
         ) : null}
 
-        <ThemedButton title={saving ? 'Voiding…' : 'Void payment'} onPress={handleVoid} disabled={!canSubmit} variant="danger" />
+        <ThemedButton title={saving ? t('void.voiding') : t('void.submit')} onPress={handleVoid} disabled={!canSubmit} variant="danger" />
       </KeyboardAwareScrollView>
     </Screen>
   );

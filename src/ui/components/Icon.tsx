@@ -1,3 +1,4 @@
+import { I18nManager } from 'react-native';
 import { MaterialIcons } from '@react-native-vector-icons/material-icons/static';
 
 /**
@@ -25,10 +26,13 @@ export type IconName =
   | 'eye'
   | 'eyeOff'
   | 'checkBox'
-  | 'checkBoxBlank';
+  | 'checkBoxBlank'
+  | 'findHome'
+  | 'info';
 
 const GLYPH: Record<IconName, Parameters<typeof MaterialIcons>[0]['name']> = {
   home: 'home',
+  findHome: 'travel-explore',
   units: 'apartment',
   rent: 'receipt-long',
   expenses: 'account-balance-wallet',
@@ -46,6 +50,7 @@ const GLYPH: Record<IconName, Parameters<typeof MaterialIcons>[0]['name']> = {
   eyeOff: 'visibility-off',
   checkBox: 'check-box',
   checkBoxBlank: 'check-box-outline-blank',
+  info: 'info-outline',
 };
 
 interface Props {
@@ -54,6 +59,17 @@ interface Props {
   color?: string;
 }
 
+/** Arrows that point "back" must point right in a right-to-left layout. */
+const MIRROR_IN_RTL: ReadonlySet<IconName> = new Set(['back']);
+
 export function Icon({ name, size = 24, color }: Props) {
-  return <MaterialIcons name={GLYPH[name]} size={size} {...(color !== undefined ? { color } : {})} />;
+  const mirrored = I18nManager.isRTL && MIRROR_IN_RTL.has(name);
+  return (
+    <MaterialIcons
+      name={GLYPH[name]}
+      size={size}
+      {...(color !== undefined ? { color } : {})}
+      {...(mirrored ? { style: { transform: [{ scaleX: -1 }] } } : {})}
+    />
+  );
 }

@@ -13,7 +13,7 @@ import {
   type PeriodKey,
 } from '../dates';
 import { chargeLineItems } from './charges';
-import { formatINR, paise, sum, type Paise } from '../money';
+import { formatMoney, paise, sum, type Paise } from '../money';
 import { asRentPeriodId } from '../ids';
 import type { RentPeriod, Tenancy } from '../types';
 
@@ -47,11 +47,11 @@ export function rentChangeLabel(
   previous: { rentPaise: Paise } | undefined,
 ): string {
   const from = formatCalendarDate(revision.effectiveFrom);
-  if (!previous) return `${formatINR(revision.rentPaise)} from ${from}`;
+  if (!previous) return `${formatMoney(revision.rentPaise)} from ${from}`;
 
   const pct = ((revision.rentPaise - previous.rentPaise) / previous.rentPaise) * 100;
   const sign = pct >= 0 ? '+' : '';
-  return `${formatINR(previous.rentPaise)} → ${formatINR(revision.rentPaise)} (${sign}${pct.toFixed(1)}%) from ${from}`;
+  return `${formatMoney(previous.rentPaise)} → ${formatMoney(revision.rentPaise)} (${sign}${pct.toFixed(1)}%) from ${from}`;
 }
 
 function prorate(full: Paise, occupiedDays: number, totalDays: number): Paise {

@@ -6,6 +6,7 @@ import { useTheme } from '../ThemeProvider';
 import { QuickActionTile } from './QuickActionTile';
 import { ThemedText } from './ThemedText';
 import { ZoomableImageViewer } from './ZoomableImageViewer';
+import { useT } from '@i18n';
 
 export interface PickedPhoto {
   uri: string;
@@ -39,6 +40,7 @@ function assetToPhoto(asset: Asset): PickedPhoto | null {
  */
 export function PhotoPicker({ photos, onChange, max = 5 }: Props) {
   const theme = useTheme();
+  const t = useT();
   const [error, setError] = useState<string | null>(null);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
 
@@ -70,10 +72,10 @@ export function PhotoPicker({ photos, onChange, max = 5 }: Props) {
 
   function handleAddPress() {
     if (remaining <= 0) return;
-    Alert.alert('Add a photo', undefined, [
-      { text: 'Camera', onPress: () => handlePick('camera') },
-      { text: 'Choose from gallery', onPress: () => handlePick('gallery') },
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(t('photo.addTitle'), undefined, [
+      { text: t('docs.camera'), onPress: () => handlePick('camera') },
+      { text: t('docs.gallery'), onPress: () => handlePick('gallery') },
+      { text: t('common.cancel'), style: 'cancel' },
     ]);
   }
 
@@ -108,7 +110,7 @@ export function PhotoPicker({ photos, onChange, max = 5 }: Props) {
 
       {remaining > 0 ? (
         <View style={photos.length > 0 ? { marginTop: theme.spacing.sm } : undefined}>
-          <QuickActionTile label="Add photo" onPress={handleAddPress} />
+          <QuickActionTile label={t('photo.add')} onPress={handleAddPress} />
         </View>
       ) : null}
 

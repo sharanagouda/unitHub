@@ -1,0 +1,34 @@
+# More → Language: the tabs and More switch to the chosen language and back
+# (DECISIONS #26). Stored per device, so clearState starts in English.
+appId: com.unithub.app
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- runFlow:
+    file: devSignIn.yaml
+    env:
+      LABEL: "owner-demo"
+- extendedWaitUntil:
+    visible: "Ravi Kumar.*"
+    timeout: 20000
+- tapOn: "More"
+- scrollUntilVisible:
+    element: "ಕನ್ನಡ"
+    direction: DOWN
+- tapOn: "ಕನ್ನಡ"
+- assertVisible: "ಮುಖಪುಟ"                 # Home tab
+- assertVisible: "ಇನ್ನಷ್ಟು"                # More tab
+- assertVisible: "ಭಾಷೆ · Language"
+- takeScreenshot: shots/09-kannada
+- tapOn: "हिन्दी"
+- assertVisible: "होम"
+- tapOn: "తెలుగు"
+- assertVisible: "హోమ్"
+- tapOn: "தமிழ்"
+- assertVisible: "முகப்பு"
+- takeScreenshot: shots/09-tamil
+- tapOn: "English"
+- assertVisible: "Home"
+- assertVisible: "Language"
+- runFlow: signOut.yaml

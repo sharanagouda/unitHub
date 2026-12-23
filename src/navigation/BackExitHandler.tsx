@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Alert, BackHandler, Platform } from 'react-native';
 import { navigationRef } from './RootNavigator';
+import { useT } from '@i18n';
 
 /**
  * Android hardware back button: a press anywhere other than the Home
@@ -16,6 +17,7 @@ import { navigationRef } from './RootNavigator';
  * (there's nothing to lose mid-onboarding).
  */
 export function BackExitHandler() {
+  const t = useT();
   useEffect(() => {
     if (Platform.OS !== 'android') return;
 
@@ -34,16 +36,16 @@ export function BackExitHandler() {
         return false; // let backBehavior="initialRoute" / stack popping handle it
       }
 
-      Alert.alert('Exit app?', 'Are you sure you want to exit UnitHub?', [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Exit', style: 'destructive', onPress: () => BackHandler.exitApp() },
+      Alert.alert(t('exit.title'), t('exit.body'), [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('exit.exit'), style: 'destructive', onPress: () => BackHandler.exitApp() },
       ]);
       return true;
     };
 
     const sub = BackHandler.addEventListener('hardwareBackPress', handler);
     return () => sub.remove();
-  }, []);
+  }, [t]);
 
   return null;
 }

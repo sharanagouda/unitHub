@@ -134,16 +134,60 @@ describe('TenantHomeScreen', () => {
     expect(text.indexOf('Moved in 12 Jun 2026')).toBeLessThan(text.indexOf('Moved in 1 Jan 2026'));
   });
 
-  it('"Receipts" and "Rent History" both jump to that tenancy’s ledger (this stack’s own route)', () => {
-    installFakeFirestore({ tenancies: [fakeTenancy({ id: 't1', tenantName: 'Rahul' })] });
+  it('"Rent History" opens the ledger and "Documents" the documents the owner added', () => {
+    installFakeFirestore({ tenancies: [fakeTenancy({ id: 't1', ownerId: 'owner1', tenantName: 'Rahul' })] });
     const { renderer, navigate } = renderTenantHome();
 
-    pressByText(renderer, 'Receipts');
+    pressByText(renderer, 'Rent History');
     expect(navigate).toHaveBeenCalledWith('Ledger', { tenancyId: 't1' });
 
     navigate.mockClear();
-    pressByText(renderer, 'Rent History');
-    expect(navigate).toHaveBeenCalledWith('Ledger', { tenancyId: 't1' });
+    pressByText(renderer, 'Documents');
+    expect(navigate).toHaveBeenCalledWith('TenantDocuments', { tenancyId: 't1', ownerId: 'owner1' });
+  });
+
+  it('no Documents tile on an ended tenancy — they are deleted at move-out', () => {
+    installFakeFirestore({ tenancies: [fakeTenancy({ id: 't1', status: 'ended' })] });
+    const { renderer } = renderTenantHome();
+    expect(allText(renderer)).not.toContain('Documents');
+  });
+
+  describe('notices from the owner', () => {
+    const ts = (d: Date) => ({ toDate: () => d });
+    const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000);
+
+    it("shows recent notices sent to this tenant, newest first, and not another tenant's or an old one", () => {
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ id: 't1' })],
+        notices: [
+          { id: 'n1', ownerId: 'owner1', propertyId: 'p1', message: 'Pest control Saturday', tenantUserIds: ['tenant1'], createdAt: ts(daysAgo(3)) },
+          { id: 'n2', ownerId: 'owner1', propertyId: 'p1', message: 'Water off Tuesday', tenantUserIds: ['tenant1', 'x'], createdAt: ts(daysAgo(1)) },
+          { id: 'n3', ownerId: 'owner1', propertyId: 'p1', message: 'Not for you', tenantUserIds: ['tenant2'], createdAt: ts(daysAgo(1)) },
+          { id: 'n4', ownerId: 'owner1', propertyId: 'p1', message: 'Last season', tenantUserIds: ['tenant1'], createdAt: ts(daysAgo(40)) },
+        ],
+      });
+      const { renderer } = renderTenantHome();
+      const text = allText(renderer);
+      expect(text).toContain('📢 Notices');
+      expect(text.indexOf('Water off Tuesday')).toBeLessThan(text.indexOf('Pest control Saturday'));
+      expect(text).not.toContain('Not for you');
+      expect(text).not.toContain('Last season');
+    });
+
+    it('shows no notices card when there are none', () => {
+      installFakeFirestore({ tenancies: [fakeTenancy({ id: 't1' })], notices: [] });
+      const { renderer } = renderTenantHome();
+      expect(allText(renderer)).not.toContain('Notices');
+    });
+
+    it('hides notices once the tenant has moved out', () => {
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ id: 't1', status: 'ended' })],
+        notices: [{ id: 'n1', ownerId: 'owner1', propertyId: 'p1', message: 'Water off', tenantUserIds: ['tenant1'], createdAt: ts(daysAgo(1)) }],
+      });
+      const { renderer } = renderTenantHome();
+      expect(allText(renderer)).not.toContain('Water off');
+    });
   });
 
   describe('owner contact', () => {

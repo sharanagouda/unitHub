@@ -19,7 +19,8 @@
       "@features/*": ["./src/features/*"],
       "@ui/*": ["./src/ui/*"],
       "@navigation/*": ["./src/navigation/*"],
-      "@lib/*": ["./src/lib/*"]
+      "@lib/*": ["./src/lib/*"],
+      "@i18n": ["./src/i18n/index.ts"]
     }
   },
   "include": ["./src/**/*.ts", "src/**/*.tsx", "*.ts", "*.tsx", "__tests__/**/*"],

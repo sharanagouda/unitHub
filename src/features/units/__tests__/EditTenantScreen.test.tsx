@@ -1,10 +1,11 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { updateDoc } from '@react-native-firebase/firestore';
+import { updateDoc, writeBatch } from '@react-native-firebase/firestore';
+import { DateField } from '@ui/components/DateField';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
 import { installFakeFirestore } from '../../testUtils/fakeFirestore';
-import { fakeTenancy } from '../../testUtils/fixtures';
+import { fakePayment, fakeRentPeriod, fakeTenancy } from '../../testUtils/fixtures';
 import { TestProviders } from '../../testUtils/providers';
 import { EditTenantScreen } from '../EditTenantScreen';
 
@@ -109,6 +110,59 @@ describe('EditTenantScreen', () => {
 
     expect(allText(renderer)).toContain('offline');
     expect(navigation.goBack).not.toHaveBeenCalled();
+  });
+
+  describe('correcting the move-in date', () => {
+    const moveInField = (renderer: ReactTestRenderer) => {
+      const f = renderer.root.findAllByType(DateField).find(x => x.props.label === 'Move-in date');
+      if (!f) throw new Error('No move-in field');
+      return f;
+    };
+
+    it('moves the date, removes the unpaid month before it and redoes rent, in one batch with the other fields', async () => {
+      installFakeFirestore({ tenancies: [fakeTenancy({ id: 't1' })], rentPeriods: [fakeRentPeriod()], rentPayments: [] });
+      const { renderer, navigation } = renderScreen();
+      expect(moveInField(renderer).props.value).toBe('2026-03-12');
+
+      act(() => moveInField(renderer).props.onChangeText('2026-04-10'));
+      expect(allText(renderer)).toContain('unpaid months before the new date are removed');
+      await act(async () => {
+        await saveButton(renderer).props.onPress();
+      });
+
+      const batch = jest.mocked(writeBatch).mock.results.at(-1)?.value as {
+        update: jest.Mock;
+        delete: jest.Mock;
+        commit: jest.Mock;
+      };
+      expect(batch.commit).toHaveBeenCalled();
+      expect(batch.delete).toHaveBeenCalledTimes(1); // March, now before move-in
+      expect(batch.update).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          tenantName: 'Rahul',
+          moveInDate: '2026-04-10',
+          rentRevisions: [{ effectiveFrom: '2026-04-10', rentPaise: 1_800_000 }],
+        }),
+      );
+      expect(updateDoc).not.toHaveBeenCalled();
+      expect(navigation.goBack).toHaveBeenCalled();
+    });
+
+    it('refuses when a month that would go is already paid', async () => {
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ id: 't1' })],
+        rentPeriods: [fakeRentPeriod()],
+        rentPayments: [fakePayment()],
+      });
+      const { renderer, navigation } = renderScreen();
+      act(() => moveInField(renderer).props.onChangeText('2026-04-10'));
+      await act(async () => {
+        await saveButton(renderer).props.onPress();
+      });
+      expect(allText(renderer)).toContain('March 2026 already has a payment');
+      expect(navigation.goBack).not.toHaveBeenCalled();
+    });
   });
 
   it('shows a not-found message when the tenancy no longer exists', () => {

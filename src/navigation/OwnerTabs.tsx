@@ -29,6 +29,7 @@ import { AddPropertyScreen } from '@features/units/AddPropertyScreen';
 import { AddTenantScreen } from '@features/units/AddTenantScreen';
 import { AddUnitScreen } from '@features/units/AddUnitScreen';
 import { RepairDetailScreen } from '@features/repairs/RepairDetailScreen';
+import { NoticesScreen } from '@features/owner/NoticesScreen';
 import { AddRentChangeScreen } from '@features/tenancy/AddRentChangeScreen';
 import { ChargesScreen } from '@features/tenancy/ChargesScreen';
 import { LedgerView } from '@features/tenancy/LedgerScreen';
@@ -45,6 +46,7 @@ import type {
   OwnerRentStackParamList,
   OwnerTabParamList,
 } from './types';
+import { useT } from '@i18n';
 
 // Built once per icon at module scope, not inline in options — a fresh
 // arrow function there on every render trips
@@ -76,22 +78,23 @@ function ledgerCallableActions(
 }
 
 function HomeStackNavigator({ uid }: { uid: string }) {
+  const t = useT();
   return (
     <HomeStack.Navigator>
-      <HomeStack.Screen name="Dashboard" options={{ title: 'Dashboard' }}>
+      <HomeStack.Screen name="Dashboard" options={{ title: t('header.dashboard'), headerShown: false }}>
         {props => <OwnerHomeScreen {...props} uid={uid} />}
       </HomeStack.Screen>
-      <HomeStack.Screen name="RepairDetail" options={{ title: 'Issue' }}>
+      <HomeStack.Screen name="RepairDetail" options={{ title: t('header.issue') }}>
         {props => <RepairDetailScreen {...props} uid={uid} />}
       </HomeStack.Screen>
-      <HomeStack.Screen name="AddProperty" component={AddPropertyScreen} options={{ title: 'Add property' }} />
-      <HomeStack.Screen name="AddFloor" component={AddFloorScreen} options={{ title: 'Add floor' }} />
-      <HomeStack.Screen name="AddUnit" component={AddUnitScreen} options={{ title: 'Add unit' }} />
-      <HomeStack.Screen name="AddTenant" component={AddTenantScreen} options={{ title: 'Add tenant' }} />
-      <HomeStack.Screen name="ShareVacancy" options={{ title: 'Share vacancy' }}>
+      <HomeStack.Screen name="AddProperty" component={AddPropertyScreen} options={{ title: t('header.addProperty') }} />
+      <HomeStack.Screen name="AddFloor" component={AddFloorScreen} options={{ title: t('header.addFloor') }} />
+      <HomeStack.Screen name="AddUnit" component={AddUnitScreen} options={{ title: t('header.addUnit') }} />
+      <HomeStack.Screen name="AddTenant" component={AddTenantScreen} options={{ title: t('header.addTenant') }} />
+      <HomeStack.Screen name="ShareVacancy" options={{ title: t('header.shareVacancy') }}>
         {props => <ShareVacancyScreen route={props.route} uid={uid} />}
       </HomeStack.Screen>
-      <HomeStack.Screen name="Ledger" options={{ title: 'Rent ledger' }}>
+      <HomeStack.Screen name="Ledger" options={{ title: t('header.ledger') }}>
         {props => (
           <LedgerView
             tenancyId={props.route.params.tenancyId}
@@ -109,31 +112,35 @@ function HomeStackNavigator({ uid }: { uid: string }) {
           />
         )}
       </HomeStack.Screen>
-      <HomeStack.Screen name="RecordPayment" component={RecordPaymentScreen} options={{ title: 'Record payment' }} />
-      <HomeStack.Screen name="MoveOut" component={MoveOutScreen} options={{ title: 'Move out tenant' }} />
-      <HomeStack.Screen name="EditTenant" component={EditTenantScreen} options={{ title: 'Edit tenant' }} />
-      <HomeStack.Screen name="AddRentChange" component={AddRentChangeScreen} options={{ title: 'Change rent' }} />
-      <HomeStack.Screen name="TenancyCharges" component={ChargesScreen} options={{ title: 'Charges' }} />
-      <HomeStack.Screen name="VoidPayment" component={VoidPaymentScreen} options={{ title: 'Void payment' }} />
+      <HomeStack.Screen name="RecordPayment" component={RecordPaymentScreen} options={{ title: t('header.recordPayment') }} />
+      <HomeStack.Screen name="MoveOut" component={MoveOutScreen} options={{ title: t('header.moveOut') }} />
+      <HomeStack.Screen name="EditTenant" component={EditTenantScreen} options={{ title: t('header.editTenant') }} />
+      <HomeStack.Screen name="AddRentChange" component={AddRentChangeScreen} options={{ title: t('header.changeRent') }} />
+      <HomeStack.Screen name="TenancyCharges" component={ChargesScreen} options={{ title: t('header.charges') }} />
+      <HomeStack.Screen name="VoidPayment" component={VoidPaymentScreen} options={{ title: t('header.voidPayment') }} />
       {/* Also registered on the Expenses tab — reached from here too via
           the Dashboard's "Add Repair" quick action, same precedent as
           Ledger/RecordPayment/MoveOut already living on more than one
           stack. */}
-      <HomeStack.Screen name="AddExpense" component={AddExpenseScreen} options={{ title: 'Add expense' }} />
+      <HomeStack.Screen name="AddExpense" component={AddExpenseScreen} options={{ title: t('header.addExpense') }} />
+      <HomeStack.Screen name="Notices" options={{ title: t('notices.title') }}>
+        {props => <NoticesScreen route={props.route} uid={uid} />}
+      </HomeStack.Screen>
     </HomeStack.Navigator>
   );
 }
 
 function RentStackNavigator({ uid }: { uid: string }) {
+  const t = useT();
   return (
     <RentStack.Navigator>
-      <RentStack.Screen name="RentList" options={{ title: 'Rent' }}>
+      <RentStack.Screen name="RentList" options={{ title: t('header.rent') }}>
         {props => <RentListScreen {...props} uid={uid} />}
       </RentStack.Screen>
-      <RentStack.Screen name="ExportRent" options={{ title: 'Download rent report' }}>
+      <RentStack.Screen name="ExportRent" options={{ title: t('header.export') }}>
         {() => <ExportRentScreen uid={uid} />}
       </RentStack.Screen>
-      <RentStack.Screen name="Ledger" options={{ title: 'Rent ledger' }}>
+      <RentStack.Screen name="Ledger" options={{ title: t('header.ledger') }}>
         {props => (
           <LedgerView
             tenancyId={props.route.params.tenancyId}
@@ -151,24 +158,25 @@ function RentStackNavigator({ uid }: { uid: string }) {
           />
         )}
       </RentStack.Screen>
-      <RentStack.Screen name="RecordPayment" component={RecordPaymentScreen} options={{ title: 'Record payment' }} />
-      <RentStack.Screen name="MoveOut" component={MoveOutScreen} options={{ title: 'Move out tenant' }} />
-      <RentStack.Screen name="EditTenant" component={EditTenantScreen} options={{ title: 'Edit tenant' }} />
-      <RentStack.Screen name="AddRentChange" component={AddRentChangeScreen} options={{ title: 'Change rent' }} />
-      <RentStack.Screen name="TenancyCharges" component={ChargesScreen} options={{ title: 'Charges' }} />
-      <RentStack.Screen name="VoidPayment" component={VoidPaymentScreen} options={{ title: 'Void payment' }} />
+      <RentStack.Screen name="RecordPayment" component={RecordPaymentScreen} options={{ title: t('header.recordPayment') }} />
+      <RentStack.Screen name="MoveOut" component={MoveOutScreen} options={{ title: t('header.moveOut') }} />
+      <RentStack.Screen name="EditTenant" component={EditTenantScreen} options={{ title: t('header.editTenant') }} />
+      <RentStack.Screen name="AddRentChange" component={AddRentChangeScreen} options={{ title: t('header.changeRent') }} />
+      <RentStack.Screen name="TenancyCharges" component={ChargesScreen} options={{ title: t('header.charges') }} />
+      <RentStack.Screen name="VoidPayment" component={VoidPaymentScreen} options={{ title: t('header.voidPayment') }} />
     </RentStack.Navigator>
   );
 }
 
 function ExpensesStackNavigator({ uid }: { uid: string }) {
+  const t = useT();
   return (
     <ExpensesStack.Navigator>
-      <ExpensesStack.Screen name="ExpenseList" options={{ title: 'Expenses' }}>
+      <ExpensesStack.Screen name="ExpenseList" options={{ title: t('header.expenses'), headerShown: false }}>
         {props => <ExpenseListScreen {...props} uid={uid} />}
       </ExpensesStack.Screen>
-      <ExpensesStack.Screen name="AddExpense" component={AddExpenseScreen} options={{ title: 'Add expense' }} />
-      <ExpensesStack.Screen name="RepairDetail" options={{ title: 'Issue' }}>
+      <ExpensesStack.Screen name="AddExpense" component={AddExpenseScreen} options={{ title: t('header.addExpense') }} />
+      <ExpensesStack.Screen name="RepairDetail" options={{ title: t('header.issue') }}>
         {props => <RepairDetailScreen {...props} uid={uid} />}
       </ExpensesStack.Screen>
     </ExpensesStack.Navigator>
@@ -176,10 +184,11 @@ function ExpensesStackNavigator({ uid }: { uid: string }) {
 }
 
 function MoreStackNavigator({ uid, canSwitch, onSwitchRole }: { uid: string; canSwitch: boolean; onSwitchRole: () => void }) {
+  const t = useT();
   const theme = useTheme();
   return (
     <MoreStack.Navigator>
-      <MoreStack.Screen name="MoreHome" options={{ title: 'More' }}>
+      <MoreStack.Screen name="MoreHome" options={{ title: t('header.more'), headerShown: false }}>
         {props => (
           <MoreScreen
             currentView="owner"
@@ -189,19 +198,19 @@ function MoreStackNavigator({ uid, canSwitch, onSwitchRole }: { uid: string; can
               <View style={{ gap: theme.spacing.sm }}>
                 {/* Works on the free plan — private records, no callable. */}
                 <ThemedButton
-                  title="Rent I pay"
+                  title={t('header.rentIPay')}
                   onPress={() => props.navigation.navigate('MyRentals')}
                   variant="secondary"
                 />
                 {/* Invite codes work on both plans (DECISIONS #24). */}
                 <ThemedButton
-                  title="Tenant invite codes"
+                  title={t('header.inviteCodes')}
                   onPress={() => props.navigation.navigate('TenantLinks')}
                   variant="secondary"
                 />
                 {canSwitch ? null : (
                   <ThemedButton
-                    title="I'm also a tenant somewhere"
+                    title={t('header.alsoTenant')}
                     onPress={() => props.navigation.navigate('RedeemCode')}
                     variant="secondary"
                   />
@@ -211,7 +220,7 @@ function MoreStackNavigator({ uid, canSwitch, onSwitchRole }: { uid: string; can
                 {FREE_PLAN_MODE ? null : (
                   <>
                     <ThemedButton
-                      title="Account recovery"
+                      title={t('header.recovery')}
                       onPress={() => props.navigation.navigate('ChangeRecovery')}
                       variant="secondary"
                     />
@@ -219,7 +228,7 @@ function MoreStackNavigator({ uid, canSwitch, onSwitchRole }: { uid: string; can
                         instead"); offered until one is attached. */}
                     {authInstance().currentUser?.email ? null : (
                       <ThemedButton
-                        title="Add sign-in email"
+                        title={t('header.addEmail')}
                         onPress={() => props.navigation.navigate('AddSignInEmail')}
                         variant="secondary"
                       />
@@ -231,10 +240,10 @@ function MoreStackNavigator({ uid, canSwitch, onSwitchRole }: { uid: string; can
           />
         )}
       </MoreStack.Screen>
-      <MoreStack.Screen name="TenantLinks" options={{ title: 'Tenant invite codes' }}>
+      <MoreStack.Screen name="TenantLinks" options={{ title: t('header.inviteCodes') }}>
         {() => <TenantLinksScreen uid={uid} />}
       </MoreStack.Screen>
-      <MoreStack.Screen name="ChangeRecovery" component={SetRecoveryScreen} options={{ title: 'Account recovery' }} />
+      <MoreStack.Screen name="ChangeRecovery" component={SetRecoveryScreen} options={{ title: t('header.recovery') }} />
       <MoreStack.Screen name="AddSignInEmail" options={{ headerShown: false }}>
         {props => (
           <EmailAccountScreen
@@ -247,26 +256,26 @@ function MoreStackNavigator({ uid, canSwitch, onSwitchRole }: { uid: string; can
           />
         )}
       </MoreStack.Screen>
-      <MoreStack.Screen name="RedeemCode" component={RedeemCodeScreen} options={{ title: 'Link a property' }} />
-      <MoreStack.Screen name="MyRentals" options={{ title: 'Rent I pay' }}>
+      <MoreStack.Screen name="RedeemCode" component={RedeemCodeScreen} options={{ title: t('header.linkProperty') }} />
+      <MoreStack.Screen name="MyRentals" options={{ title: t('header.rentIPay') }}>
         {props => <MyRentalsScreen uid={uid} navigation={props.navigation} />}
       </MoreStack.Screen>
-      <MoreStack.Screen name="MyRental" options={{ title: 'My rental' }}>
+      <MoreStack.Screen name="MyRental" options={{ title: t('header.myRental') }}>
         {props => <MyRentalScreen uid={uid} rentalId={props.route.params.rentalId} navigation={props.navigation} />}
       </MoreStack.Screen>
       <MoreStack.Screen
         name="AddMyRental"
-        options={({ route }) => ({ title: route.params?.rentalId ? 'Edit rental' : 'Add a rental' })}
+        options={({ route }) => ({ title: route.params?.rentalId ? t('header.editRental') : t('header.addRental') })}
       >
         {props => (
           <AddMyRentalScreen
             uid={uid}
-            navigation={{ goBack: props.navigation.goBack, popToTop: () => props.navigation.navigate('MyRentals') }}
+            navigation={{ goBack: props.navigation.goBack, popToTop: () => props.navigation.popTo('MyRentals') }}
             {...(props.route.params?.rentalId ? { rentalId: props.route.params.rentalId } : {})}
           />
         )}
       </MoreStack.Screen>
-      <MoreStack.Screen name="RecordMyRentPayment" options={{ title: 'Record payment' }}>
+      <MoreStack.Screen name="RecordMyRentPayment" options={{ title: t('header.recordPayment') }}>
         {props => <RecordMyRentPaymentScreen uid={uid} rentalId={props.route.params.rentalId} navigation={props.navigation} />}
       </MoreStack.Screen>
     </MoreStack.Navigator>
@@ -285,24 +294,25 @@ export function OwnerTabs({ uid, canSwitch, onSwitchRole }: Props) {
   // press — the default "history" behavior instead jumps to whichever tab
   // was last visited, which reads as random rather than "back".
   const tabBarOptions = useTabBarOptions();
+  const t = useT();
   // The Rent tab is pointless with no tenants — it appears with the first
   // tenancy (ended ones count: their rent history still lives there).
   const { data: tenancies } = useCollection(useMemo(() => tenanciesByOwner(asUserId(uid)), [uid]));
   const hasTenancies = tenancies.length > 0;
   return (
     <Tab.Navigator screenOptions={tabBarOptions} backBehavior="initialRoute">
-      <Tab.Screen name="Home" options={{ title: 'Home', tabBarIcon: HOME_ICON }}>
+      <Tab.Screen name="Home" options={{ title: t('tabs.home'), tabBarIcon: HOME_ICON }}>
         {() => <HomeStackNavigator uid={uid} />}
       </Tab.Screen>
       {hasTenancies ? (
-        <Tab.Screen name="Rent" options={{ title: 'Rent', tabBarIcon: RENT_ICON }}>
+        <Tab.Screen name="Rent" options={{ title: t('tabs.rent'), tabBarIcon: RENT_ICON }}>
           {() => <RentStackNavigator uid={uid} />}
         </Tab.Screen>
       ) : null}
-      <Tab.Screen name="Expenses" options={{ title: 'Expenses', tabBarIcon: EXPENSES_ICON }}>
+      <Tab.Screen name="Expenses" options={{ title: t('tabs.expenses'), tabBarIcon: EXPENSES_ICON }}>
         {() => <ExpensesStackNavigator uid={uid} />}
       </Tab.Screen>
-      <Tab.Screen name="More" options={{ title: 'More', tabBarIcon: MORE_ICON }}>
+      <Tab.Screen name="More" options={{ title: t('tabs.more'), tabBarIcon: MORE_ICON }}>
         {() => <MoreStackNavigator uid={uid} canSwitch={canSwitch} onSwitchRole={onSwitchRole} />}
       </Tab.Screen>
     </Tab.Navigator>

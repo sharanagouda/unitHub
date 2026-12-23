@@ -12,7 +12,7 @@ export function csvEscape(field: string): string {
   return /[",\n]/.test(field) ? `"${field.replace(/"/g, '""')}"` : field;
 }
 
-/** Plain decimal rupees, not `formatINR`'s grouped `₹` form — a spreadsheet
+/** Plain decimal rupees, not `formatMoney`'s grouped `₹` form — a spreadsheet
  *  needs to parse this column as a number. */
 function rupeesDecimal(p: Paise): string {
   return (p / 100).toFixed(2);

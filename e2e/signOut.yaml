@@ -8,7 +8,7 @@ appId: com.unithub.app
       visible: ".*Open debugger.*"
     commands:
       - tapOn:
-          point: "93%,93.5%"
+          point: "93%,94%"
 - scrollUntilVisible:
     element: "Sign out"
     direction: DOWN

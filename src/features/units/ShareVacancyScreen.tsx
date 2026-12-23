@@ -1,17 +1,18 @@
-import { useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, StyleSheet, Switch, View } from 'react-native';
 import RNShare from 'react-native-share';
+import Clipboard from '@react-native-clipboard/clipboard';
 import { asUnitId, asUserId } from '@domain/ids';
-import { todayIST, type CalendarDate } from '@domain/dates';
+import { formatCalendarDate, todayIST, type CalendarDate } from '@domain/dates';
+import { cityKeyOf, expiryFrom, isLive, isMapLink, REPORT_HIDE_AT } from '@domain/vacancyListing';
 import { rupees } from '@domain/money';
 import {
-  FURNISHING_LABEL,
-  PREFERRED_LABEL,
   formatVacancyMessage,
   type Furnishing,
   type PreferredTenants,
 } from '@domain/export/vacancy';
-import { floorDocRef, propertyDocRef, tenanciesByOwner, unitDocRef, userDocRef } from '@data/refs';
+import { floorDocRef, propertyDocRef, tenanciesByOwner, unitDocRef, userDocRef, vacancyListingDocRef } from '@data/refs';
+import { removeVacancyListing, saveVacancyListing } from '@data/vacancyListings';
 import { useCollection } from '@data/hooks/useCollection';
 import { useDoc } from '@data/hooks/useDoc';
 import { reportError } from '@lib/crashReporting';
@@ -27,20 +28,15 @@ import { SegmentedControl } from '@ui/components/SegmentedControl';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
+import { useT, type StringKey } from '@i18n';
 
 interface Props {
   route: { params: { unitId: string } };
   uid: string;
 }
 
-const FURNISHING_OPTIONS = (Object.keys(FURNISHING_LABEL) as Furnishing[]).map(value => ({
-  value,
-  label: value === 'unfurnished' ? 'None' : value === 'semi' ? 'Semi' : 'Full',
-}));
-const PREFERRED_OPTIONS = (Object.keys(PREFERRED_LABEL) as PreferredTenants[]).map(value => ({
-  value,
-  label: PREFERRED_LABEL[value],
-}));
+const FURNISHING_KEY: Record<Furnishing, StringKey> = { unfurnished: 'vacancy.none', semi: 'vacancy.semi', full: 'vacancy.full' };
+const PREFERRED_KEY: Record<PreferredTenants, StringKey> = { any: 'vacancy.anyone', family: 'vacancy.family', bachelors: 'vacancy.bachelors' };
 
 /** Whole rupees as typed, or undefined when empty. */
 function toPaise(text: string) {
@@ -59,6 +55,9 @@ function toPaise(text: string) {
  */
 export function ShareVacancyScreen({ route, uid }: Props) {
   const theme = useTheme();
+  const t = useT();
+  const furnishingOptions = (Object.keys(FURNISHING_KEY) as Furnishing[]).map(value => ({ value, label: t(FURNISHING_KEY[value]) }));
+  const preferredOptions = (Object.keys(PREFERRED_KEY) as PreferredTenants[]).map(value => ({ value, label: t(PREFERRED_KEY[value]) }));
   const unitId = useMemo(() => asUnitId(route.params.unitId), [route.params.unitId]);
   const ownerId = useMemo(() => asUserId(uid), [uid]);
 
@@ -69,13 +68,14 @@ export function ShareVacancyScreen({ route, uid }: Props) {
   const { data: property } = useDoc(useMemo(() => (propertyId ? propertyDocRef(propertyId) : null), [propertyId]));
   const { data: me } = useDoc(useMemo(() => userDocRef(ownerId), [ownerId]));
   const { data: tenancies } = useCollection(useMemo(() => tenanciesByOwner(ownerId), [ownerId]));
+  const { data: listing } = useDoc(useMemo(() => vacancyListingDocRef(unitId), [unitId]));
 
   // The most recent tenancy on this unit — its last rent and deposit are
   // the natural asking price for the next tenant.
   const previous = useMemo(
     () =>
       tenancies
-        .filter(t => t.unitId === unitId)
+        .filter(tn => tn.unitId === unitId)
         .sort((a, b) => (a.moveInDate < b.moveInDate ? 1 : -1))[0],
     [tenancies, unitId],
   );
@@ -95,6 +95,30 @@ export function ShareVacancyScreen({ route, uid }: Props) {
   const [contactPhone, setContactPhone] = useState<string | null>(null);
   const [photos, setPhotos] = useState<PickedPhoto[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [showAddress, setShowAddress] = useState(false);
+  const [shareMap, setShareMap] = useState(false);
+  const [mapLink, setMapLink] = useState('');
+  const [listingBusy, setListingBusy] = useState(false);
+  const [listingError, setListingError] = useState<string | null>(null);
+
+  // Already listed: start from what's published, once.
+  const prefilled = useRef(false);
+  useEffect(() => {
+    if (!listing || prefilled.current) return;
+    prefilled.current = true;
+    setRent(String(Math.round(listing.rentPaise / 100)));
+    setDeposit(listing.depositPaise > 0 ? String(Math.round(listing.depositPaise / 100)) : '');
+    setLocality(listing.locality);
+    setAvailableFrom(listing.availableFrom);
+    setFurnishing(listing.furnishing);
+    setPreferred(listing.preferred);
+    setNote(listing.note);
+    setContactName(listing.contactName);
+    setContactPhone(listing.contactPhone);
+    setShowAddress(listing.addressLine !== '');
+    setShareMap(!!listing.mapUrl);
+    setMapLink(listing.mapUrl ?? '');
+  }, [listing]);
 
   const rentText = rent ?? (suggestedRent ? String(Math.round(suggestedRent / 100)) : '');
   const depositText = deposit ?? (suggestedDeposit ? String(Math.round(suggestedDeposit / 100)) : '');
@@ -117,18 +141,85 @@ export function ShareVacancyScreen({ route, uid }: Props) {
     contactPhone: phoneText,
   });
 
+  const today = todayIST();
+  const listed = listing && isLive(listing, today) ? listing : null;
+  const listingRent = toPaise(rentText);
+  const mapOk = !shareMap || isMapLink(mapLink);
+  const canList = mapOk && !!listingRent && !!property && !!unit && phoneText.trim() !== '' && !listingBusy;
+
+  async function handleList() {
+    if (!listingRent || !property || !unit) return;
+    setListingBusy(true);
+    setListingError(null);
+    try {
+      await saveVacancyListing(
+        {
+          id: unitId,
+          ownerId,
+          unitId,
+          propertyId: property.id,
+          title: unit.bhkType?.trim() || 'House',
+          locality: locality.trim(),
+          city: property.city.trim(),
+          cityKey: cityKeyOf(property.city),
+          addressLine: showAddress ? property.addressLine.trim().slice(0, 200) : '',
+          mapUrl: shareMap ? mapLink.trim() : '',
+          floorLabel: floor?.label ?? '',
+          rentPaise: listingRent,
+          depositPaise: toPaise(depositText) ?? rupees(0),
+          availableFrom: (availableFrom || today) as CalendarDate,
+          furnishing,
+          preferred,
+          note: note.trim(),
+          contactName: nameText.trim(),
+          contactPhone: phoneText.trim(),
+          listedOn: listing?.listedOn ?? today,
+          expiresOn: expiryFrom(today),
+        },
+        listing?.reportedBy ?? [],
+      );
+    } catch (err) {
+      reportError(err, 'list vacancy');
+      setListingError(t('vacancy.publishError'));
+    } finally {
+      setListingBusy(false);
+    }
+  }
+
+  function handleUnlist() {
+    Alert.alert(t('vacancy.removeTitle'), t('vacancy.removeBody'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('vacancy.remove'),
+        style: 'destructive',
+        onPress: () => {
+          setListingBusy(true);
+          removeVacancyListing(unitId)
+            .catch(err => {
+              reportError(err, 'unlist vacancy');
+              setListingError(t('vacancy.removeError'));
+            })
+            .finally(() => setListingBusy(false));
+        },
+      },
+    ]);
+  }
+
   async function handleShare() {
     setError(null);
+    // Facebook and Instagram drop text another app pre-fills, so the message
+    // is on the clipboard too, ready to paste into the post.
+    Clipboard.setString(message);
     try {
       await RNShare.open({
-        title: 'Share vacancy',
+        title: t('vacancy.shareTitle'),
         message,
         ...(photos.length > 0 ? { urls: photos.map(p => p.uri), type: 'image/*' } : {}),
         failOnCancel: false,
       });
     } catch (err) {
       reportError(err, 'share vacancy');
-      setError('Could not open the share sheet. Try again.');
+      setError(t('vacancy.shareError'));
     }
   }
 
@@ -136,52 +227,52 @@ export function ShareVacancyScreen({ route, uid }: Props) {
     <Screen>
       <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <ThemedText variant="muted" style={{ marginBottom: theme.spacing.md }}>
-          A ready-to-post message for WhatsApp groups, Facebook or OLX. Only the area is shared — never the full address.
+          {t('vacancy.intro')}
         </ThemedText>
 
         <TextField
-          label="Area / locality"
+          label={t('vacancy.locality')}
           value={locality}
           onChangeText={setLocality}
-          placeholder="e.g. Jayanagar 4th Block"
+          placeholder={t('vacancy.localityPlaceholder')}
           maxLength={60}
         />
         <TextField
-          label="Rent per month (₹)"
+          label={t('vacancy.rent')}
           value={rentText}
-          onChangeText={t => setRent(sanitizeDigits(t))}
+          onChangeText={text => setRent(sanitizeDigits(text))}
           keyboardType="number-pad"
           maxLength={8}
         />
         <TextField
-          label="Deposit (₹)"
+          label={t('vacancy.deposit')}
           value={depositText}
-          onChangeText={t => setDeposit(sanitizeDigits(t))}
+          onChangeText={text => setDeposit(sanitizeDigits(text))}
           keyboardType="number-pad"
           maxLength={9}
         />
-        <DateField label="Available from" value={availableFrom} onChangeText={setAvailableFrom} />
+        <DateField label={t('vacancy.available')} value={availableFrom} onChangeText={setAvailableFrom} />
 
         <ThemedText variant="label" style={styles.groupLabel}>
-          Furnishing
+          {t('vacancy.furnishing')}
         </ThemedText>
-        <SegmentedControl options={FURNISHING_OPTIONS} value={furnishing} onChange={setFurnishing} />
+        <SegmentedControl options={furnishingOptions} value={furnishing} onChange={setFurnishing} />
         <ThemedText variant="label" style={styles.groupLabel}>
-          Preferred tenants
+          {t('vacancy.preferred')}
         </ThemedText>
-        <SegmentedControl options={PREFERRED_OPTIONS} value={preferred} onChange={setPreferred} />
+        <SegmentedControl options={preferredOptions} value={preferred} onChange={setPreferred} />
 
         <TextField
-          label="Note (optional)"
+          label={t('vacancy.note')}
           value={note}
           onChangeText={setNote}
-          placeholder="Parking, water, nearby…"
+          placeholder={t('vacancy.notePlaceholder')}
           maxLength={300}
           style={{ marginTop: theme.spacing.md }}
         />
-        <TextField label="Contact name" value={nameText} onChangeText={setContactName} maxLength={40} />
+        <TextField label={t('vacancy.contactName')} value={nameText} onChangeText={setContactName} maxLength={40} />
         <TextField
-          label="Contact phone"
+          label={t('vacancy.contactPhone')}
           value={phoneText}
           onChangeText={setContactPhone}
           keyboardType="phone-pad"
@@ -189,12 +280,12 @@ export function ShareVacancyScreen({ route, uid }: Props) {
         />
 
         <ThemedText variant="label" style={styles.groupLabel}>
-          Photos (optional)
+          {t('vacancy.photos')}
         </ThemedText>
         <PhotoPicker photos={photos} onChange={setPhotos} />
 
         <ThemedText variant="label" style={styles.groupLabel}>
-          Preview
+          {t('vacancy.preview')}
         </ThemedText>
         <Card>
           <ThemedText variant="body">
@@ -207,9 +298,97 @@ export function ShareVacancyScreen({ route, uid }: Props) {
             {error}
           </ThemedText>
         ) : null}
-        <View style={{ marginTop: theme.spacing.lg, marginBottom: theme.spacing.lg }}>
-          <ThemedButton title="Share vacancy" onPress={handleShare} />
+        <View style={{ marginTop: theme.spacing.lg }}>
+          <ThemedButton title={t('vacancy.shareTitle')} onPress={handleShare} />
+          <ThemedText variant="muted" style={{ marginTop: theme.spacing.xs }}>
+            {t('vacancy.shareCopied')}
+          </ThemedText>
         </View>
+
+        {/* Public listing: the same details, in the app's "Find a home" tab. */}
+        <ThemedText variant="subtitle" style={{ marginTop: theme.spacing.xl, marginBottom: theme.spacing.sm }}>
+          {t('vacancy.findHome')}
+        </ThemedText>
+        <Card style={{ marginBottom: theme.spacing.lg }}>
+          <ThemedText variant="muted" style={{ marginBottom: theme.spacing.sm }}>
+            {listed
+              ? t('vacancy.listedUntil', { date: formatCalendarDate(listed.expiresOn) })
+              : t('vacancy.listHint')}
+          </ThemedText>
+          {listed && listed.reportedBy.length > 0 ? (
+            <ThemedText variant="error" style={{ marginBottom: theme.spacing.sm }}>
+              {listed.reportedBy.length >= REPORT_HIDE_AT
+                ? t('vacancy.hidden', { n: listed.reportedBy.length })
+                : listed.reportedBy.length === 1
+                  ? t('vacancy.reportedOne')
+                  : t('vacancy.reportedMany', { n: listed.reportedBy.length })}
+            </ThemedText>
+          ) : null}
+          <View style={[styles.switchRow, { marginBottom: theme.spacing.sm }]}>
+            <View style={styles.switchText}>
+              <ThemedText variant="body">{t('vacancy.showAddress')}</ThemedText>
+              <ThemedText variant="muted">
+                {showAddress && property ? property.addressLine : t('vacancy.addressOff')}
+              </ThemedText>
+            </View>
+            <Switch
+              value={showAddress}
+              onValueChange={setShowAddress}
+              accessibilityLabel={t('vacancy.showAddress')}
+              trackColor={{ true: theme.colors.primary, false: theme.colors.border }}
+            />
+          </View>
+          <View style={[styles.switchRow, { marginBottom: theme.spacing.sm }]}>
+            <View style={styles.switchText}>
+              <ThemedText variant="body">{t('vacancy.shareMap')}</ThemedText>
+              <ThemedText variant="muted">{shareMap ? t('vacancy.mapHint') : t('vacancy.shareMapOff')}</ThemedText>
+            </View>
+            <Switch
+              value={shareMap}
+              onValueChange={setShareMap}
+              accessibilityLabel={t('vacancy.shareMap')}
+              trackColor={{ true: theme.colors.primary, false: theme.colors.border }}
+            />
+          </View>
+          {shareMap ? (
+            <>
+              <TextField
+                label={t('vacancy.mapLink')}
+                value={mapLink}
+                onChangeText={setMapLink}
+                placeholder="https://maps.app.goo.gl/…"
+                autoCapitalize="none"
+                keyboardType="url"
+                maxLength={300}
+              />
+              {mapLink.trim() && !mapOk ? (
+                <ThemedText variant="error" style={{ marginBottom: theme.spacing.sm }}>
+                  {t('vacancy.mapLinkInvalid')}
+                </ThemedText>
+              ) : null}
+            </>
+          ) : null}
+          {listingError ? (
+            <ThemedText variant="error" style={{ marginBottom: theme.spacing.sm }}>
+              {listingError}
+            </ThemedText>
+          ) : null}
+          <ThemedButton
+            title={listingBusy ? t('common.saving') : listed ? t('vacancy.update') : t('vacancy.list')}
+            onPress={handleList}
+            disabled={!canList}
+          />
+          {!listingRent ? (
+            <ThemedText variant="muted" style={{ marginTop: theme.spacing.xs }}>
+              {t('vacancy.needRent')}
+            </ThemedText>
+          ) : null}
+          {listing ? (
+            <View style={{ marginTop: theme.spacing.sm }}>
+              <ThemedButton title={t('vacancy.removeListing')} variant="secondary" onPress={handleUnlist} disabled={listingBusy} />
+            </View>
+          ) : null}
+        </Card>
       </KeyboardAwareScrollView>
     </Screen>
   );
@@ -217,4 +396,6 @@ export function ShareVacancyScreen({ route, uid }: Props) {
 
 const styles = StyleSheet.create({
   groupLabel: { marginTop: 16, marginBottom: 6 },
+  switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  switchText: { flex: 1 },
 });

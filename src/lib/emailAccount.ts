@@ -1,3 +1,4 @@
+import { currentT as t } from '@i18n';
 import {
   EmailAuthProvider,
   linkWithCredential,
@@ -30,7 +31,7 @@ export function isValidEmail(raw: string): boolean {
 /** Attaches email + password to the signed-in (anonymous) account, keeping its uid. */
 export async function attachEmailToCurrentAccount(email: string, password: string): Promise<void> {
   const user = authInstance().currentUser;
-  if (!user) throw new Error('Not signed in.');
+  if (!user) throw new Error(t('common.notSignedIn'));
   await linkWithCredential(user, EmailAuthProvider.credential(normalizeEmail(email), password));
 }
 

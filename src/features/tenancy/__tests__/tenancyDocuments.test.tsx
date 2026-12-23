@@ -126,12 +126,12 @@ describe('TenancyDocumentsCard', () => {
   const createdAt = { toDate: () => new Date('2026-12-01T10:00:00Z'), seconds: 0, nanoseconds: 0 } as unknown as Timestamp;
   const aadhaar = { id: 'd1', ownerId: 'owner1', tenancyId: 't1', label: 'Aadhaar', mimeType: 'image/jpeg', sizeBytes: 250_000, createdAt };
 
-  function render(): ReactTestRenderer {
+  function render({ readOnly = false }: { readOnly?: boolean } = {}): ReactTestRenderer {
     let r!: ReactTestRenderer;
     act(() => {
       r = create(
         <TestProviders>
-          <TenancyDocumentsCard tenancyId="t1" ownerId="owner1" />
+          <TenancyDocumentsCard tenancyId="t1" ownerId="owner1" readOnly={readOnly} />
         </TestProviders>,
       );
     });
@@ -186,5 +186,28 @@ describe('TenancyDocumentsCard', () => {
     expect(RNShare.open).toHaveBeenCalledWith(
       expect.objectContaining({ url: 'data:image/jpeg;base64,QUJD', type: 'image/jpeg', filename: 'Aadhaar' }),
     );
+  });
+
+  describe('read-only, for the tenant (DECISIONS #28)', () => {
+    it('lists and opens documents, but offers no add, delete or long-press', async () => {
+      installFakeFirestore({ tenancyDocuments: [aadhaar] });
+      jest.mocked(getDoc).mockResolvedValueOnce({ exists: () => true, data: () => ({ data: 'QUJD' }) } as never);
+      const r = render({ readOnly: true });
+      expect(texts(r)).toContain('Added by your owner');
+      expect(r.root.findAllByProps({ accessibilityLabel: 'Add document' })).toHaveLength(0);
+      const row = r.root.findByProps({ accessibilityLabel: 'Open Aadhaar' });
+      expect(row.props.onLongPress).toBeUndefined();
+
+      await act(async () => row.props.onPress());
+      expect(r.root.findByType(ZoomableImageViewer).props.visible).toBe(true);
+      expect(button(r, 'Download / Share')).toBeDefined();
+      expect(button(r, 'Delete')).toBeUndefined();
+    });
+
+    it("says so when the owner hasn't added any", () => {
+      installFakeFirestore({ tenancyDocuments: [] });
+      const r = render({ readOnly: true });
+      expect(texts(r)).toContain("Your owner hasn't added any documents yet.");
+    });
   });
 });

@@ -216,7 +216,19 @@ describe('LedgerScreen', () => {
       ],
     });
     const renderer = renderLedger('t1');
-    expect(allText(renderer)).toContain('Credit (unapplied)');
+    expect(allText(renderer)).toContain('Paid ahead');
+  });
+
+  it('an advance paid before any month was due pays the month, and says so', () => {
+    installFakeFirestore({
+      tenancies: [fakeTenancy()],
+      rentPeriods: [fakeRentPeriod()],
+      rentPayments: [fakePayment({ amountPaise: 1_000_000, paidOn: '2026-03-01', allocations: [] })],
+    });
+    const renderer = renderLedger('t1');
+    expect(badgeLabels(renderer)).toContain('Partial');
+    expect(allText(renderer)).toContain('₹10,000 from advance (paid 1 Mar 2026)');
+    expect(allText(renderer)).not.toContain('Paid ahead');
   });
 
   it('summarizes a period paid partly cash and partly UPI', () => {
@@ -272,7 +284,7 @@ describe('LedgerScreen', () => {
     expect(allText(renderer)).not.toContain('UPI + Cash');
   });
 
-  it('exports history as a real, openable CSV file through the share sheet', () => {
+  it('exports history as an Excel file through the share sheet', () => {
     installFakeFirestore({ tenancies: [fakeTenancy()], rentPeriods: [fakeRentPeriod()], rentPayments: [] });
     const renderer = renderLedger('t1');
     const exportButton = renderer.root.findAllByProps({ title: 'Export history' })[0];
@@ -282,9 +294,9 @@ describe('LedgerScreen', () => {
     });
     expect(RNShare.open).toHaveBeenCalledWith(
       expect.objectContaining({
-        type: 'text/csv',
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         filename: expect.stringContaining('rent-history'),
-        url: expect.stringContaining('data:text/csv;base64,'),
+        url: expect.stringContaining('data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,'),
       }),
     );
   });

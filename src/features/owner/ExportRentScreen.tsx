@@ -13,6 +13,7 @@ import { KeyboardAwareScrollView } from '@ui/components/KeyboardAwareScrollView'
 import { Screen } from '@ui/components/Screen';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
+import { useT, type StringKey } from '@i18n';
 
 interface Props {
   uid: string;
@@ -26,6 +27,14 @@ function financialYear(d: CalendarDate, offset = 0): [CalendarDate, CalendarDate
   const startYear = (Number(d.slice(5, 7)) >= 4 ? y : y - 1) + offset;
   return [calendarDate(`${startYear}-04-01`), calendarDate(`${startYear + 1}-03-31`)];
 }
+
+/** quickRanges' labels stay English (tests, keys); shown translated. */
+const QUICK_RANGE_KEY: Record<string, StringKey> = {
+  'This month': 'common.thisMonth',
+  'Last month': 'export.lastMonth',
+  'This FY': 'export.thisFy',
+  'Last FY': 'export.lastFy',
+};
 
 export function quickRanges(today: CalendarDate): ReadonlyArray<{ label: string; range: [CalendarDate, CalendarDate] }> {
   const thisMonth = toPeriodKey(today);
@@ -45,6 +54,7 @@ export function quickRanges(today: CalendarDate): ReadonlyArray<{ label: string;
  */
 export function ExportRentScreen({ uid }: Props) {
   const theme = useTheme();
+  const t = useT();
   const ownerId = useMemo(() => asUserId(uid), [uid]);
   const today = todayIST();
 
@@ -63,7 +73,7 @@ export function ExportRentScreen({ uid }: Props) {
   const loading = [tenancies, periods, payments, units, properties].some(c => c.loading);
   const [from, to] = range;
   const datesValid = DATE_RE.test(from) && DATE_RE.test(to);
-  const rangeError = datesValid && from > to ? '"From" must be on or before "To".' : null;
+  const rangeError = datesValid && from > to ? t('export.rangeError') : null;
   const canExport = datesValid && !rangeError && !loading && !exporting;
 
   function pickRange(next: [CalendarDate, CalendarDate]) {
@@ -87,10 +97,10 @@ export function ExportRentScreen({ uid }: Props) {
         periods: periods.data,
         payments: payments.data,
       });
-      await shareXlsx({ sheets, filename: `UnitHub-rent-${from}-to-${to}`, title: 'Rent report' });
+      await shareXlsx({ sheets, filename: `UnitHub-rent-${from}-to-${to}`, title: t('export.shareTitle') });
     } catch (err) {
       reportError(err, 'excel export');
-      setError(err instanceof Error ? err.message : 'Could not create the Excel file. Try again.');
+      setError(err instanceof Error ? err.message : t('export.error'));
     } finally {
       setExporting(false);
     }
@@ -100,7 +110,7 @@ export function ExportRentScreen({ uid }: Props) {
     <Screen>
       <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <ThemedText variant="muted" style={{ marginBottom: theme.spacing.md }}>
-          Download an Excel file with every tenant's rent, payments and pending dues between two dates.
+          {t('export.intro')}
         </ThemedText>
 
         <View style={[styles.chips, { gap: theme.spacing.xs, marginBottom: theme.spacing.md }]}>
@@ -121,15 +131,15 @@ export function ExportRentScreen({ uid }: Props) {
                 ]}
               >
                 <ThemedText variant="label" style={{ color: selected ? theme.colors.onPrimary : theme.colors.text }}>
-                  {q.label}
+                  {t(QUICK_RANGE_KEY[q.label] ?? 'common.thisMonth')}
                 </ThemedText>
               </Pressable>
             );
           })}
         </View>
 
-        <DateField key={`from-${rangeVersion}`} label="From" value={from} onChangeText={v => setRange([v, to])} />
-        <DateField key={`to-${rangeVersion}`} label="To" value={to} onChangeText={v => setRange([from, v])} />
+        <DateField key={`from-${rangeVersion}`} label={t('export.from')} value={from} onChangeText={v => setRange([v, to])} />
+        <DateField key={`to-${rangeVersion}`} label={t('export.to')} value={to} onChangeText={v => setRange([from, v])} />
 
         {rangeError || error ? (
           <ThemedText variant="error" style={{ marginBottom: theme.spacing.md }}>
@@ -138,7 +148,7 @@ export function ExportRentScreen({ uid }: Props) {
         ) : null}
 
         <ThemedButton
-          title={exporting ? 'Preparing…' : loading ? 'Loading your data…' : 'Download Excel'}
+          title={exporting ? t('export.preparing') : loading ? t('export.loadingData') : t('rentList.downloadExcel')}
           onPress={handleExport}
           disabled={!canExport}
         />

@@ -4,7 +4,7 @@ import { updateDoc } from '@react-native-firebase/firestore';
 import { asUserId, type FloorId } from '@domain/ids';
 import { todayIST, periodKeyLabel } from '@domain/dates';
 import { collectingPeriodKey } from '@domain/rent/collection';
-import { formatINR, sub, sum, floorZero, ZERO, type Paise } from '@domain/money';
+import { formatMoney, sub, sum, floorZero, ZERO, type Paise } from '@domain/money';
 import { activeTenancyForUnit } from '@domain/occupancy';
 import { computeLedger } from '@domain/rent/ledger';
 import { rentDueSoon } from '@domain/rent/reminders';
@@ -25,7 +25,6 @@ import { useDoc } from '@data/hooks/useDoc';
 import { useRentCollection } from '@data/hooks/useRentCollection';
 import { useRemindersEnabled } from '@lib/reminders';
 import { CenteredMessage } from '@navigation/CenteredMessage';
-import { greeting } from '@ui/greeting';
 import { useTheme } from '@ui/ThemeProvider';
 import { Badge } from '@ui/components/Badge';
 import { EmptyState } from '@ui/components/EmptyState';
@@ -42,6 +41,7 @@ import { ScreenScrollView } from '@ui/components/ScreenScrollView';
 import { FloorsAccordion } from '@features/units/FloorListScreen';
 import { AgreementsCard } from './AgreementsCard';
 import { RentDueCard } from './RentDueCard';
+import { useT, greetingKey } from '@i18n';
 
 // Loose on purpose, same precedent as FloorListScreen.tsx's UnitsNav: this
 // screen crosses into two sibling tabs ("Add Rent" → the Rent tab,
@@ -63,6 +63,7 @@ type DashboardNav = {
     (screen: 'AddExpense'): void;
     (screen: 'Rent'): void;
     (screen: 'Expenses', params: { screen: 'AddExpense' }): void;
+    (screen: 'Notices', params: { propertyId: string }): void;
   };
 };
 
@@ -115,6 +116,7 @@ function PropertyChip({
  */
 export function OwnerHomeScreen({ navigation, uid }: Props) {
   const theme = useTheme();
+  const t = useT();
   const ownerId = useMemo(() => asUserId(uid), [uid]);
 
   const {
@@ -161,10 +163,10 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
   const fromCache = propertiesCached || tenanciesCached;
 
   if (loading && properties.length === 0 && tenancies.length === 0) {
-    return <CenteredMessage text="Loading your dashboard…" />;
+    return <CenteredMessage text={t('ownerHome.loading')} />;
   }
   if (error) {
-    return <CenteredMessage text={`Couldn't load your dashboard: ${error.message}`} />;
+    return <CenteredMessage text={t('ownerHome.loadError', { error: error.message })} />;
   }
 
   // Active only (archived ones are hidden, never deleted — see
@@ -177,10 +179,10 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
 
   if (activeProperties.length === 0) {
     return (
-      <Screen>
+      <Screen topInset>
         <OfflineBanner visible={fromCache} />
-        <EmptyState title="No properties yet" message="Add your first property to start organizing floors and units." />
-        <QuickActionTile label="+ Add property" onPress={() => navigation.navigate('AddProperty')} />
+        <EmptyState title={t('ownerHome.noProperties')} message={t('ownerHome.noPropertiesHint')} />
+        <QuickActionTile label={t('ownerHome.addProperty')} onPress={() => navigation.navigate('AddProperty')} />
       </Screen>
     );
   }
@@ -188,7 +190,7 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
   // Defaults to the first (oldest) property until the owner taps another chip.
   const selectedProperty = activeProperties.find(p => p.id === selectedPropertyId) ?? activeProperties[0];
   if (!selectedProperty) {
-    return <CenteredMessage text="Couldn't load your property." />;
+    return <CenteredMessage text={t('ownerHome.propertyError')} />;
   }
 
   function selectProperty(propertyId: string) {
@@ -201,12 +203,12 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
 
   function confirmRemoveProperty(property: PropertyDoc) {
     Alert.alert(
-      'Remove this property?',
-      `"${property.name}" will be hidden from your dashboard. Its floors, units and tenancy history are kept, not deleted.`,
+      t('ownerHome.removeTitle'),
+      t('ownerHome.removeBody', { name: property.name }),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Remove',
+          text: t('common.remove'),
           style: 'destructive',
           onPress: () => {
             updateDoc(propertyDocRef(property.id), { status: 'archived' }).catch(() => {});
@@ -247,7 +249,7 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
   // tenancyId, not propertyId/unitId, so the link is tenancy → unit →
   // propertyId via the owner-wide `units`/`tenancies` already fetched above.
   const propertyTenancyIds = new Set(
-    tenancies.filter(t => units.find(u => u.id === t.unitId)?.propertyId === selectedProperty.id).map(t => t.id),
+    tenancies.filter(tn => units.find(u => u.id === tn.unitId)?.propertyId === selectedProperty.id).map(tn => tn.id),
   );
   const thisMonthKey = collectingPeriodKey(todayIST(), rentCollection);
   const thisMonthPeriods = periods.filter(p => p.key === thisMonthKey && propertyTenancyIds.has(p.tenancyId));
@@ -257,7 +259,7 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
   const expectedPaise = sum(thisMonthRows.map(r => r.period.expectedPaise));
   const paidPaise = sum(thisMonthRows.map(r => r.paidPaise));
   const pendingPaise = floorZero(sub(expectedPaise, paidPaise));
-  const statValue = (amount: Paise) => (periodsLoading ? '—' : formatINR(amount));
+  const statValue = (amount: Paise) => (periodsLoading ? '—' : formatMoney(amount));
   // Same "show a placeholder, not a confident zero" treatment as
   // statValue above — units' own listener can still be resolving its
   // first snapshot even after properties/tenancies (the screen's actual
@@ -277,7 +279,7 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
   const rentDues =
     remindersOn && !periodsLoading && !paymentsLoading
       ? rentDueSoon(
-          tenancies.filter(t => propertyTenancyIds.has(t.id)),
+          tenancies.filter(tn => propertyTenancyIds.has(tn.id)),
           periods,
           payments,
           todayIST(),
@@ -288,25 +290,29 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
   const hour = new Date().getHours();
 
   return (
-    <Screen>
+    <Screen topInset>
       <OfflineBanner visible={fromCache} />
 
-      <ScreenScrollView ref={scrollRef} showsVerticalScrollIndicator={false}>
-        <ThemedText variant="subtitle">{`${greeting(hour)} 👋`}</ThemedText>
+      <ScreenScrollView ref={scrollRef} bleedTop={false} showsVerticalScrollIndicator={false}>
+        <ThemedText variant="subtitle">{`${t(greetingKey(hour))} 👋`}</ThemedText>
 
         <View style={styles.propertyHeaderRow}>
-          <View style={{ flex: 1 }}>
+          <View style={styles.propertyHeaderText}>
             <ThemedText variant="title" style={{ marginTop: theme.spacing.xs }}>
               {selectedProperty.name}
             </ThemedText>
             <ThemedText variant="muted" style={{ marginTop: theme.spacing.xs }}>
-              {unitsLoading ? 'Loading units…' : `${activeUnits.length} Unit${activeUnits.length === 1 ? '' : 's'}`}
+              {unitsLoading
+                ? t('ownerHome.loadingUnits')
+                : activeUnits.length === 1
+                  ? t('ownerHome.unitsOne')
+                  : t('ownerHome.unitsMany', { n: activeUnits.length })}
             </ThemedText>
           </View>
           {activeProperties.length === 1 ? (
             <Pressable onPress={() => navigation.navigate('AddProperty')} hitSlop={8}>
               <ThemedText variant="label" style={{ color: theme.colors.primary }}>
-                + Add property
+                {t('ownerHome.addProperty')}
               </ThemedText>
             </Pressable>
           ) : null}
@@ -318,16 +324,16 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
             { gap: theme.spacing.sm, marginTop: theme.spacing.md, marginBottom: theme.spacing.md },
           ]}
         >
-          <StatCard label="Occupied" value={unitStatValue(occupiedCount)} tone="success" />
+          <StatCard label={t('ownerHome.occupied')} value={unitStatValue(occupiedCount)} tone="success" />
           <StatCard
-            label="Vacant"
+            label={t('ownerHome.vacant')}
             value={unitStatValue(vacantCount)}
             tone={!unitsLoading && vacantCount > 0 ? 'warning' : 'default'}
           />
-          <StatCard label="Rent pending" value={statValue(pendingPaise)} tone={pendingPaise > ZERO ? 'danger' : 'default'} />
+          <StatCard label={t('ownerHome.rentPending')} value={statValue(pendingPaise)} tone={pendingPaise > ZERO ? 'danger' : 'default'} />
         </View>
 
-        <ThemedText variant="subtitle">{periodKeyLabel(thisMonthKey)} Rent</ThemedText>
+        <ThemedText variant="subtitle">{t('ownerHome.monthRent', { month: periodKeyLabel(thisMonthKey) })}</ThemedText>
         <View style={[styles.monthRow, { marginTop: theme.spacing.xs, marginBottom: theme.spacing.xs }]}>
           <ThemedText variant="body">{statValue(paidPaise)}</ThemedText>
           <ThemedText variant="muted">{` / ${statValue(expectedPaise)}`}</ThemedText>
@@ -346,19 +352,28 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
         <AgreementsCard tenancies={tenancies} onOpen={tenancyId => navigation.navigate('EditTenant', { tenancyId })} />
 
         <ThemedText variant="subtitle" style={{ marginTop: theme.spacing.lg, marginBottom: theme.spacing.sm }}>
-          Quick actions
+          {t('ownerHome.quickActions')}
         </ThemedText>
         <View style={{ gap: theme.spacing.sm, marginBottom: theme.spacing.lg }}>
           <View style={[styles.quickRow, { gap: theme.spacing.sm }]}>
             {/* The Rent tab only exists once there's a tenancy (OwnerTabs). */}
             {tenancies.length > 0 ? (
               <View style={styles.quickCol}>
-                <QuickActionTile label="+ Add Rent" onPress={() => navigation.navigate('Rent')} />
+                <QuickActionTile label={t('ownerHome.addRent')} onPress={() => navigation.navigate('Rent')} />
               </View>
             ) : null}
             <View style={styles.quickCol}>
-              <QuickActionTile label="+ Add Repair" onPress={() => navigation.navigate('AddExpense')} />
+              <QuickActionTile label={t('ownerHome.addRepair')} onPress={() => navigation.navigate('AddExpense')} />
             </View>
+            {/* Only with someone to send to: a tenancy in this property. */}
+            {propertyTenancyIds.size > 0 ? (
+              <View style={styles.quickCol}>
+                <QuickActionTile
+                  label={t('ownerHome.postNotice')}
+                  onPress={() => navigation.navigate('Notices', { propertyId: selectedProperty.id })}
+                />
+              </View>
+            ) : null}
           </View>
           <View style={[styles.quickRow, { gap: theme.spacing.sm }]}>
             <View style={styles.quickCol}>
@@ -371,11 +386,11 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
                 // practice. Same action as "List Vacancy" below now; both
                 // stay as separate tiles since they read differently
                 // (coming here to add a tenant vs. to see what's vacant).
-                <QuickActionTile label="+ Add Tenant" onPress={revealVacantUnits} />
+                <QuickActionTile label={t('ownerHome.addTenant')} onPress={revealVacantUnits} />
               ) : null}
             </View>
             <View style={styles.quickCol}>
-              <QuickActionTile label="List Vacancy" onPress={revealVacantUnits} />
+              <QuickActionTile label={t('ownerHome.listVacancy')} onPress={revealVacantUnits} />
             </View>
           </View>
         </View>
@@ -397,13 +412,13 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
                     onLongPress={() => confirmRemoveProperty(p)}
                   />
                 ))}
-                <PropertyChip label="+ Add new property" selected={false} onPress={() => navigation.navigate('AddProperty')} />
+                <PropertyChip label={t('ownerHome.addNewProperty')} selected={false} onPress={() => navigation.navigate('AddProperty')} />
               </View>
             </ScrollView>
           ) : null}
 
           <ThemedText variant="subtitle" style={{ marginBottom: theme.spacing.sm }}>
-            Units
+            {t('ownerHome.units')}
           </ThemedText>
 
           <FloorsAccordion
@@ -418,7 +433,7 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
         {openRepairs.length > 0 ? (
           <>
             <ThemedText variant="subtitle" style={{ marginTop: theme.spacing.lg, marginBottom: theme.spacing.sm }}>
-              Open issues
+              {t('ownerHome.openIssues')}
             </ThemedText>
             {openRepairs.map(r => {
               const label = unitLabel(r.unitId);
@@ -426,11 +441,11 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
                 <ListRow
                   key={r.id}
                   title={r.title}
-                  {...(label ? { subtitle: `Unit ${label}` } : {})}
+                  {...(label ? { subtitle: t('unit.label', { unit: label }) } : {})}
                   {...(r.photoUrls[0]
                     ? { leading: <PhotoThumbnail uri={r.photoUrls[0]} onPress={() => setViewerRepair(r)} /> }
                     : {})}
-                  trailing={<Badge label="Open" tone="warning" />}
+                  trailing={<Badge label={t('common.open')} tone="warning" />}
                   onPress={() => navigation.navigate('RepairDetail', { repairId: r.id })}
                 />
               );
@@ -450,6 +465,7 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
 }
 
 const styles = StyleSheet.create({
+  propertyHeaderText: { flex: 1 },
   propertyHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
   statRow: { flexDirection: 'row' },
   monthRow: { flexDirection: 'row', alignItems: 'baseline' },

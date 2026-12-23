@@ -21,8 +21,9 @@ import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
 import { ZoomableImageViewer } from '@ui/components/ZoomableImageViewer';
+import { useT, englishT, type StringKey } from '@i18n';
 
-const LABEL_SUGGESTIONS = ['Aadhaar', 'PAN card', 'Rental agreement', 'Photo', 'Police verification'];
+const LABEL_SUGGESTIONS = ['docs.aadhaar', 'docs.pan', 'docs.agreement', 'docs.photo', 'docs.police'] as const satisfies readonly StringKey[];
 
 function formatSize(bytes: number): string {
   return bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -31,7 +32,7 @@ function formatSize(bytes: number): string {
 function addedOn(d: TenancyDocumentDoc): string {
   // createdAt is a pending serverTimestamp (null-ish) for a moment after upload.
   const ts = d.createdAt as unknown as { toDate?: () => Date } | null;
-  return ts?.toDate ? formatCalendarDate(toCalendarDateIST(ts.toDate())) : 'Just now';
+  return ts?.toDate ? formatCalendarDate(toCalendarDateIST(ts.toDate())) : englishT('docs.justNow');
 }
 
 interface Opened {
@@ -40,14 +41,24 @@ interface Opened {
 }
 
 /**
- * Owner-only "Documents" section of a tenancy's ledger (DECISIONS #22):
- * photos of the tenant's ID, agreement etc., compressed and kept in
- * Firestore. Tap to preview (pinch-zoom), share or save via the share
- * sheet, or delete. They're all deleted when the tenant moves out, so the
- * card is only shown for an active tenancy.
+ * "Documents" section of a tenancy (DECISIONS #22): photos of the tenant's
+ * ID, agreement etc., compressed and kept in Firestore. Tap to preview
+ * (pinch-zoom), share or save via the share sheet. The owner adds and
+ * deletes them on the ledger; the linked tenant sees the same list
+ * `readOnly` (DECISIONS #28). They're all deleted when the tenant moves
+ * out, so the card is only shown for an active tenancy.
  */
-export function TenancyDocumentsCard({ tenancyId, ownerId }: { tenancyId: string; ownerId: string }) {
+export function TenancyDocumentsCard({
+  tenancyId,
+  ownerId,
+  readOnly = false,
+}: {
+  tenancyId: string;
+  ownerId: string;
+  readOnly?: boolean;
+}) {
   const theme = useTheme();
+  const t = useT();
   const { data: docs, loading } = useCollection(
     useMemo(() => tenancyDocumentsByTenancy(asTenancyId(tenancyId), asUserId(ownerId)), [tenancyId, ownerId]),
   );
@@ -61,6 +72,7 @@ export function TenancyDocumentsCard({ tenancyId, ownerId }: { tenancyId: string
   const [opened, setOpened] = useState<Opened | null>(null);
 
   const full = docs.length >= MAX_DOCUMENTS_PER_TENANCY;
+  const canEdit = !readOnly;
 
   async function pick(source: 'camera' | 'gallery') {
     setError(null);
@@ -71,23 +83,23 @@ export function TenancyDocumentsCard({ tenancyId, ownerId }: { tenancyId: string
         setLabel('');
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not get the photo.');
+      setError(e instanceof Error ? e.message : t('docs.photoError'));
     }
   }
 
   function handleAdd() {
     if (full) return;
-    Alert.alert('Add a document', 'For a PDF or a multi-page document, add a photo of each page.', [
-      { text: 'Camera', onPress: () => pick('camera') },
-      { text: 'Choose from gallery', onPress: () => pick('gallery') },
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(t('docs.addTitle'), t('docs.addBody'), [
+      { text: t('docs.camera'), onPress: () => pick('camera') },
+      { text: t('docs.gallery'), onPress: () => pick('gallery') },
+      { text: t('common.cancel'), style: 'cancel' },
     ]);
   }
 
   async function handleSave() {
     if (!picked) return;
     if (!label.trim()) {
-      setError('Give the document a name.');
+      setError(t('docs.needName'));
       return;
     }
     setSaving(true);
@@ -97,7 +109,7 @@ export function TenancyDocumentsCard({ tenancyId, ownerId }: { tenancyId: string
       setPicked(null);
       setLabel('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save the document.');
+      setError(e instanceof Error ? e.message : t('docs.saveError'));
     } finally {
       setSaving(false);
     }
@@ -108,24 +120,24 @@ export function TenancyDocumentsCard({ tenancyId, ownerId }: { tenancyId: string
     setError(null);
     try {
       const base64 = await loadTenancyDocumentData(d.id);
-      if (!base64) setError('This document could not be loaded.');
+      if (!base64) setError(t('docs.loadError'));
       else setOpened({ doc: d, base64 });
     } catch {
-      setError('This document could not be loaded. Check your connection.');
+      setError(t('docs.loadErrorNet'));
     } finally {
       setOpeningId(null);
     }
   }
 
   function handleDelete(d: TenancyDocumentDoc) {
-    Alert.alert('Delete this document?', d.label, [
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(t('docs.deleteTitle'), d.label, [
+      { text: t('common.cancel'), style: 'cancel' },
       {
-        text: 'Delete',
+        text: t('common.delete'),
         style: 'destructive',
         onPress: () => {
           setOpened(null);
-          deleteTenancyDocument(d.id).catch(() => setError('Could not delete the document.'));
+          deleteTenancyDocument(d.id).catch(() => setError(t('docs.deleteError')));
         },
       },
     ]);
@@ -134,51 +146,57 @@ export function TenancyDocumentsCard({ tenancyId, ownerId }: { tenancyId: string
   return (
     <Card style={{ marginTop: theme.spacing.md }}>
       <View style={styles.header}>
-        <ThemedText variant="subtitle">Documents</ThemedText>
-        {!picked && !full ? (
-          <Pressable onPress={handleAdd} hitSlop={12} accessibilityRole="button" accessibilityLabel="Add document">
+        <ThemedText variant="subtitle">{t('docs.title')}</ThemedText>
+        {canEdit && !picked && !full ? (
+          <Pressable onPress={handleAdd} hitSlop={12} accessibilityRole="button" accessibilityLabel={t('docs.addA11y')}>
             <View style={styles.headerAction}>
               <Icon name="add" size={20} color={theme.colors.primary} />
               <ThemedText variant="label" style={{ color: theme.colors.primary }}>
-                Add
+                {t('common.add')}
               </ThemedText>
             </View>
           </Pressable>
         ) : null}
       </View>
       <ThemedText variant="muted" style={{ marginTop: theme.spacing.xs }}>
-        ID proof, agreement and other papers. Deleted automatically when the tenant moves out.
+        {t(readOnly ? 'docs.tenantHint' : 'docs.hint')}
       </ThemedText>
 
       {picked ? (
         <View style={{ marginTop: theme.spacing.md, gap: theme.spacing.sm }}>
-          <ThemedText variant="body">{`Photo ready (${formatSize(picked.sizeBytes)}). What is it?`}</ThemedText>
+          <ThemedText variant="body">{t('docs.photoReady', { size: formatSize(picked.sizeBytes) })}</ThemedText>
           <View style={[styles.chips, { gap: theme.spacing.xs }]}>
             {LABEL_SUGGESTIONS.map(s => (
               <Pressable
                 key={s}
-                onPress={() => setLabel(s)}
+                onPress={() => setLabel(t(s))}
                 style={[
                   styles.chip,
                   {
-                    borderColor: label === s ? theme.colors.primary : theme.colors.border,
+                    borderColor: label === t(s) ? theme.colors.primary : theme.colors.border,
                     paddingHorizontal: theme.spacing.sm,
                   },
                 ]}
               >
-                <ThemedText variant="label" style={{ color: label === s ? theme.colors.primary : theme.colors.text }}>
-                  {s}
+                <ThemedText variant="label" style={{ color: label === t(s) ? theme.colors.primary : theme.colors.text }}>
+                  {t(s)}
                 </ThemedText>
               </Pressable>
             ))}
           </View>
-          <TextField label="Document name" value={label} onChangeText={setLabel} placeholder="e.g. Aadhaar (front)" maxLength={60} />
+          <TextField
+            label={t('docs.name')}
+            value={label}
+            onChangeText={setLabel}
+            placeholder={t('docs.namePlaceholder')}
+            maxLength={60}
+          />
           <View style={[styles.row, { gap: theme.spacing.sm }]}>
             <View style={styles.col}>
-              <ThemedButton title="Cancel" variant="secondary" onPress={() => setPicked(null)} disabled={saving} />
+              <ThemedButton title={t('common.cancel')} variant="secondary" onPress={() => setPicked(null)} disabled={saving} />
             </View>
             <View style={styles.col}>
-              <ThemedButton title={saving ? 'Saving…' : 'Save'} onPress={handleSave} disabled={saving} />
+              <ThemedButton title={saving ? t('common.saving') : t('common.save')} onPress={handleSave} disabled={saving} />
             </View>
           </View>
         </View>
@@ -192,7 +210,7 @@ export function TenancyDocumentsCard({ tenancyId, ownerId }: { tenancyId: string
 
       {loading ? null : sorted.length === 0 && !picked ? (
         <ThemedText variant="muted" style={{ marginTop: theme.spacing.md }}>
-          No documents yet.
+          {t(readOnly ? 'docs.noneShared' : 'docs.none')}
         </ThemedText>
       ) : (
         <View style={{ marginTop: theme.spacing.sm }}>
@@ -200,9 +218,9 @@ export function TenancyDocumentsCard({ tenancyId, ownerId }: { tenancyId: string
             <Pressable
               key={d.id}
               onPress={() => handleOpen(d)}
-              onLongPress={() => handleDelete(d)}
+              {...(canEdit ? { onLongPress: () => handleDelete(d) } : {})}
               accessibilityRole="button"
-              accessibilityLabel={`Open ${d.label}`}
+              accessibilityLabel={t('docs.open', { label: d.label })}
               style={[styles.docRow, { borderColor: theme.colors.border, paddingVertical: theme.spacing.sm }]}
             >
               <View style={styles.col}>
@@ -212,9 +230,9 @@ export function TenancyDocumentsCard({ tenancyId, ownerId }: { tenancyId: string
               {openingId === d.id ? <ActivityIndicator color={theme.colors.primary} /> : null}
             </Pressable>
           ))}
-          {full ? (
+          {canEdit && full ? (
             <ThemedText variant="muted" style={{ marginTop: theme.spacing.sm }}>
-              {`Limit of ${MAX_DOCUMENTS_PER_TENANCY} documents reached — delete one to add another.`}
+              {t('docs.limit', { n: MAX_DOCUMENTS_PER_TENANCY })}
             </ThemedText>
           ) : null}
         </View>
@@ -231,13 +249,15 @@ export function TenancyDocumentsCard({ tenancyId, ownerId }: { tenancyId: string
             <View style={[styles.row, { gap: theme.spacing.sm }]}>
               <View style={styles.col}>
                 <ThemedButton
-                  title="Download / Share"
+                  title={t('docs.downloadShare')}
                   onPress={() => shareTenancyDocument(opened.doc.label, opened.base64).catch(() => {})}
                 />
               </View>
-              <View style={styles.col}>
-                <ThemedButton title="Delete" variant="danger" onPress={() => handleDelete(opened.doc)} />
-              </View>
+              {canEdit ? (
+                <View style={styles.col}>
+                  <ThemedButton title={t('common.delete')} variant="danger" onPress={() => handleDelete(opened.doc)} />
+                </View>
+              ) : null}
             </View>
           ) : null
         }

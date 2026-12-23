@@ -11,10 +11,9 @@ import {
   type CalendarDate,
   type PeriodKey,
 } from '@domain/dates';
-import { formatINR, sum } from '@domain/money';
+import { formatMoney, sum } from '@domain/money';
 import {
   PERSONAL_EXPENSE_CATEGORIES,
-  PERSONAL_EXPENSE_CATEGORY_LABEL,
   type PersonalExpenseCategory,
 } from '@data/schemas/personalExpense';
 import { personalExpensesByTenant } from '@data/refs';
@@ -32,16 +31,22 @@ import { StatCard } from '@ui/components/StatCard';
 import { ThemedText } from '@ui/components/ThemedText';
 import { ScreenScrollView } from '@ui/components/ScreenScrollView';
 import { BudgetCard } from './BudgetCard';
+import { useT, type StringKey } from '@i18n';
 
 type Props = NativeStackScreenProps<TenantExpensesStackParamList, 'ExpenseList'> & {
   uid: string;
 };
 
 type RangeFilter = 'month' | 'last3' | 'all';
-const RANGE_LABEL: Record<RangeFilter, string> = {
-  month: 'This month',
-  last3: 'Last 3 months',
-  all: 'All time',
+const RANGE_LABEL: Record<RangeFilter, StringKey> = {
+  month: 'common.thisMonth',
+  last3: 'common.last3Months',
+  all: 'common.allTime',
+};
+const RANGE_SPENT: Record<RangeFilter, StringKey> = {
+  month: 'expenses.spentMonth',
+  last3: 'expenses.spentLast3',
+  all: 'expenses.spentAll',
 };
 
 function inRange(date: CalendarDate, range: RangeFilter, todayKey: PeriodKey): boolean {
@@ -81,6 +86,7 @@ function Chip({ label, selected, onPress }: { label: string; selected: boolean; 
  */
 export function PersonalExpenseListScreen({ navigation, uid }: Props) {
   const theme = useTheme();
+  const t = useT();
   const tenantUserId = useMemo(() => asUserId(uid), [uid]);
   const [category, setCategory] = useState<'all' | PersonalExpenseCategory>('all');
   const [range, setRange] = useState<RangeFilter>('month');
@@ -89,10 +95,10 @@ export function PersonalExpenseListScreen({ navigation, uid }: Props) {
   const { data: expenses, loading, error, fromCache } = useCollection(query);
 
   if (loading && expenses.length === 0) {
-    return <CenteredMessage text="Loading expenses…" />;
+    return <CenteredMessage text={t('expenses.loading')} />;
   }
   if (error) {
-    return <CenteredMessage text={`Couldn't load expenses: ${error.message}`} />;
+    return <CenteredMessage text={t('expenses.loadError', { error: error.message })} />;
   }
 
   const todayKey = toPeriodKey(todayIST());
@@ -115,7 +121,7 @@ export function PersonalExpenseListScreen({ navigation, uid }: Props) {
       {/* StatCard uses flex:1 — see ExpenseListScreen.tsx's identical
           comment for why this needs a row wrapper even with one card. */}
       <View style={[styles.statRow, { marginBottom: theme.spacing.md }]}>
-        <StatCard label={`${RANGE_LABEL[range]} spent`} value={formatINR(filteredSpent)} />
+        <StatCard label={t(RANGE_SPENT[range])} value={formatMoney(filteredSpent)} />
       </View>
 
       <ScrollView
@@ -124,11 +130,11 @@ export function PersonalExpenseListScreen({ navigation, uid }: Props) {
         style={[styles.chipScroll, { marginBottom: theme.spacing.sm }]}
       >
         <View style={[styles.chipRow, { gap: theme.spacing.xs }]}>
-          <Chip label="All categories" selected={category === 'all'} onPress={() => setCategory('all')} />
+          <Chip label={t('common.allCategories')} selected={category === 'all'} onPress={() => setCategory('all')} />
           {PERSONAL_EXPENSE_CATEGORIES.map(c => (
             <Chip
               key={c}
-              label={PERSONAL_EXPENSE_CATEGORY_LABEL[c]}
+              label={t(`personalCategory.${c}`)}
               selected={category === c}
               onPress={() => setCategory(c)}
             />
@@ -138,18 +144,18 @@ export function PersonalExpenseListScreen({ navigation, uid }: Props) {
 
       <View style={[styles.chipRow, { gap: theme.spacing.xs, marginBottom: theme.spacing.md }]}>
         {(['month', 'last3', 'all'] as const).map(r => (
-          <Chip key={r} label={RANGE_LABEL[r]} selected={range === r} onPress={() => setRange(r)} />
+          <Chip key={r} label={t(RANGE_LABEL[r])} selected={range === r} onPress={() => setRange(r)} />
         ))}
       </View>
 
-      <QuickActionTile label="Add expense" onPress={() => navigation.navigate('AddExpense')} />
+      <QuickActionTile label={t('expenses.add')} onPress={() => navigation.navigate('AddExpense')} />
 
       <ThemedText variant="subtitle" style={{ marginTop: theme.spacing.lg, marginBottom: theme.spacing.sm }}>
-        History
+        {t('common.history')}
       </ThemedText>
 
       {filtered.length === 0 ? (
-        <EmptyState title="No expenses" message="Expenses matching these filters will show up here." />
+        <EmptyState title={t('expenses.none')} message={t('expenses.noneHint')} />
       ) : (
         <ScreenScrollView bleedTop={false}>
           {filtered.map(e => (
@@ -159,8 +165,8 @@ export function PersonalExpenseListScreen({ navigation, uid }: Props) {
               {...(e.note !== undefined ? { subtitle: e.note } : {})}
               trailing={
                 <View style={[styles.trailingColumn, { gap: theme.spacing.xs }]}>
-                  <ThemedText variant="body">{formatINR(e.amountPaise)}</ThemedText>
-                  <Badge label={PERSONAL_EXPENSE_CATEGORY_LABEL[e.category]} tone="neutral" />
+                  <ThemedText variant="body">{formatMoney(e.amountPaise)}</ThemedText>
+                  <Badge label={t(`personalCategory.${e.category}`)} tone="neutral" />
                 </View>
               }
             />

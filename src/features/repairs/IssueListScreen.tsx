@@ -12,6 +12,7 @@ import { OfflineBanner } from '@ui/components/OfflineBanner';
 import { QuickActionTile } from '@ui/components/QuickActionTile';
 import { Screen } from '@ui/components/Screen';
 import { RepairsListView } from './RepairsListView';
+import { useT } from '@i18n';
 
 type Props = NativeStackScreenProps<TenantIssuesStackParamList, 'IssueList'> & {
   uid: string;
@@ -23,24 +24,25 @@ type Props = NativeStackScreenProps<TenantIssuesStackParamList, 'IssueList'> & {
  *  than one to pick between here, unlike Home's per-tenancy cards. */
 export function IssueListScreen({ navigation, uid }: Props) {
   const theme = useTheme();
+  const t = useT();
   const tenantUserId = useMemo(() => asUserId(uid), [uid]);
   const { data: repairs, loading, error, fromCache } = useCollection(
     useMemo(() => repairsByTenant(tenantUserId), [tenantUserId]),
   );
   const { data: tenancies } = useCollection(useMemo(() => tenanciesByTenant(tenantUserId), [tenantUserId]));
-  const activeTenancy = tenancies.find(t => t.status === 'active');
+  const activeTenancy = tenancies.find(tn => tn.status === 'active');
 
   const reportTile = activeTenancy ? (
     <View style={{ marginBottom: theme.spacing.md }}>
-      <QuickActionTile label="Report an issue" onPress={() => navigation.navigate('ReportIssue', { tenancyId: activeTenancy.id })} />
+      <QuickActionTile label={t('issues.report')} onPress={() => navigation.navigate('ReportIssue', { tenancyId: activeTenancy.id })} />
     </View>
   ) : null;
 
   if (loading && repairs.length === 0) {
-    return <CenteredMessage text="Loading issues…" />;
+    return <CenteredMessage text={t('issues.loading')} />;
   }
   if (error) {
-    return <CenteredMessage text={`Couldn't load issues: ${error.message}`} />;
+    return <CenteredMessage text={t('issues.loadError', { error: error.message })} />;
   }
 
   return (
@@ -50,8 +52,8 @@ export function IssueListScreen({ navigation, uid }: Props) {
         <>
           {reportTile}
           <EmptyState
-            title="No issues reported"
-            message={activeTenancy ? 'Report an issue above and track it here.' : 'You need an active tenancy to report an issue.'}
+            title={t('issues.noneReported')}
+            message={activeTenancy ? t('issues.noneHintActive') : t('issues.noneHintInactive')}
           />
         </>
       ) : (

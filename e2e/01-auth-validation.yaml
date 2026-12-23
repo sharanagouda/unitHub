@@ -30,7 +30,7 @@ appId: com.unithub.app
 - inputText: "ZZZZZZ"
 - tapOn: "Link"
 - extendedWaitUntil:
-    visible: "doesn.t match any tenancy.*"
+    visible: ".*doesn.t match any tenancy.*"
     timeout: 20000
 - assertVisible: "Code"
 - takeScreenshot: shots/01-wrong-code

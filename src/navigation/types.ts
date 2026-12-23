@@ -74,6 +74,8 @@ export type OwnerHomeStackParamList = {
   // Expenses tab already registers, reached here too so logging a
   // repair-category expense doesn't require leaving the Dashboard.
   AddExpense: undefined;
+  /** Post a notice to the tenants of one property (DECISIONS #28). */
+  Notices: { propertyId: string };
 };
 
 export type OwnerRentStackParamList = {
@@ -111,6 +113,8 @@ export type TenantHomeStackParamList = {
   TenantHome: undefined;
   Ledger: { tenancyId: string };
   RedeemCode: undefined;
+  /** The documents the owner added, read-only (DECISIONS #28). */
+  TenantDocuments: { tenancyId: string; ownerId: string };
 };
 
 export type TenantIssuesStackParamList = {
@@ -127,9 +131,16 @@ export type TenantExpensesStackParamList = {
   AddExpense: undefined;
 };
 
+/** "Find a home" — vacant houses owners listed (@domain/vacancyListing). */
+export type TenantFindHomeStackParamList = {
+  FindHomeList: undefined;
+  FindHomeDetail: { listingId: string; title: string };
+};
+
 export type TenantTabParamList = {
   Home: NavigatorScreenParams<TenantHomeStackParamList>;
   Issues: NavigatorScreenParams<TenantIssuesStackParamList>;
   Expenses: NavigatorScreenParams<TenantExpensesStackParamList>;
+  FindHome: NavigatorScreenParams<TenantFindHomeStackParamList>;
   More: NavigatorScreenParams<TenantMoreStackParamList>;
 };

@@ -598,3 +598,59 @@ Tenant linking used to need two callables, `createLinkCode` and
   bill is guessed for that month.
 - **Not (yet):** adding the amount to the rent month as a charge, or slab
   tariffs — one flat rate per reading.
+
+## 26. App languages
+
+- **Where the text lives:** one JSON file per language in `src/i18n/`
+  (`en.json` plus 20 more: Hindi, Kannada, Telugu, Tamil, Malayalam,
+  Marathi, Bengali, Gujarati, Punjabi, Odia, Urdu, Spanish, French,
+  Portuguese, German, Russian, Indonesian, Simplified Chinese, Japanese,
+  Arabic),
+  flat keys like `"more.signOut"`. `en.json` holds every key; a key missing
+  from another file falls back to English, never a blank. `{name}`
+  placeholders are filled by `t(key, { name })`. A test checks every file
+  uses only English's keys, with the same placeholders.
+- **Choosing:** More → Language, each shown in its own script, in two
+  sideways-scrolling rows (currency uses three). Stored per
+  device in MMKV (`unithub.language`), like the theme; unset is English.
+- **No library:** a few lines in `src/i18n/index.ts` instead of i18next —
+  no native code, nothing to rebuild, and plural rules aren't needed yet.
+- **Scope:** every screen reachable in the free-plan build. Dates, month
+  names and anything shared outside the app (WhatsApp messages, receipts,
+  Excel exports) stay in English — receipts are shown to employers and tax
+  officers. `{cur}` in any string is filled with the chosen currency symbol
+  (see 27).
+- **Right-to-left:** Urdu and Arabic flip the whole layout through
+  `I18nManager.forceRTL`, which is only read when the process starts.
+  Choosing one offers "Restart now": on Android a small native module
+  (`AppRestartModule`) relaunches the process, because
+  `BackHandler.exitApp()` leaves it alive and the old direction stays.
+  Elsewhere the user reopens the app. App.tsx re-syncs the direction on
+  every launch. `NavigationContainer` gets `direction` explicitly (React
+  Navigation defaults it to `ltr`), so native headers flip too. Layouts are
+  flexbox, so they mirror on their own; the back arrow icon is mirrored.
+- **First launch:** the phone's language and region pick the app language
+  and currency (`src/i18n/deviceLocale.ts`) until the user chooses. The
+  Welcome screen shows the language picker before sign-up.
+- **Review:** the translations were written without a native speaker.
+  An ⓘ next to Language (non-English only) says so and opens a pre-filled
+  email to support for corrections; fix them in the language's JSON.
+
+## 27. One display currency per device
+
+- **Choice:** More → Currency (MMKV `unithub.currency`), default INR. It
+  sets the symbol, digit grouping (lakh for INR/NPR/BDT, thousands
+  otherwise) and decimals everywhere: screens, reminders, receipts, exports.
+- **Not per property:** the dashboard, rent list, budgets and exports add
+  amounts across properties. Mixed currencies would need exchange rates,
+  which a free, offline-first app can't keep current. Owners with homes in
+  two countries are rare enough to wait.
+- **Storage unchanged:** amounts stay integer hundredths (`Paise`).
+  Changing the currency relabels; it never converts. Zero-decimal
+  currencies (JPY, KRW, IDR) hide the fraction; three-decimal ones (KWD,
+  BHD, OMR) are left out because hundredths can't hold them.
+- **Receipts:** non-INR receipts print the ISO code (`USD 1,200`) and drop
+  the PAN line, which is Indian-only. Currencies with right-to-left symbols
+  show their ISO code.
+- **Still India-specific:** the +91 phone prefix and 10-digit check, PAN,
+  UPI, HRA wording and the April–March financial year.

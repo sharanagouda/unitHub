@@ -19,6 +19,7 @@ import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
 import { SplitWithTenants } from './SplitWithTenants';
+import { useT } from '@i18n';
 
 // Loose on purpose, same precedent as AddTenantScreen: this screen only ever
 // calls navigation.goBack(), so it isn't coupled to its stack's full params.
@@ -30,6 +31,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function CategoryChip({ category, selected, onPress }: { category: ExpenseCategory; selected: boolean; onPress: () => void }) {
   const theme = useTheme();
+  const t = useT();
   return (
     <Pressable
       onPress={onPress}
@@ -43,7 +45,7 @@ function CategoryChip({ category, selected, onPress }: { category: ExpenseCatego
       ]}
     >
       <ThemedText variant="label" style={{ color: selected ? theme.colors.onPrimary : theme.colors.text }}>
-        {EXPENSE_CATEGORY_LABEL[category]}
+        {t(`expenseCategory.${category}`)}
       </ThemedText>
     </Pressable>
   );
@@ -55,6 +57,7 @@ function CategoryChip({ category, selected, onPress }: { category: ExpenseCatego
  *  for the month (@domain/rent/splitBill, @data/saveExpense). */
 export function AddExpenseScreen({ navigation }: Props) {
   const theme = useTheme();
+  const t = useT();
   const [category, setCategory] = useState<ExpenseCategory>('repairs');
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(todayIST() as string);
@@ -85,25 +88,25 @@ export function AddExpenseScreen({ navigation }: Props) {
   const monthOptions = splitMonthOptions(today, rentCollection);
   const monthKey = splitMonth ?? monthOptions[0]!;
   const unitOf = (unitId: string) => units.find(u => u.id === unitId);
-  const active = tenancies.filter(t => t.status === 'active');
+  const active = tenancies.filter(tn => tn.status === 'active');
   const splitProperties = properties
-    .filter(p => p.status === 'active' && active.some(t => unitOf(t.unitId)?.propertyId === p.id))
+    .filter(p => p.status === 'active' && active.some(tn => unitOf(tn.unitId)?.propertyId === p.id))
     .map(p => ({ id: p.id, name: p.name }));
   const propertyId = splitProperties.find(p => p.id === splitPropertyId)?.id ?? splitProperties[0]?.id;
   const eligible = active
-    .filter(t => unitOf(t.unitId)?.propertyId === propertyId && periodForMonth(t, periods, monthKey, today))
+    .filter(tn => unitOf(tn.unitId)?.propertyId === propertyId && periodForMonth(tn, periods, monthKey, today))
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  const chosen = eligible.filter(t => !unticked.has(t.id));
+  const chosen = eligible.filter(tn => !unticked.has(tn.id));
   const amountNum = Number(amount);
   // Same order and math as planBillSplit, so the preview matches what's saved.
   const shares = amountNum > 0 ? splitEvenly(rupees(amountNum), chosen.length) : [];
-  const splitRows = eligible.map(t => {
-    const label = unitOf(t.unitId)?.label;
-    const i = chosen.indexOf(t);
+  const splitRows = eligible.map(tn => {
+    const label = unitOf(tn.unitId)?.label;
+    const i = chosen.indexOf(tn);
     const share = i >= 0 ? shares[i] : undefined;
     return {
-      tenancyId: t.id,
-      title: label ? `${t.tenantName} · Unit ${label}` : t.tenantName,
+      tenancyId: tn.id,
+      title: label ? t('addExpense.unitRow', { name: tn.tenantName, unit: label }) : tn.tenantName,
       selected: i >= 0,
       ...(share !== undefined ? { sharePaise: share } : {}),
     };
@@ -127,7 +130,7 @@ export function AddExpenseScreen({ navigation }: Props) {
     setSaving(true);
     setError(null);
     try {
-      if (!ownerUid) throw new Error('Not signed in.');
+      if (!ownerUid) throw new Error(t('common.notSignedIn'));
 
       const trimmedNote = note.trim();
       await saveExpense({
@@ -150,7 +153,7 @@ export function AddExpenseScreen({ navigation }: Props) {
       });
       navigation.goBack();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not add the expense. Try again.');
+      setError(err instanceof Error ? err.message : t('addExpense.error'));
     } finally {
       setSaving(false);
     }
@@ -160,7 +163,7 @@ export function AddExpenseScreen({ navigation }: Props) {
     <Screen>
       <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <ThemedText variant="label" style={{ marginBottom: theme.spacing.xs }}>
-          Category
+          {t('common.category')}
         </ThemedText>
         <View style={[styles.chipRow, { gap: theme.spacing.xs, marginBottom: theme.spacing.md }]}>
           {EXPENSE_CATEGORIES.map(c => (
@@ -169,28 +172,28 @@ export function AddExpenseScreen({ navigation }: Props) {
         </View>
 
         <TextField
-          label="Amount (₹)"
+          label={t('common.amount')}
           value={amount}
           onChangeText={text => setAmount(sanitizeDecimal(text))}
           keyboardType="decimal-pad"
           placeholder="500"
         />
 
-        <DateField label="Date" value={date} onChangeText={setDate} />
+        <DateField label={t('common.date')} value={date} onChangeText={setDate} />
 
         <TextField
-          label={splitOn ? 'Note (tenants see this on their rent)' : 'Note (optional)'}
+          label={splitOn ? t('addExpense.noteForTenants') : t('common.noteOptional')}
           value={note}
           onChangeText={setNote}
-          placeholder={splitOn ? 'Tanker cleaning' : 'Bathroom tap leak'}
+          placeholder={splitOn ? t('addExpense.placeholderSplit') : t('addExpense.placeholderNote')}
         />
 
         <View style={[styles.switchRow, { marginTop: theme.spacing.md }]}>
-          <ThemedText variant="body">Split with tenants</ThemedText>
+          <ThemedText variant="body">{t('addExpense.splitWithTenants')}</ThemedText>
           <Switch
             value={splitOn}
             onValueChange={setSplitOn}
-            accessibilityLabel="Split with tenants"
+            accessibilityLabel={t('addExpense.splitWithTenants')}
             trackColor={{ true: theme.colors.primary, false: theme.colors.border }}
           />
         </View>
@@ -210,6 +213,8 @@ export function AddExpenseScreen({ navigation }: Props) {
             shares={shares}
           />
         ) : null}
+        {/* Room between the split (or its switch) and the Save button. */}
+        <View style={{ height: theme.spacing.xl }} />
 
         {error ? (
           <ThemedText variant="error" style={{ marginTop: theme.spacing.md }}>
@@ -218,7 +223,7 @@ export function AddExpenseScreen({ navigation }: Props) {
         ) : null}
 
         <ThemedButton
-          title={saving ? 'Saving…' : splitOn ? 'Save and split' : 'Save expense'}
+          title={saving ? t('common.saving') : splitOn ? t('addExpense.saveAndSplit') : t('addExpense.save')}
           onPress={handleSave}
           disabled={!canSubmit}
         />

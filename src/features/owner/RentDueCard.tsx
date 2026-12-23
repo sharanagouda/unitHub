@@ -1,14 +1,16 @@
-import { Pressable, StyleSheet, View } from 'react-native';
-import { formatINR } from '@domain/money';
-import { dueLabel, rentReminderText, type RentDue } from '@domain/rent/reminders';
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { formatMoney } from '@domain/money';
+import { rentReminderText, type RentDue } from '@domain/rent/reminders';
 import type { TenancyDoc } from '@data/schemas/tenancy';
 import { promptSendMessage } from '@lib/phoneActions';
 import { useTheme } from '@ui/ThemeProvider';
 import { ListRow } from '@ui/components/ListRow';
 import { ThemedText } from '@ui/components/ThemedText';
+import { useT, dueText } from '@i18n';
 
-/** How many rows Home shows before pointing at the Rent tab. */
-const MAX_ROWS = 5;
+/** How many rows Home shows at once; the rest scroll inside the card. */
+const VISIBLE_ROWS = 4;
 
 interface Props {
   dues: readonly RentDue[];
@@ -27,60 +29,95 @@ interface Props {
  */
 export function RentDueCard({ dues, tenancies, unitLabel, ownerName, onOpenLedger, onSeeAll }: Props) {
   const theme = useTheme();
+  const t = useT();
+  // Heights of the first VISIBLE_ROWS rows, measured on layout, so the list is
+  // capped at exactly that many rows whatever the font size.
+  const [rowHeights, setRowHeights] = useState<number[]>([]);
   if (dues.length === 0) return null;
   const overdue = dues.filter(d => d.daysLate > 0).length;
+  const rows = dues.flatMap(due => {
+    const tenancy = tenancies.find(tn => tn.id === due.tenancyId);
+    return tenancy ? [{ due, tenancy }] : [];
+  });
+  const scrolls = rows.length > VISIBLE_ROWS;
+  const measured = rowHeights.slice(0, VISIBLE_ROWS);
+  const maxHeight =
+    scrolls && measured.length === VISIBLE_ROWS && measured.every(h => h > 0)
+      ? measured.reduce((a, b) => a + b, 0)
+      : undefined;
 
   return (
     <View style={{ marginTop: theme.spacing.lg }}>
       <ThemedText variant="subtitle" style={{ marginBottom: theme.spacing.sm }}>
-        {overdue > 0 ? `Rent due · ${overdue} overdue` : 'Rent due this week'}
+        {overdue > 0 ? t('rentDue.titleOverdue', { n: overdue }) : t('rentDue.titleWeek')}
       </ThemedText>
-      {dues.slice(0, MAX_ROWS).map(due => {
-        const tenancy = tenancies.find(t => t.id === due.tenancyId);
-        if (!tenancy) return null;
-        const label = unitLabel(tenancy.unitId);
-        const months = due.months > 1 ? ` · ${due.months} months` : '';
-        return (
-          <ListRow
-            key={due.tenancyId}
-            title={label ? `${tenancy.tenantName} · Unit ${label}` : tenancy.tenantName}
-            subtitle={`${formatINR(due.pendingPaise)}${months} · ${dueLabel(due.daysLate)}`}
-            onPress={() => onOpenLedger(tenancy.id)}
-            trailing={
-              <Pressable
-                onPress={() =>
-                  promptSendMessage(
-                    tenancy.tenantPhone,
-                    rentReminderText({ tenantName: tenancy.tenantName, due, ...(ownerName ? { ownerName } : {}) }),
-                    `Remind ${tenancy.tenantName}`,
-                  )
+      <ScrollView
+        style={maxHeight ? { maxHeight } : undefined}
+        scrollEnabled={scrolls}
+        nestedScrollEnabled
+        showsVerticalScrollIndicator={scrolls}
+      >
+        {rows.map(({ due, tenancy }, i) => {
+          const label = unitLabel(tenancy.unitId);
+          const months = due.months > 1 ? ` · ${t('rentDue.months', { n: due.months })}` : '';
+          return (
+            <View
+              key={due.tenancyId}
+              onLayout={
+                i < VISIBLE_ROWS
+                  ? e => {
+                      const h = e.nativeEvent.layout.height;
+                      setRowHeights(prev => {
+                        if (prev[i] === h) return prev;
+                        const next = [...prev];
+                        next[i] = h;
+                        return next;
+                      });
+                    }
+                  : undefined
+              }
+            >
+              <ListRow
+                title={label ? t('unit.row', { name: tenancy.tenantName, unit: label }) : tenancy.tenantName}
+                subtitle={`${formatMoney(due.pendingPaise)}${months} · ${dueText(t, due.daysLate)}`}
+                onPress={() => onOpenLedger(tenancy.id)}
+                trailing={
+                  <Pressable
+                    onPress={() =>
+                      promptSendMessage(
+                        tenancy.tenantPhone,
+                        rentReminderText({ tenantName: tenancy.tenantName, due, ...(ownerName ? { ownerName } : {}) }),
+                        t('rentDue.remindName', { name: tenancy.tenantName }),
+                      )
+                    }
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('rentDue.remindName', { name: tenancy.tenantName })}
+                    style={({ pressed }) => [
+                      styles.remind,
+                      {
+                        borderColor: due.daysLate > 0 ? theme.colors.danger : theme.colors.primary,
+                        opacity: pressed ? 0.7 : 1,
+                      },
+                    ]}
+                  >
+                    <ThemedText
+                      variant="label"
+                      style={{ color: due.daysLate > 0 ? theme.colors.danger : theme.colors.primary }}
+                    >
+                      {t('rentDue.remind')}
+                    </ThemedText>
+                  </Pressable>
                 }
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel={`Remind ${tenancy.tenantName}`}
-                style={({ pressed }) => [
-                  styles.remind,
-                  {
-                    borderColor: due.daysLate > 0 ? theme.colors.danger : theme.colors.primary,
-                    opacity: pressed ? 0.7 : 1,
-                  },
-                ]}
-              >
-                <ThemedText
-                  variant="label"
-                  style={{ color: due.daysLate > 0 ? theme.colors.danger : theme.colors.primary }}
-                >
-                  Remind
-                </ThemedText>
-              </Pressable>
-            }
-          />
-        );
-      })}
-      {dues.length > MAX_ROWS ? (
+              />
+            </View>
+          );
+        })}
+      </ScrollView>
+      {scrolls ? (
         <Pressable onPress={onSeeAll} hitSlop={8}>
           <ThemedText variant="label" style={{ color: theme.colors.primary }}>
-            {`See all ${dues.length} in the Rent tab`}
+            {t('rentDue.seeAll', { n: dues.length })}
           </ThemedText>
         </Pressable>
       ) : null}

@@ -22,6 +22,8 @@ appId: com.unithub.app
     visible: "Neha Gupta"
     timeout: 20000
 - assertVisible: "Neha Gupta"
-- assertVisible: "No rent periods yet"
+- assertVisible: "₹20,000/month"
+- assertVisible: "Report New Issue"
 - takeScreenshot: shots/05-code-claimed
+- tapOn: "More"
 - runFlow: signOut.yaml

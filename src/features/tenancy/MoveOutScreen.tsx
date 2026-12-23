@@ -10,6 +10,7 @@ import { Screen } from '@ui/components/Screen';
 import { DateField } from '@ui/components/DateField';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
+import { useT } from '@i18n';
 
 interface Props {
   route: { params: { tenancyId: string } };
@@ -28,6 +29,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
  */
 export function MoveOutScreen({ route, navigation }: Props) {
   const theme = useTheme();
+  const t = useT();
   const [moveOutDate, setMoveOutDate] = useState(todayIST() as string);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,7 +44,7 @@ export function MoveOutScreen({ route, navigation }: Props) {
       else await endTenancy({ tenancyId: route.params.tenancyId, moveOutDate });
       navigation.goBack();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not end the tenancy. Try again.');
+      setError(err instanceof Error ? err.message : t('moveOut.error'));
     } finally {
       setSaving(false);
     }
@@ -52,10 +54,10 @@ export function MoveOutScreen({ route, navigation }: Props) {
     <Screen>
       <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <ThemedText variant="muted" style={{ marginBottom: theme.spacing.md }}>
-          This ends the tenancy and frees the unit for a new tenant.
+          {t('moveOut.intro')}
         </ThemedText>
 
-        <DateField label="Move-out date" value={moveOutDate} onChangeText={setMoveOutDate} />
+        <DateField label={t('moveOut.date')} value={moveOutDate} onChangeText={setMoveOutDate} />
 
         {error ? (
           <ThemedText variant="error" style={{ marginTop: theme.spacing.md }}>
@@ -64,7 +66,7 @@ export function MoveOutScreen({ route, navigation }: Props) {
         ) : null}
 
         <ThemedButton
-          title={saving ? 'Ending tenancy…' : 'Confirm move-out'}
+          title={saving ? t('moveOut.ending') : t('moveOut.confirm')}
           onPress={handleConfirm}
           disabled={!canSubmit}
         />

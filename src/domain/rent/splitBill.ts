@@ -1,5 +1,5 @@
 import { addMonthsToKey, toPeriodKey, type CalendarDate, type PeriodKey } from '../dates';
-import { formatINR, paise, type Paise } from '../money';
+import { formatMoney, paise, type Paise } from '../money';
 import type { RentPeriod, Tenancy } from '../types';
 import { collectingPeriodKey, type RentCollection } from './collection';
 import { withLineItems } from './periods';
@@ -28,7 +28,7 @@ export function splitEvenly(total: Paise, n: number): Paise[] {
 export function shareLabel(shares: readonly Paise[]): string {
   const hi = Math.max(...shares);
   const lo = Math.min(...shares);
-  return hi === lo ? `${formatINR(paise(hi))} each` : `${formatINR(paise(hi))} or ${formatINR(paise(lo))} each`;
+  return hi === lo ? `${formatMoney(paise(hi))} each` : `${formatMoney(paise(hi))} or ${formatMoney(paise(lo))} each`;
 }
 
 /**
@@ -112,7 +112,7 @@ export function withoutLineItem(period: RentPeriod, index: number): RentPeriod {
 export function chargesSummary(period: RentPeriod): string | undefined {
   if (period.lineItems.length === 0) return undefined;
   return [
-    `Rent ${formatINR(period.rentPaise)}`,
-    ...period.lineItems.map(li => `${li.label} ${formatINR(li.amountPaise)}`),
+    `Rent ${formatMoney(period.rentPaise)}`,
+    ...period.lineItems.map(li => `${li.label} ${formatMoney(li.amountPaise)}`),
   ].join(' + ');
 }

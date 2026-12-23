@@ -2,16 +2,18 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useTheme, useThemeOverride } from '../ThemeProvider';
 import type { ThemeOverride } from '../theme';
 import { ThemedText } from './ThemedText';
+import { useT, type StringKey } from '@i18n';
 
-const OPTIONS: ReadonlyArray<{ value: ThemeOverride; label: string }> = [
-  { value: 'system', label: 'System' },
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
+const OPTIONS: ReadonlyArray<{ value: ThemeOverride; label: StringKey }> = [
+  { value: 'system', label: 'theme.system' },
+  { value: 'light', label: 'theme.light' },
+  { value: 'dark', label: 'theme.dark' },
 ];
 
 export function ThemeToggle() {
   const theme = useTheme();
   const { override, setOverride } = useThemeOverride();
+  const t = useT();
 
   return (
     <View style={[styles.row, { borderColor: theme.colors.border }]}>
@@ -22,7 +24,7 @@ export function ThemeToggle() {
         return (
           <Pressable key={opt.value} onPress={() => setOverride(opt.value)} style={segmentStyle}>
             <ThemedText variant="label" style={labelStyle}>
-              {opt.label}
+              {t(opt.label)}
             </ThemedText>
           </Pressable>
         );

@@ -1,5 +1,5 @@
 import { addMonthsToKey, periodKeyLabel, type PeriodKey } from '../dates';
-import { formatINR, sum, type Paise } from '../money';
+import { formatMoney, sum, type Paise } from '../money';
 import type { LineItem, RentPeriod } from '../types';
 
 /**
@@ -105,9 +105,9 @@ export function chargeTerms(c: RecurringCharge): string {
     const label = periodKeyLabel(k);
     return `${label.slice(0, 3)} ${label.slice(-4)}`;
   };
-  if (c.toKey === c.fromKey) return `${formatINR(c.amountPaise)} · ${periodKeyLabel(c.fromKey)} only`;
+  if (c.toKey === c.fromKey) return `${formatMoney(c.amountPaise)} · ${periodKeyLabel(c.fromKey)} only`;
   const span = c.toKey === undefined ? `from ${short(c.fromKey)}` : `${short(c.fromKey)} – ${short(c.toKey)}`;
-  return `${formatINR(c.amountPaise)}/month · ${span}`;
+  return `${formatMoney(c.amountPaise)}/month · ${span}`;
 }
 
 /** Charges still in force on or after `key` (current and upcoming), and

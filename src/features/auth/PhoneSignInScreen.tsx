@@ -9,6 +9,7 @@ import { Card } from '@ui/components/Card';
 import { Screen } from '@ui/components/Screen';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
+import { useT } from '@i18n';
 
 const COUNTRY_CODE = '+91';
 const RESEND_COOLDOWN_S = 30;
@@ -26,6 +27,7 @@ type Sent = { phoneNumber: string; confirmation: ConfirmationResult };
  */
 export function PhoneSignInScreen() {
   const theme = useTheme();
+  const t = useT();
   const hasInvite = usePendingInviteStore(s => s.invite !== null);
   const otpRef = useRef<ComponentRef<typeof TextInput>>(null);
 
@@ -54,12 +56,12 @@ export function PhoneSignInScreen() {
       setSent({ phoneNumber, confirmation });
       setCode('');
       setResendIn(RESEND_COOLDOWN_S);
-      if (isResend) setNotice('A new code is on its way.');
+      if (isResend) setNotice(t('phoneSignIn.newCode'));
       // The code field is always on screen (just disabled until now), so
       // move focus there explicitly rather than relying on autoFocus.
       setTimeout(() => otpRef.current?.focus(), 0);
     } catch (err) {
-      setError(friendlyAuthError(err, isResend ? 'Could not resend the code. Try again.' : 'Could not send the code. Try again.'));
+      setError(friendlyAuthError(err, isResend ? t('phoneSignIn.resendError') : t('phoneSignIn.sendError'), t));
     } finally {
       setBusy(null);
     }
@@ -75,7 +77,7 @@ export function PhoneSignInScreen() {
       // user and RootNavigator swaps to the signed-in app on its own.
       await sent.confirmation.confirm(code);
     } catch (err) {
-      setError(friendlyAuthError(err, 'That code did not work. Try again.'));
+      setError(friendlyAuthError(err, t('phoneSignIn.codeError'), t));
     } finally {
       setBusy(null);
     }
@@ -96,19 +98,19 @@ export function PhoneSignInScreen() {
       <View style={styles.centerVertically}>
         {hasInvite && !sent ? (
           <Card>
-            <ThemedText variant="subtitle">Invite received</ThemedText>
+            <ThemedText variant="subtitle">{t('phoneSignIn.inviteTitle')}</ThemedText>
             <ThemedText variant="muted">
-              Sign in with the phone number your owner added for you to see your rent ledger.
+              {t('phoneSignIn.inviteBody')}
             </ThemedText>
           </Card>
         ) : null}
 
         <View style={[styles.labelRow, { marginBottom: theme.spacing.sm }]}>
-          <ThemedText variant="label">Phone number</ThemedText>
+          <ThemedText variant="label">{t('recover.phone')}</ThemedText>
           {phoneLocked ? (
             <Pressable onPress={changeNumber} hitSlop={8} disabled={busy !== null}>
               <ThemedText variant="label" style={{ color: theme.colors.primary }}>
-                Change number
+                {t('phoneSignIn.changeNumber')}
               </ThemedText>
             </Pressable>
           ) : null}
@@ -133,7 +135,7 @@ export function PhoneSignInScreen() {
         {!sent ? (
           <View style={{ marginBottom: theme.spacing.lg }}>
             <ThemedButton
-              title={busy === 'sending' ? 'Sending…' : 'Send code'}
+              title={busy === 'sending' ? t('phoneSignIn.sending') : t('phoneSignIn.sendCode')}
               onPress={() => sendCode(false)}
               disabled={digits.length !== 10 || busy !== null}
             />
@@ -147,7 +149,7 @@ export function PhoneSignInScreen() {
           variant={sent ? 'body' : 'label'}
           style={{ marginBottom: theme.spacing.sm, color: sent ? theme.colors.text : theme.colors.textMuted }}
         >
-          {sent ? `Enter the code sent to ${formatIndianPhone(sent.phoneNumber)}` : 'OTP'}
+          {sent ? t('phoneSignIn.enterCode', { phone: formatIndianPhone(sent.phoneNumber) }) : t('phoneSignIn.otp')}
         </ThemedText>
         <TextInput
           ref={otpRef}
@@ -183,7 +185,7 @@ export function PhoneSignInScreen() {
         ) : null}
 
         <ThemedButton
-          title={busy === 'verifying' ? 'Verifying…' : 'Verify'}
+          title={busy === 'verifying' ? t('phoneSignIn.verifying') : t('phoneSignIn.verify')}
           onPress={verify}
           disabled={!sent || code.length !== 6 || busy !== null}
         />
@@ -198,7 +200,7 @@ export function PhoneSignInScreen() {
               variant="label"
               style={{ color: resendIn > 0 || busy !== null ? theme.colors.textMuted : theme.colors.primary }}
             >
-              {resendIn > 0 ? `Resend code in ${resendIn}s` : 'Resend code'}
+              {resendIn > 0 ? t('phoneSignIn.resendIn', { s: resendIn }) : t('phoneSignIn.resend')}
             </ThemedText>
           </Pressable>
         ) : null}

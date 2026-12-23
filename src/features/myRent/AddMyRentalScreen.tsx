@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Alert, Pressable } from 'react-native';
+import { Alert, Pressable, StyleSheet } from 'react-native';
 import { deleteDoc, doc, getDocs, query, serverTimestamp, setDoc, where } from '@react-native-firebase/firestore';
 import { calendarDate, todayIST } from '@domain/dates';
 import { asUserId } from '@domain/ids';
@@ -17,6 +17,7 @@ import { Screen } from '@ui/components/Screen';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
+import { useT } from '@i18n';
 
 interface Props {
   uid: string;
@@ -31,7 +32,8 @@ const COUNTRY_CODE = '+91';
 export function AddMyRentalScreen({ uid, rentalId, navigation }: Props) {
   const ref = useMemo(() => (rentalId ? myRentalDocRef(rentalId) : null), [rentalId]);
   const { data: existing, loading } = useDoc(ref);
-  if (rentalId && loading && !existing) return <CenteredMessage text="Loading…" />;
+  const t = useT();
+  if (rentalId && loading && !existing) return <CenteredMessage text={t('common.loading')} />;
   return <RentalForm key={existing?.id ?? 'new'} uid={uid} existing={existing ?? undefined} navigation={navigation} />;
 }
 
@@ -45,6 +47,7 @@ function RentalForm({
   navigation: Props['navigation'];
 }) {
   const theme = useTheme();
+  const t = useT();
   const [landlordName, setLandlordName] = useState(existing?.landlordName ?? '');
   const [phone, setPhone] = useState(existing?.landlordPhone?.replace(/^\+91/, '') ?? '');
   const [pan, setPan] = useState(existing?.landlordPan ?? '');
@@ -103,17 +106,17 @@ function RentalForm({
       }
       navigation.goBack();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save. Try again.');
+      setError(err instanceof Error ? err.message : t('myRent.saveError'));
       setSaving(false);
     }
   }
 
   function confirmDelete() {
     if (!existing) return;
-    Alert.alert('Delete this rental?', 'Its payment records will be deleted too. This cannot be undone.', [
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(t('myRent.deleteTitle'), t('myRent.deleteBody'), [
+      { text: t('common.cancel'), style: 'cancel' },
       {
-        text: 'Delete',
+        text: t('common.delete'),
         style: 'destructive',
         onPress: async () => {
           try {
@@ -124,7 +127,7 @@ function RentalForm({
             await deleteDoc(myRentalDocRef(existing.id));
             (navigation.popToTop ?? navigation.goBack)();
           } catch (err) {
-            setError(err instanceof Error ? err.message : 'Could not delete. Try again.');
+            setError(err instanceof Error ? err.message : t('myRent.deleteError'));
           }
         },
       },
@@ -134,45 +137,45 @@ function RentalForm({
   return (
     <Screen>
       <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <TextField label="Landlord name" value={landlordName} onChangeText={setLandlordName} placeholder="P Saraswathamma" />
+        <TextField label={t('myRent.landlordName')} value={landlordName} onChangeText={setLandlordName} placeholder="P Saraswathamma" />
         <TextField
-          label="Landlord phone (optional)"
+          label={t('myRent.landlordPhone')}
           value={phone}
-          onChangeText={t => setPhone(t.replace(/\D/g, '').slice(0, 10))}
+          onChangeText={text => setPhone(text.replace(/\D/g, '').slice(0, 10))}
           keyboardType="number-pad"
           maxLength={10}
           placeholder="98765 43210"
           prefix={<ThemedText variant="body" style={{ marginRight: theme.spacing.sm }}>{COUNTRY_CODE}</ThemedText>}
-          {...(phoneOk ? {} : { error: 'Enter 10 digits, or leave it empty.' })}
+          {...(phoneOk ? {} : { error: t('myRent.phoneError') })}
         />
         <TextField
-          label="Landlord PAN (optional)"
+          label={t('myRent.pan')}
           value={pan}
-          onChangeText={t => setPan(sanitizePan(t))}
+          onChangeText={text => setPan(sanitizePan(text))}
           autoCapitalize="characters"
           maxLength={10}
           placeholder="ABCDE1234F"
-          {...(panOk ? {} : { error: 'A PAN looks like ABCDE1234F.' })}
+          {...(panOk ? {} : { error: t('myRent.panError') })}
         />
-        <TextField label="Address" value={address} onChangeText={setAddress} placeholder="749, Sainagar road, Bangalore 562107" />
+        <TextField label={t('myRent.address')} value={address} onChangeText={setAddress} placeholder="749, Sainagar road, Bangalore 562107" />
         <TextField
-          label="Monthly rent (₹)"
+          label={t('myRent.rent')}
           value={rent}
-          onChangeText={t => setRent(sanitizeDecimal(t))}
+          onChangeText={text => setRent(sanitizeDecimal(text))}
           keyboardType="decimal-pad"
           placeholder="7000"
         />
-        <DateField label="Renting since" value={startDate} onChangeText={setStartDate} />
+        <DateField label={t('myRent.since')} value={startDate} onChangeText={setStartDate} />
         <TextField
-          label="Rent due on (day of month)"
+          label={t('myRent.dueDay')}
           value={dueDay}
-          onChangeText={t => setDueDay(t.replace(/\D/g, '').slice(0, 2))}
+          onChangeText={text => setDueDay(text.replace(/\D/g, '').slice(0, 2))}
           keyboardType="number-pad"
           maxLength={2}
           placeholder="5"
         />
         {existing ? (
-          <DateField label="Moved out on (optional)" value={endDate} onChangeText={setEndDate} />
+          <DateField label={t('myRent.movedOut')} value={endDate} onChangeText={setEndDate} />
         ) : null}
 
         {error ? (
@@ -181,12 +184,12 @@ function RentalForm({
           </ThemedText>
         ) : null}
 
-        <ThemedButton title={saving ? 'Saving…' : existing ? 'Save changes' : 'Add rental'} onPress={handleSave} disabled={!canSave} />
+        <ThemedButton title={saving ? t('common.saving') : existing ? t('myRent.saveChanges') : t('myRent.add')} onPress={handleSave} disabled={!canSave} />
 
         {existing ? (
-          <Pressable onPress={confirmDelete} hitSlop={8} style={{ alignSelf: 'center', marginTop: theme.spacing.lg }}>
+          <Pressable onPress={confirmDelete} hitSlop={8} style={{ ...styles.center, marginTop: theme.spacing.lg }}>
             <ThemedText variant="label" style={{ color: theme.colors.danger }}>
-              Delete rental
+              {t('myRent.delete')}
             </ThemedText>
           </Pressable>
         ) : null}
@@ -194,3 +197,7 @@ function RentalForm({
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  center: { alignSelf: 'center' },
+});

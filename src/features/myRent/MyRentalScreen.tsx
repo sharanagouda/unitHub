@@ -5,9 +5,8 @@ import { generatePDF } from 'react-native-html-to-pdf';
 import RNShare from 'react-native-share';
 import { formatCalendarDate, periodKeyLabel, todayIST } from '@domain/dates';
 import { asUserId } from '@domain/ids';
-import { formatINR, paise } from '@domain/money';
+import { formatMoney, paise } from '@domain/money';
 import { formatRentReceiptHtml } from '@domain/export/invoice';
-import { METHOD_LABEL } from '@domain/export/statement';
 import { myRentMonths, myRentReceiptInput, type MyRentMonth } from '@domain/rent/myRent';
 import { dueMonthsFromMyRent, onTimeRecord, onTimeSummary } from '@domain/rent/onTime';
 import { myRentalDocRef, myRentPaymentDocRef, myRentPaymentsByUser, userDocRef } from '@data/refs';
@@ -26,6 +25,7 @@ import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
 import { ScreenScrollView } from '@ui/components/ScreenScrollView';
 import { STATUS_LABEL, STATUS_TONE, toMyRental, toMyRentPayment } from './shared';
+import { useT } from '@i18n';
 
 interface Props {
   uid: string;
@@ -38,13 +38,14 @@ interface Props {
 /** One rental the owner pays for: details, then every month with what's paid. */
 export function MyRentalScreen({ uid, rentalId, navigation }: Props) {
   const theme = useTheme();
+  const t = useT();
   const userId = useMemo(() => asUserId(uid), [uid]);
   const { data: rental, loading } = useDoc(useMemo(() => myRentalDocRef(rentalId), [rentalId]));
   const { data: me } = useDoc(useMemo(() => userDocRef(userId), [userId]));
   const { data: paymentDocs } = useCollection(useMemo(() => myRentPaymentsByUser(userId), [userId]));
 
-  if (loading && !rental) return <CenteredMessage text="Loading…" />;
-  if (!rental) return <CenteredMessage text="This rental no longer exists." />;
+  if (loading && !rental) return <CenteredMessage text={t('common.loading')} />;
+  if (!rental) return <CenteredMessage text={t('myRent.gone')} />;
 
   const domainRental = toMyRental(rental);
   const payments = paymentDocs.filter(p => p.rentalId === rental.id).map(toMyRentPayment);
@@ -55,7 +56,7 @@ export function MyRentalScreen({ uid, rentalId, navigation }: Props) {
   async function shareReceipt(month: MyRentMonth) {
     if (!rental) return;
     if (month.paidPaise <= 0) {
-      Alert.alert('No payment yet', `Record a payment for ${periodKeyLabel(month.key)} to share its rent receipt.`);
+      Alert.alert(t('ledger.noPaymentTitle'), t('ledger.noPaymentBody', { month: periodKeyLabel(month.key) }));
       return;
     }
     const input = myRentReceiptInput(domainRental, month, payments);
@@ -73,14 +74,14 @@ export function MyRentalScreen({ uid, rentalId, navigation }: Props) {
     } catch (err) {
       // failOnCancel: false — reaching here is a real failure, not a cancel.
       reportError(err, 'my-rent receipt pdf');
-      Alert.alert('Could not create the receipt', 'Please try again.');
+      Alert.alert(t('ledger.receiptError'), t('common.tryAgain'));
     }
   }
 
   function confirmDeletePayment(id: string, label: string) {
-    Alert.alert('Delete this payment?', label, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => deleteDoc(myRentPaymentDocRef(id)).catch(() => {}) },
+    Alert.alert(t('myRent.deletePayment'), label, [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('common.delete'), style: 'destructive', onPress: () => deleteDoc(myRentPaymentDocRef(id)).catch(() => {}) },
     ]);
   }
 
@@ -96,7 +97,7 @@ export function MyRentalScreen({ uid, rentalId, navigation }: Props) {
               onPress={() => navigation.navigate('AddMyRental', { rentalId: rental.id })}
               hitSlop={8}
               accessibilityRole="button"
-              accessibilityLabel="Edit rental"
+              accessibilityLabel={t('myRent.edit')}
             >
               <Icon name="edit" size={18} color={theme.colors.textMuted} />
             </Pressable>
@@ -108,27 +109,29 @@ export function MyRentalScreen({ uid, rentalId, navigation }: Props) {
               </ThemedText>
             </Pressable>
           ) : null}
-          {rental.landlordPan ? <ThemedText variant="muted">{`PAN: ${rental.landlordPan}`}</ThemedText> : null}
+          {rental.landlordPan ? <ThemedText variant="muted">{t('myRent.pan2', { pan: rental.landlordPan })}</ThemedText> : null}
           <ThemedText variant="muted" style={{ marginTop: theme.spacing.xs }}>
             {rental.address}
           </ThemedText>
           <ThemedText variant="body" style={{ marginTop: theme.spacing.xs }}>
-            {`${formatINR(rental.rentPaise)}/month · due on the ${rental.dueDay}${ordinal(rental.dueDay)}`}
+            {t('myRent.rentDue', { amount: formatMoney(rental.rentPaise), day: rental.dueDay })}
           </ThemedText>
           <ThemedText variant="muted">
-            {`Since ${formatCalendarDate(rental.startDate)}${rental.endDate ? ` · moved out ${formatCalendarDate(rental.endDate)}` : ''}`}
+            {rental.endDate
+              ? t('myRent.sinceMoved', { date: formatCalendarDate(rental.startDate), end: formatCalendarDate(rental.endDate) })
+              : t('myRent.sinceLine', { date: formatCalendarDate(rental.startDate) })}
           </ThemedText>
           <ThemedText
             variant="body"
             style={{ marginTop: theme.spacing.sm, color: pending > 0 ? theme.colors.danger : theme.colors.text }}
           >
-            {pending > 0 ? `Pending: ${formatINR(paise(pending))}` : 'All paid up'}
+            {pending > 0 ? t('myRent.pending', { amount: formatMoney(paise(pending)) }) : t('myRent.allPaid')}
           </ThemedText>
           {onTimeLine ? <ThemedText variant="muted">{onTimeLine}</ThemedText> : null}
         </Card>
 
         <View style={{ marginVertical: theme.spacing.md }}>
-          <ThemedButton title="Record payment" onPress={() => navigation.navigate('RecordMyRentPayment', { rentalId: rental.id })} />
+          <ThemedButton title={t('myRent.record')} onPress={() => navigation.navigate('RecordMyRentPayment', { rentalId: rental.id })} />
         </View>
 
         {months.map(month => {
@@ -139,22 +142,22 @@ export function MyRentalScreen({ uid, rentalId, navigation }: Props) {
                 <ThemedText variant="body" style={styles.flex}>
                   {periodKeyLabel(month.key)}
                 </ThemedText>
-                <Badge label={STATUS_LABEL[month.status]} tone={STATUS_TONE[month.status]} />
+                <Badge label={t(STATUS_LABEL[month.status])} tone={STATUS_TONE[month.status]} />
                 <Pressable
                   onPress={() => shareReceipt(month)}
                   hitSlop={8}
                   accessibilityRole="button"
-                  accessibilityLabel={`Share ${periodKeyLabel(month.key)} receipt`}
+                  accessibilityLabel={t('myRent.shareReceipt', { month: periodKeyLabel(month.key) })}
                   style={{ marginLeft: theme.spacing.sm }}
                 >
                   <Icon name="share" size={20} color={theme.colors.primary} />
                 </Pressable>
               </View>
               <ThemedText variant="muted">
-                {`Paid ${formatINR(month.paidPaise)} of ${formatINR(month.rentPaise)} · due ${formatCalendarDate(month.dueDate)}`}
+                {t('myRent.paidOf', { paid: formatMoney(month.paidPaise), rent: formatMoney(month.rentPaise), date: formatCalendarDate(month.dueDate) })}
               </ThemedText>
               {monthPayments.map(p => {
-                const label = `${formatCalendarDate(p.paidOn)} · ${METHOD_LABEL[p.method]} · ${formatINR(p.amountPaise)}`;
+                const label = `${formatCalendarDate(p.paidOn)} · ${t(`method.${p.method}`)} · ${formatMoney(p.amountPaise)}`;
                 return (
                   <Pressable key={p.id} onLongPress={() => confirmDeletePayment(p.id, label)}>
                     <ThemedText variant="label" style={{ marginTop: theme.spacing.xs }}>
@@ -167,8 +170,8 @@ export function MyRentalScreen({ uid, rentalId, navigation }: Props) {
           );
         })}
         {months.length > 0 ? (
-          <ThemedText variant="muted" style={{ textAlign: 'center', marginVertical: theme.spacing.md }}>
-            Long-press a payment to delete it.
+          <ThemedText variant="muted" style={{ ...styles.textCenter, marginVertical: theme.spacing.md }}>
+            {t('myRent.longPress')}
           </ThemedText>
         ) : null}
       </ScreenScrollView>
@@ -176,12 +179,8 @@ export function MyRentalScreen({ uid, rentalId, navigation }: Props) {
   );
 }
 
-function ordinal(n: number): string {
-  if (n % 100 >= 11 && n % 100 <= 13) return 'th';
-  return ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th';
-}
-
 const styles = StyleSheet.create({
+  textCenter: { textAlign: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },
 });

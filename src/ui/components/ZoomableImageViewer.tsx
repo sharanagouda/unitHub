@@ -1,7 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Dimensions, Image, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { ReactNativeZoomableView } from '@openspacelabs/react-native-zoomable-view';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../ThemeProvider';
+import { useT } from '@i18n';
 import { ThemedText } from './ThemedText';
 
 interface Props {
@@ -9,7 +11,7 @@ interface Props {
   initialIndex: number;
   visible: boolean;
   onClose: () => void;
-  /** Optional buttons under the image (e.g. Share / Delete). */
+  /** Optional buttons under the image (e.g. Share / Delete); Close sits to their right. */
   actions?: ReactNode;
   /** Header text instead of "1 / N". */
   title?: string;
@@ -27,6 +29,11 @@ const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
  */
 export function ZoomableImageViewer({ uris, initialIndex, visible, onClose, actions, title }: Props) {
   const theme = useTheme();
+  const t = useT();
+  // The app is edge-to-edge, so the modal runs under the status and gesture
+  // bars: pad by their insets plus a small gap, so the title sits just below
+  // the status bar and the actions just above the gesture bar.
+  const insets = useSafeAreaInsets();
   const [index, setIndex] = useState(initialIndex);
 
   // This component stays mounted with `visible` toggling (not conditionally
@@ -42,13 +49,8 @@ export function ZoomableImageViewer({ uris, initialIndex, visible, onClose, acti
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={[styles.overlay, { backgroundColor: theme.colors.background }]}>
-        <View style={[styles.header, { paddingHorizontal: theme.spacing.lg, paddingTop: theme.spacing.xl }]}>
+        <View style={{ paddingHorizontal: theme.spacing.lg, paddingTop: insets.top + theme.spacing.sm }}>
           <ThemedText variant="subtitle">{title ?? `${safeIndex + 1} / ${uris.length}`}</ThemedText>
-          <Pressable onPress={onClose} hitSlop={12}>
-            <ThemedText variant="label" style={{ color: theme.colors.primary }}>
-              ✕ Close
-            </ThemedText>
-          </Pressable>
         </View>
 
         <ReactNativeZoomableView
@@ -63,14 +65,14 @@ export function ZoomableImageViewer({ uris, initialIndex, visible, onClose, acti
         </ReactNativeZoomableView>
 
         {uris.length > 1 ? (
-          <View style={[styles.footer, { gap: theme.spacing.md, paddingBottom: theme.spacing.xl }]}>
+          <View style={[styles.footer, { gap: theme.spacing.md, paddingBottom: theme.spacing.sm }]}>
             <Pressable
               onPress={() => setIndex(i => (i - 1 + uris.length) % uris.length)}
               hitSlop={12}
               disabled={safeIndex === 0}
             >
               <ThemedText variant="label" style={{ color: safeIndex === 0 ? theme.colors.textMuted : theme.colors.primary }}>
-                ‹ Prev
+                {t('common.prev')}
               </ThemedText>
             </Pressable>
             <Pressable
@@ -82,14 +84,33 @@ export function ZoomableImageViewer({ uris, initialIndex, visible, onClose, acti
                 variant="label"
                 style={{ color: safeIndex === uris.length - 1 ? theme.colors.textMuted : theme.colors.primary }}
               >
-                Next ›
+                {t('common.next')}
               </ThemedText>
             </Pressable>
           </View>
         ) : null}
-        {actions ? (
-          <View style={{ paddingHorizontal: theme.spacing.lg, paddingBottom: theme.spacing.xl }}>{actions}</View>
-        ) : null}
+        {/* Close sits beside the actions at the bottom, within thumb reach. */}
+        <View
+          style={[
+            styles.bottomRow,
+            { gap: theme.spacing.sm, paddingHorizontal: theme.spacing.lg, paddingBottom: insets.bottom + theme.spacing.sm },
+          ]}
+        >
+          {actions ? <View style={styles.actions}>{actions}</View> : null}
+          <Pressable
+            onPress={onClose}
+            hitSlop={8}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.close,
+              { borderColor: theme.colors.primary, opacity: pressed ? 0.7 : 1 },
+            ]}
+          >
+            <ThemedText variant="label" style={{ color: theme.colors.primary }}>
+              {t('viewer.close')}
+            </ThemedText>
+          </Pressable>
+        </View>
       </View>
     </Modal>
   );
@@ -97,7 +118,9 @@ export function ZoomableImageViewer({ uris, initialIndex, visible, onClose, acti
 
 const styles = StyleSheet.create({
   overlay: { flex: 1 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   content: { flex: 1 },
   footer: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
+  bottomRow: { flexDirection: 'row', alignItems: 'stretch' },
+  actions: { flex: 2 },
+  close: { flex: 1, borderWidth: 1, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingVertical: 12 },
 });

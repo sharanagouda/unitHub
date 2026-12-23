@@ -10,6 +10,7 @@ import { Screen } from '@ui/components/Screen';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
+import { useT } from '@i18n';
 
 // Loose on purpose, same precedent as AddTenantScreen/AddExpenseScreen:
 // this screen only ever calls navigation.goBack().
@@ -19,6 +20,7 @@ interface Props {
 
 export function AddPropertyScreen({ navigation }: Props) {
   const theme = useTheme();
+  const t = useT();
   const [name, setName] = useState('');
   const [addressLine, setAddressLine] = useState('');
   const [city, setCity] = useState('');
@@ -32,7 +34,7 @@ export function AddPropertyScreen({ navigation }: Props) {
     setError(null);
     try {
       const ownerUid = authInstance().currentUser?.uid;
-      if (!ownerUid) throw new Error('Not signed in.');
+      if (!ownerUid) throw new Error(t('common.notSignedIn'));
 
       const ref = doc(propertiesCol());
       await setDoc(ref, {
@@ -46,7 +48,7 @@ export function AddPropertyScreen({ navigation }: Props) {
       });
       navigation.goBack();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not add the property. Try again.');
+      setError(err instanceof Error ? err.message : t('form.propertyError'));
     } finally {
       setSaving(false);
     }
@@ -55,9 +57,9 @@ export function AddPropertyScreen({ navigation }: Props) {
   return (
     <Screen>
       <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <TextField label="Property name" value={name} onChangeText={setName} placeholder="Shanti Residency" />
-        <TextField label="Address" value={addressLine} onChangeText={setAddressLine} placeholder="12 MG Road" />
-        <TextField label="City" value={city} onChangeText={setCity} placeholder="Bengaluru" />
+        <TextField label={t('form.propertyName')} value={name} onChangeText={setName} placeholder="Shanti Residency" />
+        <TextField label={t('form.address')} value={addressLine} onChangeText={setAddressLine} placeholder="12 MG Road" />
+        <TextField label={t('form.city')} value={city} onChangeText={setCity} placeholder="Bengaluru" />
 
         {error ? (
           <ThemedText variant="error" style={{ marginTop: theme.spacing.md }}>
@@ -65,7 +67,7 @@ export function AddPropertyScreen({ navigation }: Props) {
           </ThemedText>
         ) : null}
 
-        <ThemedButton title={saving ? 'Saving…' : 'Save property'} onPress={handleSave} disabled={!canSubmit} />
+        <ThemedButton title={saving ? t('common.saving') : t('form.saveProperty')} onPress={handleSave} disabled={!canSubmit} />
       </KeyboardAwareScrollView>
     </Screen>
   );

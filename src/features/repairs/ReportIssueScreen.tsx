@@ -15,6 +15,7 @@ import { Screen } from '@ui/components/Screen';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
+import { useT } from '@i18n';
 
 interface Props {
   route: { params: { tenancyId: string } };
@@ -28,6 +29,7 @@ interface Props {
  */
 export function ReportIssueScreen({ route, navigation }: Props) {
   const theme = useTheme();
+  const t = useT();
   const tenancyId = useMemo(() => asTenancyId(route.params.tenancyId), [route.params.tenancyId]);
   const { data: tenancy, loading: tenancyLoading, error: tenancyError } = useDoc(
     useMemo(() => tenancyDocRef(tenancyId), [tenancyId]),
@@ -45,13 +47,13 @@ export function ReportIssueScreen({ route, navigation }: Props) {
   const [awaitingDismiss, setAwaitingDismiss] = useState(false);
 
   if (tenancyLoading && !tenancy) {
-    return <CenteredMessage text="Loading your tenancy…" />;
+    return <CenteredMessage text={t('report.loading')} />;
   }
   if (tenancyError) {
-    return <CenteredMessage text={`Couldn't load your tenancy: ${tenancyError.message}`} />;
+    return <CenteredMessage text={t('report.loadError', { error: tenancyError.message })} />;
   }
   if (!tenancy) {
-    return <CenteredMessage text="This tenancy no longer exists." />;
+    return <CenteredMessage text={t('common.tenancyGone')} />;
   }
 
   const ownerId = tenancy.ownerId;
@@ -66,7 +68,7 @@ export function ReportIssueScreen({ route, navigation }: Props) {
     setError(null);
     try {
       const tenantUid = authInstance().currentUser?.uid;
-      if (!tenantUid) throw new Error('Not signed in.');
+      if (!tenantUid) throw new Error(t('common.notSignedIn'));
 
       const ref = doc(repairsCol());
       const repairId = asRepairId(ref.id);
@@ -101,7 +103,7 @@ export function ReportIssueScreen({ route, navigation }: Props) {
           );
           await updateDoc(repairDocRef(repairId), { photoUrls: urls });
         } catch {
-          setError('Issue reported, but photos failed to upload. You can report the issue again with photos later.');
+          setError(t('report.photosFailed'));
           setAwaitingDismiss(true);
           setSaving(false);
           return;
@@ -109,7 +111,7 @@ export function ReportIssueScreen({ route, navigation }: Props) {
       }
       navigation.goBack();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not report the issue. Try again.');
+      setError(err instanceof Error ? err.message : t('report.error'));
       setSaving(false);
     }
   }
@@ -118,15 +120,15 @@ export function ReportIssueScreen({ route, navigation }: Props) {
     <Screen>
       <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <TextField
-          label="What's wrong?"
+          label={t('report.what')}
           value={title}
           onChangeText={setTitle}
-          placeholder="Leaking bathroom tap"
+          placeholder={t('report.placeholder')}
           editable={!awaitingDismiss}
         />
 
         <ThemedText variant="label" style={{ marginTop: theme.spacing.md, marginBottom: theme.spacing.xs }}>
-          Photos (optional)
+          {t('report.photos')}
         </ThemedText>
         {/* Photos need Cloud Storage — not available in free-plan mode. */}
         {FREE_PLAN_MODE ? null : <PhotoPicker photos={photos} onChange={setPhotos} />}
@@ -138,7 +140,7 @@ export function ReportIssueScreen({ route, navigation }: Props) {
         ) : null}
 
         <ThemedButton
-          title={awaitingDismiss ? 'Done' : saving ? 'Reporting…' : 'Report issue'}
+          title={awaitingDismiss ? t('report.done') : saving ? t('report.reporting') : t('report.submit')}
           onPress={awaitingDismiss ? navigation.goBack : handleSave}
           disabled={!awaitingDismiss && !canSubmit}
         />

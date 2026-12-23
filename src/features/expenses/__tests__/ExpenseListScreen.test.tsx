@@ -68,6 +68,26 @@ describe('ExpenseListScreen — Issues', () => {
   });
 });
 
+describe('ExpenseListScreen — swipe tabs', () => {
+  it('a swipe to page 1 selects the Issues tab; pressing Expenses goes back', () => {
+    installFakeFirestore({ expenses: [], repairs: [], units: [] });
+    const { renderer } = renderExpenseList();
+    const selected = () =>
+      renderer.root
+        .findAll((n: ReactTestInstance) => n.props.accessibilityRole === 'tab' && n.props.accessibilityState?.selected)
+        .map(n => n.findAllByType(ThemedText)[0]?.props.children);
+    expect(selected()).toContain('Expenses');
+    const pager = renderer.root.find((n: ReactTestInstance) => typeof n.props.onPageSelected === 'function');
+    act(() => {
+      (pager.props as { onPageSelected: (e: unknown) => void }).onPageSelected({ nativeEvent: { position: 1 } });
+    });
+    expect(selected()).toContain('Issues');
+    expect(selected()).not.toContain('Expenses');
+    pressChip(renderer, 'Expenses');
+    expect(selected()).toContain('Expenses');
+  });
+});
+
 describe('ExpenseListScreen', () => {
   it('shows a loading state before any snapshot arrives', () => {
     jest.mocked(onSnapshot).mockImplementation(() => () => {});

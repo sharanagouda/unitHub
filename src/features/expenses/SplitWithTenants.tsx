@@ -1,10 +1,11 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { periodKeyLabel, type PeriodKey } from '@domain/dates';
-import { formatINR, type Paise } from '@domain/money';
+import { formatMoney, type Paise } from '@domain/money';
 import { shareLabel } from '@domain/rent/splitBill';
 import { useTheme } from '@ui/ThemeProvider';
 import { Icon } from '@ui/components/Icon';
 import { ThemedText } from '@ui/components/ThemedText';
+import { useT } from '@i18n';
 
 export interface SplitTenantRow {
   tenancyId: string;
@@ -63,19 +64,21 @@ export function SplitWithTenants({
   shares,
 }: Props) {
   const theme = useTheme();
+  const t = useT();
   const selectedCount = rows.filter(r => r.selected).length;
+
+  const tenantCount = selectedCount === 1 ? t('split.tenantOne') : t('split.tenantMany', { n: selectedCount });
 
   return (
     <View style={{ marginTop: theme.spacing.sm }}>
       <ThemedText variant="muted" style={{ marginBottom: theme.spacing.md }}>
-        The full bill stays your expense. Each tenant&apos;s share is added to their rent, so it shows in their
-        ledger, receipts and reminders.
+        {t('split.explain')}
       </ThemedText>
 
       {properties.length > 1 ? (
         <>
           <ThemedText variant="label" style={{ marginBottom: theme.spacing.xs }}>
-            Property
+            {t('split.property')}
           </ThemedText>
           <View style={[styles.chipRow, { gap: theme.spacing.xs, marginBottom: theme.spacing.md }]}>
             {properties.map(p => (
@@ -86,7 +89,7 @@ export function SplitWithTenants({
       ) : null}
 
       <ThemedText variant="label" style={{ marginBottom: theme.spacing.xs }}>
-        Add to rent of
+        {t('split.addToRentOf')}
       </ThemedText>
       <View style={[styles.chipRow, { gap: theme.spacing.xs, marginBottom: theme.spacing.md }]}>
         {months.map(m => (
@@ -95,10 +98,10 @@ export function SplitWithTenants({
       </View>
 
       <ThemedText variant="label" style={{ marginBottom: theme.spacing.xs }}>
-        Tenants
+        {t('split.tenants')}
       </ThemedText>
       {rows.length === 0 ? (
-        <ThemedText variant="muted">{`No tenants rent here in ${periodKeyLabel(monthKey)}.`}</ThemedText>
+        <ThemedText variant="muted">{t('split.noTenants', { month: periodKeyLabel(monthKey) })}</ThemedText>
       ) : (
         rows.map(r => (
           <Pressable
@@ -117,7 +120,7 @@ export function SplitWithTenants({
             <ThemedText variant="body" style={styles.flex}>
               {r.title}
             </ThemedText>
-            {r.sharePaise !== undefined ? <ThemedText variant="muted">{formatINR(r.sharePaise)}</ThemedText> : null}
+            {r.sharePaise !== undefined ? <ThemedText variant="muted">{formatMoney(r.sharePaise)}</ThemedText> : null}
           </Pressable>
         ))
       )}
@@ -125,10 +128,10 @@ export function SplitWithTenants({
       {rows.length > 0 ? (
         <ThemedText variant="body" style={{ marginTop: theme.spacing.sm }}>
           {selectedCount === 0
-            ? 'Choose at least one tenant.'
+            ? t('split.chooseOne')
             : shares.length > 0 && shares.some(s => s > 0)
-              ? `${shareLabel(shares)} · ${selectedCount} tenant${selectedCount === 1 ? '' : 's'}`
-              : `${selectedCount} tenant${selectedCount === 1 ? '' : 's'}`}
+              ? t('split.shareCount', { share: shareLabel(shares), count: tenantCount })
+              : tenantCount}
         </ThemedText>
       ) : null}
     </View>

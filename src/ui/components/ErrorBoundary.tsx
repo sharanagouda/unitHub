@@ -3,6 +3,7 @@ import { DevSettings, StyleSheet, View } from 'react-native';
 import { reportError } from '@lib/crashReporting';
 import { ThemedButton } from './ThemedButton';
 import { ThemedText } from './ThemedText';
+import { useT } from '@i18n';
 
 interface State {
   failed: boolean;
@@ -14,6 +15,22 @@ interface State {
  * blank white one. "Try again" re-renders from scratch; Firestore's cache
  * means the data comes straight back.
  */
+/** The fallback's words, in the chosen language (a class can't call hooks). */
+function ErrorText({ onRetry }: { onRetry: () => void }) {
+  const t = useT();
+  return (
+    <>
+      <ThemedText variant="title" style={styles.text}>
+        {t('error.title')}
+      </ThemedText>
+      <ThemedText variant="muted" style={styles.muted}>
+        {t('error.body')}
+      </ThemedText>
+      <ThemedButton title={t('error.retry')} onPress={onRetry} />
+    </>
+  );
+}
+
 export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
   override state: State = { failed: false };
 
@@ -36,13 +53,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
     // container's own colours are fixed in case theming is what broke.
     return (
       <View style={styles.container} accessibilityRole="alert">
-        <ThemedText variant="title" style={styles.text}>
-          Something went wrong
-        </ThemedText>
-        <ThemedText variant="muted" style={styles.muted}>
-          The problem has been reported. Your data is safe.
-        </ThemedText>
-        <ThemedButton title="Try again" onPress={this.retry} />
+        <ErrorText onRetry={this.retry} />
       </View>
     );
   }

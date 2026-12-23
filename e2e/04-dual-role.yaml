@@ -16,21 +16,32 @@ appId: com.unithub.app
     visible: "Karan Singh.*"
     timeout: 20000
 - assertVisible: "Karan Singh.*"
-# Maestro's text-matched tap on this button lands but never fires onPress
-# (verified: an Alert in the handler never showed); a point tap does.
+# More → "View as" Owner | Tenant switches the tabs (DECISIONS #24).
+- tapOn: "More"
+- assertVisible: "View as"
 - tapOn:
-    point: "50%,91.7%"
+    text: "Tenant"
+    rightOf: "View as"
+# The switch keeps you on More. A bare "Home" can match Android's own
+# nav-bar Home button, so pick the tab by its neighbour.
+- tapOn:
+    text: "Home"
+    leftOf: "Issues"
 - extendedWaitUntil:
     visible: ".*Sana Iyer.*"
     timeout: 15000
-- assertVisible: "Sana Iyer"
-- assertVisible: "₹24,000"
-- takeScreenshot: shots/04-dual-tenant-ledger
-# More → "View as" Owner | Tenant (top of the screen).
+- assertVisible: ".*/month.*"
+- takeScreenshot: shots/04-dual-tenant-home
 - tapOn: "More"
 - assertVisible: "View as"
 - tapOn:
     text: "Owner"
     rightOf: "View as"
-- assertVisible: "Karan Singh.*"
+- tapOn:
+    text: "Home"
+    leftOf: "Rent"
+- extendedWaitUntil:
+    visible: "Karan Singh.*"
+    timeout: 15000
+- tapOn: "More"
 - runFlow: signOut.yaml

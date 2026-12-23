@@ -11,11 +11,14 @@ import { TenantHomeScreen } from '@features/tenant/TenantHomeScreen';
 import { AddPersonalExpenseScreen } from '@features/tenant/AddPersonalExpenseScreen';
 import { PersonalExpenseListScreen } from '@features/tenant/PersonalExpenseListScreen';
 import { RedeemCodeScreen } from '@features/tenant/RedeemCodeScreen';
+import { TenantDocumentsScreen } from '@features/tenant/TenantDocumentsScreen';
 import { MoreScreen } from '@features/more/MoreScreen';
 import { IssueListScreen } from '@features/repairs/IssueListScreen';
 import { ReportIssueScreen } from '@features/repairs/ReportIssueScreen';
 import { RepairDetailScreen } from '@features/repairs/RepairDetailScreen';
 import { LedgerScreen } from '@features/tenancy/LedgerScreen';
+import { FindHomeDetailScreen } from '@features/findHome/FindHomeDetailScreen';
+import { FindHomeScreen } from '@features/findHome/FindHomeScreen';
 import { asUserId } from '@domain/ids';
 import { arrayUnion, updateDoc } from '@react-native-firebase/firestore';
 import { tenanciesByTenant, userDocRef } from '@data/refs';
@@ -28,11 +31,13 @@ import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
 import type {
   TenantExpensesStackParamList,
+  TenantFindHomeStackParamList,
   TenantHomeStackParamList,
   TenantIssuesStackParamList,
   TenantMoreStackParamList,
   TenantTabParamList,
 } from './types';
+import { useT } from '@i18n';
 
 // Built once per icon at module scope, not inline in options — a fresh
 // arrow function there on every render trips
@@ -41,33 +46,59 @@ const HOME_ICON = tabIcon('home');
 const ISSUES_ICON = tabIcon('issues');
 const EXPENSES_ICON = tabIcon('expenses');
 const MORE_ICON = tabIcon('more');
+const FIND_HOME_ICON = tabIcon('findHome');
 
 const Tab = createBottomTabNavigator<TenantTabParamList>();
 const HomeStack = createNativeStackNavigator<TenantHomeStackParamList>();
 const IssuesStack = createNativeStackNavigator<TenantIssuesStackParamList>();
 const ExpensesStack = createNativeStackNavigator<TenantExpensesStackParamList>();
 const MoreStack = createNativeStackNavigator<TenantMoreStackParamList>();
+const FindHomeStack = createNativeStackNavigator<TenantFindHomeStackParamList>();
+
+function FindHomeStackNavigator({ uid }: { uid: string }) {
+  const t = useT();
+  return (
+    <FindHomeStack.Navigator>
+      <FindHomeStack.Screen name="FindHomeList" options={{ title: t('header.findHome') }}>
+        {props => (
+          <FindHomeScreen
+            uid={uid}
+            onOpen={l => props.navigation.navigate('FindHomeDetail', { listingId: l.id, title: l.title })}
+          />
+        )}
+      </FindHomeStack.Screen>
+      <FindHomeStack.Screen name="FindHomeDetail" options={({ route }) => ({ title: route.params.title })}>
+        {props => (
+          <FindHomeDetailScreen uid={uid} listingId={props.route.params.listingId} onDone={() => props.navigation.goBack()} />
+        )}
+      </FindHomeStack.Screen>
+    </FindHomeStack.Navigator>
+  );
+}
 
 function HomeStackNavigator({ uid }: { uid: string }) {
+  const t = useT();
   return (
     <HomeStack.Navigator>
-      <HomeStack.Screen name="TenantHome" options={{ title: 'Home' }}>
+      <HomeStack.Screen name="TenantHome" options={{ title: t('header.home') }}>
         {props => <TenantHomeScreen {...props} uid={uid} />}
       </HomeStack.Screen>
-      <HomeStack.Screen name="Ledger" component={LedgerScreen} options={{ title: 'Rent ledger' }} />
-      <HomeStack.Screen name="RedeemCode" component={RedeemCodeScreen} options={{ title: 'Link a property' }} />
+      <HomeStack.Screen name="Ledger" component={LedgerScreen} options={{ title: t('header.ledger') }} />
+      <HomeStack.Screen name="RedeemCode" component={RedeemCodeScreen} options={{ title: t('header.linkProperty') }} />
+      <HomeStack.Screen name="TenantDocuments" component={TenantDocumentsScreen} options={{ title: t('docs.title') }} />
     </HomeStack.Navigator>
   );
 }
 
 function IssuesStackNavigator({ uid }: { uid: string }) {
+  const t = useT();
   return (
     <IssuesStack.Navigator>
-      <IssuesStack.Screen name="IssueList" options={{ title: 'Issues' }}>
+      <IssuesStack.Screen name="IssueList" options={{ title: t('header.issues') }}>
         {props => <IssueListScreen {...props} uid={uid} />}
       </IssuesStack.Screen>
-      <IssuesStack.Screen name="ReportIssue" component={ReportIssueScreen} options={{ title: 'Report an issue' }} />
-      <IssuesStack.Screen name="RepairDetail" options={{ title: 'Issue' }}>
+      <IssuesStack.Screen name="ReportIssue" component={ReportIssueScreen} options={{ title: t('header.reportIssue') }} />
+      <IssuesStack.Screen name="RepairDetail" options={{ title: t('header.issue') }}>
         {props => <RepairDetailScreen {...props} uid={uid} />}
       </IssuesStack.Screen>
     </IssuesStack.Navigator>
@@ -75,21 +106,23 @@ function IssuesStackNavigator({ uid }: { uid: string }) {
 }
 
 function ExpensesStackNavigator({ uid }: { uid: string }) {
+  const t = useT();
   return (
     <ExpensesStack.Navigator>
-      <ExpensesStack.Screen name="ExpenseList" options={{ title: 'Expenses' }}>
+      <ExpensesStack.Screen name="ExpenseList" options={{ title: t('header.expenses') }}>
         {props => <PersonalExpenseListScreen {...props} uid={uid} />}
       </ExpensesStack.Screen>
-      <ExpensesStack.Screen name="AddExpense" component={AddPersonalExpenseScreen} options={{ title: 'Add expense' }} />
+      <ExpensesStack.Screen name="AddExpense" component={AddPersonalExpenseScreen} options={{ title: t('header.addExpense') }} />
     </ExpensesStack.Navigator>
   );
 }
 
 function DefaultTabSettingRow() {
   const theme = useTheme();
+  const t = useT();
   return (
     <View style={[styles.settingRow, { paddingVertical: theme.spacing.md }]}>
-      <ThemedText variant="body">Default tab</ThemedText>
+      <ThemedText variant="body">{t('more.defaultTab')}</ThemedText>
       <DefaultTabToggle />
     </View>
   );
@@ -109,6 +142,7 @@ function DefaultTabSettingRow() {
  *  nothing saved. A tenant who already set one (optional for tenants)
  *  needs no form, just a confirm before the one-line `becomeOwner` grant. */
 function BecomeOwnerRow({ uid, onSetUpRecovery }: { uid: string; onSetUpRecovery: () => void }) {
+  const t = useT();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const userRef = useMemo(() => userDocRef(asUserId(uid)), [uid]);
@@ -121,7 +155,7 @@ function BecomeOwnerRow({ uid, onSetUpRecovery }: { uid: string; onSetUpRecovery
     try {
       await becomeOwner();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not do that. Try again.');
+      setError(err instanceof Error ? err.message : t('more.doError'));
       setSaving(false);
     }
     // No `finally`: on success, `canSwitch` flips and this row unmounts.
@@ -132,16 +166,16 @@ function BecomeOwnerRow({ uid, onSetUpRecovery }: { uid: string; onSetUpRecovery
       onSetUpRecovery();
       return;
     }
-    Alert.alert('Become an owner too?', 'You can switch between owner and tenant views from More afterwards.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Continue', onPress: doBecomeOwner },
+    Alert.alert(t('more.becomeOwnerTitle'), t('more.becomeOwnerBody'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('common.continue'), onPress: doBecomeOwner },
     ]);
   }
 
   return (
     <View>
       <ThemedButton
-        title={saving ? 'Setting up…' : 'Become an owner too'}
+        title={saving ? t('auth.settingUp') : t('more.becomeOwner')}
         onPress={handlePress}
         variant="secondary"
         disabled={saving}
@@ -154,6 +188,7 @@ function BecomeOwnerRow({ uid, onSetUpRecovery }: { uid: string; onSetUpRecovery
 /** Free-plan "Become an owner too": adds the owner role to this account,
  *  then the app opens the owner tabs (AppNavigator defaults to owner). */
 function AlsoOwnerRow({ uid }: { uid: string }) {
+  const t = useT();
   const [, setLastView] = useMMKVString(ACTIVE_VIEW_KEY);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -166,7 +201,7 @@ function AlsoOwnerRow({ uid }: { uid: string }) {
       // Open the owner tabs now, so they can add the property.
       setLastView('owner');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not do that. Try again.');
+      setError(err instanceof Error ? err.message : t('more.doError'));
       setSaving(false);
     }
     // No `finally`: on success the owner tabs replace this screen.
@@ -175,14 +210,14 @@ function AlsoOwnerRow({ uid }: { uid: string }) {
   return (
     <View>
       <ThemedButton
-        title={saving ? 'Setting up…' : 'I also rent out a property'}
+        title={saving ? t('auth.settingUp') : t('more.alsoOwner')}
         onPress={() =>
           Alert.alert(
-            'Rent out a property too?',
-            'Your account will also get owner tabs to add your property and collect rent. Switch between Owner and Tenant from More anytime.',
+            t('more.alsoOwnerTitle'),
+            t('more.alsoOwnerBody'),
             [
-              { text: 'Cancel', style: 'cancel' },
-              { text: 'Continue', onPress: addOwnerRole },
+              { text: t('common.cancel'), style: 'cancel' },
+              { text: t('common.continue'), onPress: addOwnerRole },
             ],
           )
         }
@@ -204,9 +239,10 @@ function MoreStackNavigator({
   onSwitchRole: () => void;
 }) {
   const theme = useTheme();
+  const t = useT();
   return (
     <MoreStack.Navigator>
-      <MoreStack.Screen name="MoreHome" options={{ title: 'More' }}>
+      <MoreStack.Screen name="MoreHome" options={{ title: t('header.more'), headerShown: false }}>
         {props => (
           <MoreScreen
             currentView="tenant"
@@ -223,7 +259,7 @@ function MoreStackNavigator({
                 ) : (
                   <>
                     <ThemedButton
-                      title="Account recovery"
+                      title={t('header.recovery')}
                       onPress={() => props.navigation.navigate('ChangeRecovery')}
                       variant="secondary"
                     />
@@ -237,8 +273,8 @@ function MoreStackNavigator({
           />
         )}
       </MoreStack.Screen>
-      <MoreStack.Screen name="ChangeRecovery" component={SetRecoveryScreen} options={{ title: 'Account recovery' }} />
-      <MoreStack.Screen name="BecomeOwner" options={{ title: 'Become an owner' }}>
+      <MoreStack.Screen name="ChangeRecovery" component={SetRecoveryScreen} options={{ title: t('header.recovery') }} />
+      <MoreStack.Screen name="BecomeOwner" options={{ title: t('header.becomeOwner') }}>
         {props => <SetRecoveryScreen navigation={props.navigation} becomeOwner />}
       </MoreStack.Screen>
     </MoreStack.Navigator>
@@ -259,6 +295,7 @@ export function TenantTabs({ uid, canSwitch, onSwitchRole }: Props) {
   // jumps to whichever tab was last visited, which reads as random rather
   // than "back".
   const tabBarOptions = useTabBarOptions();
+  const t = useT();
   // Issues are reported against a tenancy — no tab until the tenant has
   // linked one with an invite code (ended ones count: past issues stay
   // viewable). The default tab is only ever Home or Expenses, so hiding
@@ -267,18 +304,21 @@ export function TenantTabs({ uid, canSwitch, onSwitchRole }: Props) {
   const hasTenancy = tenancies.length > 0;
   return (
     <Tab.Navigator screenOptions={tabBarOptions} initialRouteName={defaultTab} backBehavior="initialRoute">
-      <Tab.Screen name="Home" options={{ title: 'Home', tabBarIcon: HOME_ICON }}>
+      <Tab.Screen name="Home" options={{ title: t('tabs.home'), tabBarIcon: HOME_ICON }}>
         {() => <HomeStackNavigator uid={uid} />}
       </Tab.Screen>
       {hasTenancy ? (
-        <Tab.Screen name="Issues" options={{ title: 'Issues', tabBarIcon: ISSUES_ICON }}>
+        <Tab.Screen name="Issues" options={{ title: t('tabs.issues'), tabBarIcon: ISSUES_ICON }}>
           {() => <IssuesStackNavigator uid={uid} />}
         </Tab.Screen>
       ) : null}
-      <Tab.Screen name="Expenses" options={{ title: 'Expenses', tabBarIcon: EXPENSES_ICON }}>
+      <Tab.Screen name="Expenses" options={{ title: t('tabs.expenses'), tabBarIcon: EXPENSES_ICON }}>
         {() => <ExpensesStackNavigator uid={uid} />}
       </Tab.Screen>
-      <Tab.Screen name="More" options={{ title: 'More', tabBarIcon: MORE_ICON }}>
+      <Tab.Screen name="FindHome" options={{ title: t('tabs.findHome'), tabBarIcon: FIND_HOME_ICON }}>
+        {() => <FindHomeStackNavigator uid={uid} />}
+      </Tab.Screen>
+      <Tab.Screen name="More" options={{ title: t('tabs.more'), tabBarIcon: MORE_ICON }}>
         {() => <MoreStackNavigator uid={uid} canSwitch={canSwitch} onSwitchRole={onSwitchRole} />}
       </Tab.Screen>
     </Tab.Navigator>

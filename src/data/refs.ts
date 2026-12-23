@@ -31,6 +31,7 @@ import { meterDocSchema, type MeterDoc } from './schemas/meter';
 import { meterReadingDocSchema, type MeterReadingDoc } from './schemas/meterReading';
 import { paymentDocSchema, type PaymentDoc } from './schemas/payment';
 import { personalExpenseDocSchema, type PersonalExpenseDoc } from './schemas/personalExpense';
+import { noticeSchema, type NoticeDoc } from './schemas/notice';
 import { myRentalDocSchema, myRentPaymentDocSchema, type MyRentalDoc, type MyRentPaymentDoc } from './schemas/myRent';
 import { propertyDocSchema, type PropertyDoc } from './schemas/property';
 import { repairDocSchema, type RepairDoc } from './schemas/repair';
@@ -44,6 +45,7 @@ import {
 } from './schemas/tenancyDocument';
 import { unitDocSchema, type UnitDoc } from './schemas/unit';
 import { userDocSchema, type UserDoc } from './schemas/user';
+import { vacancyListingDocSchema, type VacancyListingDoc } from './schemas/vacancyListing';
 
 const usersConverter = docConverter(userDocSchema);
 const expensesConverter = docConverter(expenseDocSchema);
@@ -57,6 +59,7 @@ const unitsConverter = docConverter(unitDocSchema);
 const metersConverter = docConverter(meterDocSchema);
 const meterReadingsConverter = docConverter(meterReadingDocSchema);
 const repairsConverter = docConverter(repairDocSchema);
+const vacancyListingsConverter = docConverter(vacancyListingDocSchema);
 
 // --- users -------------------------------------------------------------
 
@@ -319,6 +322,42 @@ export const tenancyDocumentRef = (id: string): DocumentReference<TenancyDocumen
 export const tenancyDocumentFileRef = (id: string): DocumentReference<TenancyDocumentFileDoc> =>
   doc(collection(firestoreDb(), 'tenancyDocumentFiles').withConverter(tenancyDocumentFilesConverter), id);
 
-/** Owner-scoped (rules require ownerId to match) plus the tenancy. */
+/** Filtered on ownerId and the tenancy. The owner's rule checks ownerId; the
+ *  linked tenant's checks the tenancy (firestore.rules), so both use this. */
 export const tenancyDocumentsByTenancy = (tenancyId: TenancyId, ownerId: UserId): Query<TenancyDocumentDoc> =>
   query(tenancyDocumentsCol(), where('ownerId', '==', ownerId), where('tenancyId', '==', tenancyId));
+
+// --- public vacancy listings ("Find a home") ----------------------------------
+
+export const vacancyListingsCol = (): CollectionReference<VacancyListingDoc> =>
+  collection(firestoreDb(), 'listings').withConverter(vacancyListingsConverter);
+
+/** One listing per unit: the doc id is the unit id. */
+export const vacancyListingDocRef = (unitId: UnitId | string): DocumentReference<VacancyListingDoc> =>
+  doc(vacancyListingsCol(), unitId);
+
+/** Every listing not yet expired. Single-field range, so no composite index;
+ *  city and search are filtered on the device (@domain/vacancyListing). */
+export const liveVacancyListings = (today: string): Query<VacancyListingDoc> =>
+  query(vacancyListingsCol(), where('expiresOn', '>=', today));
+
+/** An owner's own listings, expired ones included (to renew). */
+export const vacancyListingsByOwner = (ownerId: UserId): Query<VacancyListingDoc> =>
+  query(vacancyListingsCol(), where('ownerId', '==', ownerId));
+
+// --- notices: owner → tenants of one property (DECISIONS #28) ----------------
+
+const noticesConverter = docConverter(noticeSchema);
+
+export const noticesCol = (): CollectionReference<NoticeDoc> =>
+  collection(firestoreDb(), 'notices').withConverter(noticesConverter);
+
+export const noticeDocRef = (id: string): DocumentReference<NoticeDoc> => doc(noticesCol(), id);
+
+/** One property's notices, for the owner who posted them. */
+export const noticesByProperty = (propertyId: PropertyId, ownerId: UserId): Query<NoticeDoc> =>
+  query(noticesCol(), where('ownerId', '==', ownerId), where('propertyId', '==', propertyId));
+
+/** Notices sent to this tenant. Age is filtered on the device, so no index. */
+export const noticesForTenant = (tenantUserId: UserId): Query<NoticeDoc> =>
+  query(noticesCol(), where('tenantUserIds', 'array-contains', tenantUserId));

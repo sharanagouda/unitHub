@@ -10,6 +10,7 @@ import { BackExitHandler } from './BackExitHandler';
 import { CenteredMessage } from './CenteredMessage';
 import { OwnerTabs } from './OwnerTabs';
 import { TenantTabs } from './TenantTabs';
+import { useT } from '@i18n';
 
 type Role = 'owner' | 'tenant';
 
@@ -33,6 +34,7 @@ export function AppNavigator({ user }: { user: User }) {
   // The view (owner/tenant) last used on this device, so a relaunch opens
   // where you left off — and, in the tenant view, on its default tab.
   // Straight after claiming an invite, the tenant view wins.
+  const t = useT();
   const [storedView, setStoredView] = useMMKVString(ACTIVE_VIEW_KEY);
   const [claimedView, setClaimedView] = useState<Role | null>(justClaimed ? 'tenant' : null);
   const activeRole: Role | null = claimedView ?? (storedView === 'owner' || storedView === 'tenant' ? storedView : null);
@@ -42,7 +44,7 @@ export function AppNavigator({ user }: { user: User }) {
   };
 
   if (loading && !userDoc) {
-    return <CenteredMessage text="Loading your account…" />;
+    return <CenteredMessage text={t('app.loadingAccount')} />;
   }
 
   const roles = userDoc?.roles ?? [];
@@ -50,7 +52,7 @@ export function AppNavigator({ user }: { user: User }) {
     // Reachable only if the bootstrap write (useAuthBootstrap) hasn't
     // landed yet, or roles were ever cleared server-side — a self-serve
     // sign-in always gets at least 'owner' (docs/DECISIONS.md).
-    return <CenteredMessage text="No rental linked yet. Ask your owner to invite you from UnitHub." />;
+    return <CenteredMessage text={t('app.noRental')} />;
   }
 
   const canSwitch = roles.includes('owner') && roles.includes('tenant');

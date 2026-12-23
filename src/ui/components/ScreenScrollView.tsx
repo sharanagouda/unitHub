@@ -23,7 +23,7 @@ export function useScreenBleed(bleedTop = true): { style: StyleProp<ViewStyle>; 
 
 /** A vertical ScrollView for use directly inside a Screen — see useScreenBleed. */
 export const ScreenScrollView = forwardRef<ComponentRef<typeof ScrollView>, ScrollViewProps & { bleedTop?: boolean }>(
-  function ScreenScrollView({ bleedTop = true, style, contentContainerStyle, ...rest }, ref) {
+  function ScreenScrollViewInner({ bleedTop = true, style, contentContainerStyle, ...rest }, ref) {
     const bleed = useScreenBleed(bleedTop);
     return <ScrollView ref={ref} {...rest} style={[bleed.style, style]} contentContainerStyle={[bleed.contentStyle, contentContainerStyle]} />;
   },

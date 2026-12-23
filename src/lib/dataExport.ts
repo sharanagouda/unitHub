@@ -1,3 +1,4 @@
+import { currentT as t } from '@i18n';
 import { getDocs, type Query } from '@react-native-firebase/firestore';
 import { asUserId } from '@domain/ids';
 import { buildOwnerExport, buildTenantExport } from '@domain/export/dataExport';
@@ -40,7 +41,7 @@ export async function exportAllMyData(uid: string, view: 'owner' | 'tenant'): Pr
       all(repairsByOwner(id)),
     ]);
     const sheets = buildOwnerExport({ properties, units, tenancies, periods, payments, expenses, repairs });
-    await shareXlsx({ sheets, filename: `UnitHub-my-data-${today}`, title: 'My UnitHub data' });
+    await shareXlsx({ sheets, filename: `UnitHub-my-data-${today}`, title: t('export.myDataTitle') });
     return;
   }
   const [tenancies, payments, personalExpenses, repairs] = await Promise.all([
@@ -50,5 +51,5 @@ export async function exportAllMyData(uid: string, view: 'owner' | 'tenant'): Pr
     all(repairsByTenant(id)),
   ]);
   const sheets = buildTenantExport({ tenancies, payments, personalExpenses, repairs });
-  await shareXlsx({ sheets, filename: `UnitHub-my-rentals-${today}`, title: 'My UnitHub data' });
+  await shareXlsx({ sheets, filename: `UnitHub-my-rentals-${today}`, title: t('export.myDataTitle') });
 }

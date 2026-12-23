@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Share, View } from 'react-native';
+import { Share, StyleSheet, View } from 'react-native';
 import Clipboard from '@react-native-clipboard/clipboard';
 import { asUserId } from '@domain/ids';
 import { unitDocRef, tenanciesByOwner } from '@data/refs';
@@ -19,6 +19,7 @@ import { Screen } from '@ui/components/Screen';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
 import { ScreenScrollView } from '@ui/components/ScreenScrollView';
+import { useT } from '@i18n';
 
 interface Props {
   uid: string;
@@ -44,6 +45,7 @@ function isExpired(tenancy: TenancyDoc): boolean {
  *  rentPayments, so the tenant's old receipts come back with them). */
 function TenantLinkRow({ tenancy }: { tenancy: TenancyDoc }) {
   const theme = useTheme();
+  const t = useT();
   const { data: unit } = useDoc(useMemo(() => unitDocRef(tenancy.unitId), [tenancy.unitId]));
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -59,7 +61,7 @@ function TenantLinkRow({ tenancy }: { tenancy: TenancyDoc }) {
       if (FREE_PLAN_MODE) await createLinkCodeDirect(tenancy.id);
       else await createLinkCode({ tenancyId: tenancy.id });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not generate a code. Try again.');
+      setError(err instanceof Error ? err.message : t('links.genError'));
     } finally {
       setGenerating(false);
     }
@@ -84,32 +86,32 @@ function TenantLinkRow({ tenancy }: { tenancy: TenancyDoc }) {
       <ThemedText variant="body">{tenancy.tenantName}</ThemedText>
       {unit ? (
         <ThemedText variant="muted" style={{ marginTop: theme.spacing.xs }}>
-          {`Unit ${unitLabel(unit)}`}
+          {t('links.unit', { label: unitLabel(unit) })}
         </ThemedText>
       ) : null}
       <ThemedText variant="muted" style={{ marginTop: theme.spacing.xs }}>
-        {isLinked ? 'Linked' : 'Not linked yet'}
+        {isLinked ? t('links.linked') : t('links.notLinked')}
       </ThemedText>
 
       {hasValidCode ? (
         <View style={{ marginTop: theme.spacing.sm }}>
-          <ThemedText variant="title" style={{ letterSpacing: 4 }}>
+          <ThemedText variant="title" style={styles.code}>
             {tenancy.linkCode}
           </ThemedText>
           <ThemedText variant="muted" style={{ marginTop: theme.spacing.xs }}>
-            {`Valid until ${formatExpiry(tenancy.linkCodeExpiresAt!.toDate())}`}
+            {t('links.validUntil', { date: formatExpiry(tenancy.linkCodeExpiresAt!.toDate()) })}
           </ThemedText>
-          <View style={{ flexDirection: 'row', gap: theme.spacing.sm, marginTop: theme.spacing.sm }}>
-            <View style={{ flex: 1 }}>
-              <ThemedButton title={copied ? 'Copied!' : 'Copy'} onPress={handleCopy} variant="secondary" />
+          <View style={{ ...styles.row, gap: theme.spacing.sm, marginTop: theme.spacing.sm }}>
+            <View style={styles.flex}>
+              <ThemedButton title={copied ? t('links.copied') : t('links.copy')} onPress={handleCopy} variant="secondary" />
             </View>
-            <View style={{ flex: 1 }}>
-              <ThemedButton title="Share" onPress={handleShare} />
+            <View style={styles.flex}>
+              <ThemedButton title={t('common.share')} onPress={handleShare} />
             </View>
           </View>
           <View style={{ marginTop: theme.spacing.sm }}>
             <ThemedButton
-              title={generating ? 'Generating…' : 'Generate new code'}
+              title={generating ? t('links.generating') : t('links.newCode')}
               onPress={handleGenerate}
               variant="secondary"
               disabled={generating}
@@ -119,7 +121,7 @@ function TenantLinkRow({ tenancy }: { tenancy: TenancyDoc }) {
       ) : (
         <View style={{ marginTop: theme.spacing.sm }}>
           <ThemedButton
-            title={generating ? 'Generating…' : isLinked ? 'Re-link (lost access?)' : 'Generate code'}
+            title={generating ? t('links.generating') : isLinked ? t('links.relink') : t('links.generate')}
             onPress={handleGenerate}
             variant={isLinked ? 'secondary' : 'primary'}
             disabled={generating}
@@ -148,16 +150,17 @@ function TenantLinkRow({ tenancy }: { tenancy: TenancyDoc }) {
  */
 export function TenantLinksScreen({ uid }: Props) {
   const theme = useTheme();
+  const t = useT();
   const ownerId = useMemo(() => asUserId(uid), [uid]);
   const { data: tenancies, loading, error, fromCache } = useCollection(useMemo(() => tenanciesByOwner(ownerId), [ownerId]));
 
-  const active = tenancies.filter(t => t.status === 'active');
+  const active = tenancies.filter(tn => tn.status === 'active');
 
   if (loading && tenancies.length === 0) {
-    return <CenteredMessage text="Loading your tenants…" />;
+    return <CenteredMessage text={t('links.loading')} />;
   }
   if (error) {
-    return <CenteredMessage text={`Couldn't load your tenants: ${error.message}`} />;
+    return <CenteredMessage text={t('links.loadError', { error: error.message })} />;
   }
 
   return (
@@ -165,16 +168,14 @@ export function TenantLinksScreen({ uid }: Props) {
       <OfflineBanner visible={fromCache} />
       <ScreenScrollView showsVerticalScrollIndicator={false}>
         {active.length === 0 ? (
-          <EmptyState title="No active tenants yet" message="Tenants you add will show up here." />
+          <EmptyState title={t('links.emptyTitle')} message={t('links.emptyBody')} />
         ) : (
           <>
             <ThemedText variant="muted" style={{ marginBottom: theme.spacing.md }}>
-              Generate a code for a tenant you've added, then share it with them however you like — they enter it in
-              their own app to link. A tenant who's lost access to their account can be re-linked the same way — it
-              brings their rent history back with them.
+              {t('links.intro')}
             </ThemedText>
-            {active.map(t => (
-              <TenantLinkRow key={t.id} tenancy={t} />
+            {active.map(tn => (
+              <TenantLinkRow key={tn.id} tenancy={tn} />
             ))}
           </>
         )}
@@ -182,3 +183,9 @@ export function TenantLinksScreen({ uid }: Props) {
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  code: { letterSpacing: 4 },
+  row: { flexDirection: 'row' },
+  flex: { flex: 1 },
+});

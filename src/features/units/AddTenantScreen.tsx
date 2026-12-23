@@ -6,7 +6,7 @@ import { serverTimestamp, Timestamp, doc } from '@react-native-firebase/firestor
 import { asTenancyId, asUnitId, asUserId } from '@domain/ids';
 import { addDays, calendarDate, todayIST, toPeriodKey } from '@domain/dates';
 import { rupees } from '@domain/money';
-import { floorDocRef, newBatch, tenanciesCol, unitDocRef } from '@data/refs';
+import { floorDocRef, newBatch, tenanciesCol, unitDocRef, vacancyListingDocRef } from '@data/refs';
 import { chargeToFirestore, newChargeId } from '@data/saveCharges';
 import { useDoc } from '@data/hooks/useDoc';
 import { authInstance } from '@lib/auth';
@@ -20,6 +20,7 @@ import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
 import { Icon } from '@ui/components/Icon';
+import { useT } from '@i18n';
 
 // Loose on purpose: only route.params and navigation.goBack() are ever
 // read, so there's no need to couple this to the full Units stack's
@@ -43,14 +44,15 @@ const RETENTION_DAYS = 365;
  */
 export function AddTenantScreen({ route, navigation }: Props) {
   const theme = useTheme();
+  const t = useT();
   const forceEnded = route.params.forceEnded ?? false;
   const unitId = useMemo(() => asUnitId(route.params.unitId), [route.params.unitId]);
   // Copied onto the tenancy so the tenant sees the same rent month.
   const rentCollection = useRentCollection(authInstance().currentUser?.uid ?? '');
 
   useLayoutEffect(() => {
-    navigation.setOptions({ title: forceEnded ? 'Add past tenant' : 'Add tenant' });
-  }, [navigation, forceEnded]);
+    navigation.setOptions({ title: forceEnded ? t('tenantForm.addPastTitle') : t('tenantForm.addTitle') });
+  }, [navigation, forceEnded, t]);
 
   // Additive-only, same precedent as LedgerScreen's unit/meter fetches:
   // prefills the unit-type field below with whatever's already set, but
@@ -104,7 +106,7 @@ export function AddTenantScreen({ route, navigation }: Props) {
     setError(null);
     try {
       const ownerUid = authInstance().currentUser?.uid;
-      if (!ownerUid) throw new Error('Not signed in.');
+      if (!ownerUid) throw new Error(t('common.notSignedIn'));
 
       const batch = newBatch();
       const ref = doc(tenanciesCol());
@@ -157,10 +159,14 @@ export function AddTenantScreen({ route, navigation }: Props) {
         batch.update(unitDocRef(unitId), { bhkType: trimmedBhk });
       }
 
+      // Let — no longer vacant, so it comes off "Find a home" (a no-op when
+      // it was never listed).
+      batch.delete(vacancyListingDocRef(unitId));
+
       await batch.commit();
       navigation.goBack();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not add the tenant. Try again.');
+      setError(err instanceof Error ? err.message : t('tenantForm.addError'));
     } finally {
       setSaving(false);
     }
@@ -171,14 +177,14 @@ export function AddTenantScreen({ route, navigation }: Props) {
       <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {unit ? (
           <ThemedText variant="muted" style={{ marginBottom: theme.spacing.md }}>
-            {`${floor ? `${floor.label} · ` : ''}Unit ${unitLabel(unit)}`}
+            {`${floor ? `${floor.label} · ` : ''}${t('tenantForm.unitLine', { label: unitLabel(unit) })}`}
           </ThemedText>
         ) : null}
 
-        <TextField label="Tenant name" value={tenantName} onChangeText={setTenantName} placeholder="Full name" />
+        <TextField label={t('tenantForm.name')} value={tenantName} onChangeText={setTenantName} placeholder={t('tenantForm.namePlaceholder')} />
 
         <TextField
-          label="Phone number"
+          label={t('tenantForm.phone')}
           value={phoneDigits}
           onChangeText={text => setPhoneDigits(text.replace(/\D/g, '').slice(0, 10))}
           keyboardType="number-pad"
@@ -191,23 +197,23 @@ export function AddTenantScreen({ route, navigation }: Props) {
           }
         />
 
-        <DateField label="Move-in date" value={moveInDate} onChangeText={setMoveInDate} />
+        <DateField label={t('tenantForm.moveIn')} value={moveInDate} onChangeText={setMoveInDate} />
 
         <DateField
-          label={forceEnded ? 'Move-out date' : 'Move-out date (optional — leave blank if still renting)'}
+          label={forceEnded ? t('tenantForm.moveOut') : t('tenantForm.moveOutOptional')}
           value={moveOutDate}
           onChangeText={setMoveOutDate}
         />
 
         <TextField
-          label="Unit type (optional)"
+          label={t('tenantForm.unitType')}
           value={displayBhkType}
           onChangeText={setBhkType}
           placeholder="2 BHK"
         />
 
         <TextField
-          label="Rent due day of month"
+          label={t('tenantForm.dueDay')}
           value={dueDay}
           onChangeText={text => setDueDay(sanitizeDigits(text))}
           keyboardType="number-pad"
@@ -215,7 +221,7 @@ export function AddTenantScreen({ route, navigation }: Props) {
         />
 
         <TextField
-          label="Monthly rent (₹)"
+          label={t('tenantForm.rent')}
           value={rent}
           onChangeText={text => setRent(sanitizeDecimal(text))}
           keyboardType="decimal-pad"
@@ -223,7 +229,7 @@ export function AddTenantScreen({ route, navigation }: Props) {
         />
 
         <TextField
-          label="Security deposit (₹)"
+          label={t('tenantForm.deposit')}
           value={deposit}
           onChangeText={text => setDeposit(sanitizeDecimal(text))}
           keyboardType="decimal-pad"
@@ -231,24 +237,24 @@ export function AddTenantScreen({ route, navigation }: Props) {
         />
 
         <ThemedText variant="label" style={{ marginTop: theme.spacing.sm, marginBottom: theme.spacing.xs }}>
-          Monthly charges (optional)
+          {t('tenantForm.charges')}
         </ThemedText>
         <ThemedText variant="muted" style={{ marginBottom: theme.spacing.sm }}>
-          Added to every month&apos;s rent, e.g. maintenance. Leave water out if it&apos;s included in the rent.
+          {t('tenantForm.chargesHint')}
         </ThemedText>
         {charges.map((c, i) => (
           <View key={c.key} style={[styles.chargeRow, { gap: theme.spacing.sm }]}>
             <View style={styles.chargeLabel}>
               <TextField
-                label="Charge"
+                label={t('tenantForm.charge')}
                 value={c.label}
                 onChangeText={text => setCharges(prev => prev.map((x, j) => (j === i ? { ...x, label: text } : x)))}
-                placeholder="Maintenance"
+                placeholder={t('charges.maintenance')}
               />
             </View>
             <View style={styles.chargeAmount}>
               <TextField
-                label="₹ / month"
+                label={t('tenantForm.perMonth')}
                 value={c.amount}
                 onChangeText={text =>
                   setCharges(prev => prev.map((x, j) => (j === i ? { ...x, amount: sanitizeDecimal(text) } : x)))
@@ -261,7 +267,7 @@ export function AddTenantScreen({ route, navigation }: Props) {
               onPress={() => setCharges(prev => prev.filter((_, j) => j !== i))}
               hitSlop={8}
               accessibilityRole="button"
-              accessibilityLabel={`Remove ${c.label || 'charge'}`}
+              accessibilityLabel={t('tenantForm.removeCharge', { label: c.label || t('tenantForm.chargeWord') })}
               style={styles.chargeRemove}
             >
               <ThemedText variant="subtitle" style={{ color: theme.colors.textMuted }}>
@@ -271,11 +277,11 @@ export function AddTenantScreen({ route, navigation }: Props) {
           </View>
         ))}
         <View style={[styles.chargeRow, { gap: theme.spacing.md, marginBottom: theme.spacing.md }]}>
-          {(['Maintenance', 'Water', 'Other'] as const).map(l => (
+          {(['charges.maintenance', 'charges.water', 'tenantForm.other'] as const).map(l => (
             <Pressable
               key={l}
               onPress={() =>
-                setCharges(prev => [...prev, { key: `${l}-${prev.length}-${Date.now()}`, label: l === 'Other' ? '' : l, amount: '' }])
+                setCharges(prev => [...prev, { key: `${l}-${prev.length}-${Date.now()}`, label: l === 'tenantForm.other' ? '' : t(l), amount: '' }])
               }
               hitSlop={8}
               accessibilityRole="button"
@@ -283,14 +289,14 @@ export function AddTenantScreen({ route, navigation }: Props) {
             >
               <Icon name="add" size={16} color={theme.colors.primary} />
               <ThemedText variant="label" style={{ color: theme.colors.primary }}>
-                {l}
+                {t(l)}
               </ThemedText>
             </Pressable>
           ))}
         </View>
 
         {/* Home reminds the owner a month before it ends. */}
-        <DateField label="Agreement ends (optional)" value={agreementEnd} onChangeText={setAgreementEnd} />
+        <DateField label={t('tenantForm.agreementEnds')} value={agreementEnd} onChangeText={setAgreementEnd} />
 
         {error ? (
           <ThemedText variant="error" style={{ marginTop: theme.spacing.md }}>
@@ -299,7 +305,7 @@ export function AddTenantScreen({ route, navigation }: Props) {
         ) : null}
 
         <ThemedButton
-          title={saving ? 'Saving…' : 'Save tenant'}
+          title={saving ? t('common.saving') : t('tenantForm.save')}
           onPress={handleSave}
           disabled={!canSubmit}
         />

@@ -138,6 +138,10 @@ export interface PeriodLedgerRow {
   paidPaise: Paise;
   pendingPaise: Paise;
   status: RentPeriodStatus;
+  /** Part of paidPaise that came from money paid ahead (an advance or an
+   *  overpayment left unallocated), applied by computeLedger — with the date
+   *  each part was paid. Absent when none. */
+  fromCredit?: { paidOn: CalendarDate; amountPaise: Paise }[] | undefined;
 }
 
 export interface Ledger {

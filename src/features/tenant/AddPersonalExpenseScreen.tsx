@@ -6,7 +6,6 @@ import { calendarDate, todayIST } from '@domain/dates';
 import { rupees } from '@domain/money';
 import {
   PERSONAL_EXPENSE_CATEGORIES,
-  PERSONAL_EXPENSE_CATEGORY_LABEL,
   type PersonalExpenseCategory,
 } from '@data/schemas/personalExpense';
 import { personalExpensesCol } from '@data/refs';
@@ -19,6 +18,7 @@ import { DateField } from '@ui/components/DateField';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
+import { useT } from '@i18n';
 
 // Loose on purpose, same precedent as the owner's AddExpenseScreen: this
 // screen only ever calls navigation.goBack().
@@ -38,6 +38,7 @@ function CategoryChip({
   onPress: () => void;
 }) {
   const theme = useTheme();
+  const t = useT();
   return (
     <Pressable
       onPress={onPress}
@@ -51,7 +52,7 @@ function CategoryChip({
       ]}
     >
       <ThemedText variant="label" style={{ color: selected ? theme.colors.onPrimary : theme.colors.text }}>
-        {PERSONAL_EXPENSE_CATEGORY_LABEL[category]}
+        {t(`personalCategory.${category}`)}
       </ThemedText>
     </Pressable>
   );
@@ -61,6 +62,7 @@ function CategoryChip({
  *  on why this is a separate collection from the owner's expenses. */
 export function AddPersonalExpenseScreen({ navigation }: Props) {
   const theme = useTheme();
+  const t = useT();
   const [category, setCategory] = useState<PersonalExpenseCategory>('food');
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(todayIST() as string);
@@ -76,7 +78,7 @@ export function AddPersonalExpenseScreen({ navigation }: Props) {
     setError(null);
     try {
       const tenantUid = authInstance().currentUser?.uid;
-      if (!tenantUid) throw new Error('Not signed in.');
+      if (!tenantUid) throw new Error(t('common.notSignedIn'));
 
       const ref = doc(personalExpensesCol());
       const trimmedNote = note.trim();
@@ -91,7 +93,7 @@ export function AddPersonalExpenseScreen({ navigation }: Props) {
       });
       navigation.goBack();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not add the expense. Try again.');
+      setError(err instanceof Error ? err.message : t('addExpense.error'));
     } finally {
       setSaving(false);
     }
@@ -101,7 +103,7 @@ export function AddPersonalExpenseScreen({ navigation }: Props) {
     <Screen>
       <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <ThemedText variant="label" style={{ marginBottom: theme.spacing.xs }}>
-          Category
+          {t('common.category')}
         </ThemedText>
         <View style={[styles.chipRow, { gap: theme.spacing.xs, marginBottom: theme.spacing.md }]}>
           {PERSONAL_EXPENSE_CATEGORIES.map(c => (
@@ -110,16 +112,16 @@ export function AddPersonalExpenseScreen({ navigation }: Props) {
         </View>
 
         <TextField
-          label="Amount (₹)"
+          label={t('common.amount')}
           value={amount}
           onChangeText={text => setAmount(sanitizeDecimal(text))}
           keyboardType="decimal-pad"
           placeholder="500"
         />
 
-        <DateField label="Date" value={date} onChangeText={setDate} />
+        <DateField label={t('common.date')} value={date} onChangeText={setDate} />
 
-        <TextField label="Note (optional)" value={note} onChangeText={setNote} placeholder="Groceries" />
+        <TextField label={t('common.noteOptional')} value={note} onChangeText={setNote} placeholder={t('personalExpense.placeholder')} />
 
         {error ? (
           <ThemedText variant="error" style={{ marginTop: theme.spacing.md }}>
@@ -127,7 +129,7 @@ export function AddPersonalExpenseScreen({ navigation }: Props) {
           </ThemedText>
         ) : null}
 
-        <ThemedButton title={saving ? 'Saving…' : 'Save expense'} onPress={handleSave} disabled={!canSubmit} />
+        <ThemedButton title={saving ? t('common.saving') : t('addExpense.save')} onPress={handleSave} disabled={!canSubmit} />
       </KeyboardAwareScrollView>
     </Screen>
   );

@@ -24,6 +24,10 @@ import { ThemedButton } from '@ui/components/ThemedButton';
 import { TextField } from '@ui/components/TextField';
 import { ThemedText } from '@ui/components/ThemedText';
 import { ThemeToggle } from '@ui/components/ThemeToggle';
+import { LanguagePicker } from '@ui/components/LanguagePicker';
+import { CurrencyPicker } from '@ui/components/CurrencyPicker';
+import { TranslationInfoButton } from '@ui/components/TranslationInfoButton';
+import { useLanguage, useT } from '@i18n';
 
 interface Props {
   /** Which tabs are showing — an account can be both an owner (a house it
@@ -37,19 +41,8 @@ interface Props {
   extraSettingsRow?: ReactNode;
 }
 
-const RENT_COLLECTION_OPTIONS: ReadonlyArray<{ value: RentCollection; label: string }> = [
-  { value: 'arrears', label: 'After month' },
-  { value: 'advance', label: 'In advance' },
-];
-
-const VIEW_OPTIONS: ReadonlyArray<{ value: 'owner' | 'tenant'; label: string }> = [
-  { value: 'owner', label: 'Owner' },
-  { value: 'tenant', label: 'Tenant' },
-];
 
 const COUNTRY_CODE = '+91';
-
-const ROLE_LABEL: Record<string, string> = { owner: 'Owner', tenant: 'Tenant' };
 
 /**
  * Consolidates what used to be scattered across each home screen: the
@@ -73,6 +66,17 @@ async function syncRentCollection(uid: string, mode: RentCollection): Promise<vo
 
 export function MoreScreen({ currentView, canSwitchRole, onSwitchRole, extraSettingsRow }: Props) {
   const theme = useTheme();
+  const t = useT();
+  const [language] = useLanguage();
+  const RENT_COLLECTION_OPTIONS: ReadonlyArray<{ value: RentCollection; label: string }> = [
+    { value: 'arrears', label: t('more.afterMonth') },
+    { value: 'advance', label: t('more.inAdvance') },
+  ];
+  const VIEW_OPTIONS: ReadonlyArray<{ value: 'owner' | 'tenant'; label: string }> = [
+    { value: 'owner', label: t('common.owner') },
+    { value: 'tenant', label: t('common.tenant') },
+  ];
+  const ROLE_LABEL: Record<string, string> = { owner: t('common.owner'), tenant: t('common.tenant') };
   const user = authInstance().currentUser;
   const uid = user?.uid;
   const ref = useMemo(() => (uid ? userDocRef(asUserId(uid)) : null), [uid]);
@@ -94,7 +98,7 @@ export function MoreScreen({ currentView, canSwitchRole, onSwitchRole, extraSett
       await exportAllMyData(uid, currentView);
     } catch (err) {
       reportError(err, 'data export');
-      setExportError('Could not create the file. Check your connection and try again.');
+      setExportError(t('more.exportError'));
     } finally {
       setExporting(false);
     }
@@ -113,7 +117,7 @@ export function MoreScreen({ currentView, canSwitchRole, onSwitchRole, extraSett
   const [remindersOn, setRemindersOn] = useRemindersEnabled();
 
   function saveField(fields: { name?: string; phone?: string; pan?: string; rentCollection?: RentCollection }) {
-    if (!uid) return Promise.reject(new Error('Not signed in.'));
+    if (!uid) return Promise.reject(new Error(t('common.notSignedIn')));
     return updateDoc(userDocRef(asUserId(uid)), fields);
   }
 
@@ -132,7 +136,7 @@ export function MoreScreen({ currentView, canSwitchRole, onSwitchRole, extraSett
         await signOut(authInstance()).catch(() => {});
       }
     } catch (err) {
-      setDeleteError(friendlyAuthError(err, err instanceof Error ? err.message : 'Could not delete your account. Try again.'));
+      setDeleteError(friendlyAuthError(err, err instanceof Error ? err.message : t('more.deleteError'), t));
       setDeleting(false);
     }
   }
@@ -141,14 +145,12 @@ export function MoreScreen({ currentView, canSwitchRole, onSwitchRole, extraSett
 
   function confirmDeleteAccount() {
     Alert.alert(
-      'Delete your account?',
-      isOwner
-        ? 'This permanently deletes your account and all your properties, units, tenants, rent records, expenses, issues and photos. Your tenants will lose access to that history too. This cannot be undone.'
-        : 'This permanently deletes your account, your personal expenses and the issues you reported. Your landlord keeps their own rent records. This cannot be undone.',
+      t('more.deleteTitle'),
+      isOwner ? t('more.deleteOwnerBody') : t('more.deleteTenantBody'),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Delete',
+          text: t('common.delete'),
           style: 'destructive',
           onPress: () => {
             if (needsPassword) {
@@ -166,14 +168,14 @@ export function MoreScreen({ currentView, canSwitchRole, onSwitchRole, extraSett
   const labelStyle = { marginTop: theme.spacing.md, marginBottom: theme.spacing.xs };
 
   return (
-    <Screen>
-      <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+    <Screen topInset>
+      <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" bleedTop={false} showsVerticalScrollIndicator={false}>
         {/* Owner and tenant on one account (e.g. renting out a house back
             home while renting a flat in the city): switch which tabs show. */}
         {canSwitchRole ? (
           <View style={{ marginBottom: theme.spacing.lg }}>
             <View style={styles.themeRow}>
-              <ThemedText variant="body">View as</ThemedText>
+              <ThemedText variant="body">{t('more.viewAs')}</ThemedText>
               <SegmentedControl
                 options={VIEW_OPTIONS}
                 value={currentView}
@@ -183,9 +185,7 @@ export function MoreScreen({ currentView, canSwitchRole, onSwitchRole, extraSett
               />
             </View>
             <ThemedText variant="muted" style={{ marginTop: theme.spacing.xs }}>
-              {currentView === 'owner'
-                ? 'Showing the properties you rent out. Switch to Tenant for the place you rent.'
-                : 'Showing the place you rent. Switch to Owner for the properties you rent out.'}
+              {currentView === 'owner' ? t('more.viewAsOwnerHint') : t('more.viewAsTenantHint')}
             </ThemedText>
           </View>
         ) : null}
@@ -194,7 +194,7 @@ export function MoreScreen({ currentView, canSwitchRole, onSwitchRole, extraSett
             it's their login, changed only through Firebase Auth. */}
         {signInEmail ? (
           <>
-            <ThemedText variant="label">Email</ThemedText>
+            <ThemedText variant="label">{t('more.email')}</ThemedText>
             <ThemedText variant="body" style={{ marginTop: theme.spacing.xs, marginBottom: theme.spacing.xs }}>
               {signInEmail}
             </ThemedText>
@@ -202,16 +202,16 @@ export function MoreScreen({ currentView, canSwitchRole, onSwitchRole, extraSett
         ) : null}
 
         <ThemedText variant="label" style={labelStyle}>
-          Role{(userDoc?.roles.length ?? 0) > 1 ? 's' : ''}
+          {(userDoc?.roles.length ?? 0) > 1 ? t('more.roles') : t('more.role')}
         </ThemedText>
         <ThemedText variant="body" style={{ marginTop: theme.spacing.xs }}>
-          {(userDoc?.roles ?? []).map(r => ROLE_LABEL[r] ?? r).join(', ') || 'None yet'}
+          {(userDoc?.roles ?? []).map(r => ROLE_LABEL[r] ?? r).join(', ') || t('more.noneYet')}
         </ThemedText>
 
         <EditableField
-          label="Display name"
+          label={t('more.displayName')}
           value={userDoc?.name ?? ''}
-          placeholder="Your name"
+          placeholder={t('more.yourName')}
           // Nothing to display yet for a brand-new user — open straight into
           // the field until a first name is saved.
           startEditing={(userDoc?.name ?? '').trim().length === 0}
@@ -219,14 +219,14 @@ export function MoreScreen({ currentView, canSwitchRole, onSwitchRole, extraSett
         />
 
         <EditableField
-          label="Phone number"
+          label={t('more.phone')}
           value={phoneDigits}
           displayValue={savedPhone ? formatIndianPhone(savedPhone) : ''}
-          emptyText="Not added — tap the pencil to add"
+          emptyText={t('more.phoneEmpty')}
           placeholder="98765 43210"
           keyboardType="number-pad"
           maxLength={10}
-          sanitize={t => t.replace(/\D/g, '').slice(0, 10)}
+          sanitize={text => text.replace(/\D/g, '').slice(0, 10)}
           isValid={d => d.length === 10}
           prefix={
             <ThemedText variant="body" style={{ marginRight: theme.spacing.sm }}>
@@ -240,9 +240,9 @@ export function MoreScreen({ currentView, canSwitchRole, onSwitchRole, extraSett
             an empty field clears it. */}
         {ownerView ? (
           <EditableField
-            label="PAN (optional)"
+            label={t('more.pan')}
             value={userDoc?.pan ?? ''}
-            emptyText="Not added — shown on rent receipts if added"
+            emptyText={t('more.panEmpty')}
             placeholder="ABCDE1234F"
             autoCapitalize="characters"
             maxLength={10}
@@ -255,7 +255,7 @@ export function MoreScreen({ currentView, canSwitchRole, onSwitchRole, extraSett
         {ownerView ? (
           <View style={{ marginTop: theme.spacing.lg }}>
             <View style={styles.themeRow}>
-              <ThemedText variant="body">Rent collected</ThemedText>
+              <ThemedText variant="body">{t('more.rentCollected')}</ThemedText>
               <SegmentedControl
                 options={RENT_COLLECTION_OPTIONS}
                 value={rentCollection}
@@ -267,9 +267,7 @@ export function MoreScreen({ currentView, canSwitchRole, onSwitchRole, extraSett
               />
             </View>
             <ThemedText variant="muted" style={{ marginTop: theme.spacing.xs }}>
-              {rentCollection === 'arrears'
-                ? "After the month — e.g. November's rent is collected in December, so the Rent list shows November."
-                : "In advance — e.g. December's rent is collected in December, so the Rent list shows December."}
+              {rentCollection === 'arrears' ? t('more.arrearsHint') : t('more.advanceHint')}
             </ThemedText>
           </View>
         ) : null}
@@ -277,25 +275,50 @@ export function MoreScreen({ currentView, canSwitchRole, onSwitchRole, extraSett
         {ownerView ? (
           <View style={{ marginTop: theme.spacing.lg }}>
             <View style={styles.themeRow}>
-              <ThemedText variant="body">Rent reminders</ThemedText>
+              <ThemedText variant="body">{t('more.reminders')}</ThemedText>
               <Switch
                 value={remindersOn}
                 onValueChange={setRemindersOn}
-                accessibilityLabel="Rent reminders"
+                accessibilityLabel={t('more.reminders')}
                 trackColor={{ true: theme.colors.primary, false: theme.colors.border }}
               />
             </View>
             <ThemedText variant="muted" style={{ marginTop: theme.spacing.xs }}>
-              {remindersOn
-                ? 'Home lists rent that is overdue or due within a week, with a button to remind each tenant.'
-                : 'Off: Home won’t list rent that is due or overdue.'}
+              {remindersOn ? t('more.remindersOnHint') : t('more.remindersOffHint')}
             </ThemedText>
           </View>
         ) : null}
 
         <View style={[styles.themeRow, { paddingVertical: theme.spacing.md, marginTop: theme.spacing.lg }]}>
-          <ThemedText variant="body">Theme</ThemedText>
+          <ThemedText variant="body">{t('more.theme')}</ThemedText>
           <ThemeToggle />
+        </View>
+
+        <View style={{ marginBottom: theme.spacing.md }}>
+          <View style={[styles.labelRow, { gap: theme.spacing.sm, marginBottom: theme.spacing.sm }]}>
+            <ThemedText variant="body">
+              {/* Keep "Language" readable for someone who picked the wrong one. */}
+              {language === 'en' ? 'Language' : `${t('more.language')} · Language`}
+            </ThemedText>
+            {/* English is the original; every other language was translated automatically. */}
+            {language !== 'en' ? <TranslationInfoButton /> : null}
+          </View>
+          <LanguagePicker />
+          {language !== 'en' ? (
+            <ThemedText variant="muted" style={{ marginTop: theme.spacing.xs }}>
+              {t('more.languageHint')}
+            </ThemedText>
+          ) : null}
+        </View>
+
+        <View style={{ marginBottom: theme.spacing.md }}>
+          <ThemedText variant="body" style={{ marginBottom: theme.spacing.sm }}>
+            {t('more.currency')}
+          </ThemedText>
+          <CurrencyPicker />
+          <ThemedText variant="muted" style={{ marginTop: theme.spacing.xs }}>
+            {t('more.currencyHint')}
+          </ThemedText>
         </View>
 
         {extraSettingsRow}
@@ -303,7 +326,7 @@ export function MoreScreen({ currentView, canSwitchRole, onSwitchRole, extraSett
         {/* Your own copy of everything, outside the app. */}
         <View style={{ marginTop: theme.spacing.sm }}>
           <ThemedButton
-            title={exporting ? 'Preparing your file…' : 'Download all my data (Excel)'}
+            title={exporting ? t('more.exporting') : t('more.exportAll')}
             onPress={handleExport}
             variant="secondary"
             disabled={exporting || !uid}
@@ -312,13 +335,13 @@ export function MoreScreen({ currentView, canSwitchRole, onSwitchRole, extraSett
         </View>
 
         <View style={{ marginTop: theme.spacing.lg, gap: theme.spacing.sm }}>
-          <ThemedButton title="Sign out" onPress={() => signOut(authInstance())} variant="danger" disabled={deleting} />
+          <ThemedButton title={t('more.signOut')} onPress={() => signOut(authInstance())} variant="danger" disabled={deleting} />
         </View>
 
         {askPassword ? (
           <View style={{ marginTop: theme.spacing.lg }}>
             <TextField
-              label="Enter your password to confirm"
+              label={t('more.confirmPassword')}
               value={deletePassword}
               onChangeText={setDeletePassword}
               secureTextEntry
@@ -327,13 +350,13 @@ export function MoreScreen({ currentView, canSwitchRole, onSwitchRole, extraSett
             />
             <View style={{ gap: theme.spacing.sm }}>
               <ThemedButton
-                title={deleting ? 'Deleting account…' : 'Delete my account permanently'}
+                title={deleting ? t('more.deleting') : t('more.deletePermanently')}
                 onPress={doDeleteAccount}
                 variant="danger"
                 disabled={deleting || deletePassword.length === 0}
               />
               <ThemedButton
-                title="Cancel"
+                title={t('common.cancel')}
                 onPress={() => {
                   setAskPassword(false);
                   setDeletePassword('');
@@ -353,11 +376,11 @@ export function MoreScreen({ currentView, canSwitchRole, onSwitchRole, extraSett
           style={[styles.deleteLink, { marginTop: theme.spacing.lg }]}
         >
           <ThemedText variant="label" style={{ color: theme.colors.danger }}>
-            {deleting ? 'Deleting account…' : 'Delete account'}
+            {deleting ? t('more.deleting') : t('more.deleteAccount')}
           </ThemedText>
         </Pressable>
         {deleteError ? (
-          <ThemedText variant="error" style={{ marginTop: theme.spacing.sm, textAlign: 'center' }}>
+          <ThemedText variant="error" style={{ ...styles.textCenter, marginTop: theme.spacing.sm }}>
             {deleteError}
           </ThemedText>
         ) : null}
@@ -374,6 +397,8 @@ export function MoreScreen({ currentView, canSwitchRole, onSwitchRole, extraSett
 }
 
 const styles = StyleSheet.create({
+  labelRow: { flexDirection: 'row', alignItems: 'center' },
+  textCenter: { textAlign: 'center' },
   version: { textAlign: 'center', marginTop: 24, marginBottom: 8 },
   deleteLink: { alignSelf: 'center' },
   themeRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },

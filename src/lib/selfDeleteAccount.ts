@@ -1,3 +1,4 @@
+import { currentT as t } from '@i18n';
 import { EmailAuthProvider, deleteUser, reauthenticateWithCredential, signOut } from '@react-native-firebase/auth';
 import { collection, getDocs, query, updateDoc, where, writeBatch } from '@react-native-firebase/firestore';
 import { asUserId } from '@domain/ids';
@@ -12,6 +13,7 @@ import { authInstance } from './auth';
 export const OWNER_COLLECTIONS = [
   'tenancyDocumentFiles',
   'tenancyDocuments',
+  'notices',
   'rentPayments',
   'rentPeriods',
   'auditEvents',
@@ -52,9 +54,9 @@ const BATCH_SIZE = 400;
  */
 export async function selfDeleteAccount(password?: string): Promise<void> {
   const user = authInstance().currentUser;
-  if (!user) throw new Error('Not signed in.');
+  if (!user) throw new Error(t('common.notSignedIn'));
   if (user.email) {
-    if (!password) throw new Error('Enter your password to delete your account.');
+    if (!password) throw new Error(t('actions.needPasswordToDelete'));
     await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, password));
   }
   const uid = user.uid;

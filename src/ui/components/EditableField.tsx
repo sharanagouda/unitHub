@@ -4,6 +4,7 @@ import { useTheme } from '../ThemeProvider';
 import { Icon } from './Icon';
 import { TextField } from './TextField';
 import { ThemedText } from './ThemedText';
+import { useT } from '@i18n';
 
 interface Props {
   label: string;
@@ -47,6 +48,7 @@ export function EditableField({
   prefix,
 }: Props) {
   const theme = useTheme();
+  const t = useT();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -65,7 +67,7 @@ export function EditableField({
       setEditing(false);
       setDraft(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : `Could not save your ${label.toLowerCase()}. Try again.`);
+      setError(err instanceof Error ? err.message : t('editable.saveError', { label: label.toLowerCase() }));
     } finally {
       setSaving(false);
     }
@@ -81,7 +83,7 @@ export function EditableField({
           <TextField
             label={label}
             value={current}
-            onChangeText={t => setDraft(sanitize(t))}
+            onChangeText={text => setDraft(sanitize(text))}
             {...(placeholder ? { placeholder } : {})}
             {...(keyboardType ? { keyboardType } : {})}
             {...(maxLength ? { maxLength } : {})}
@@ -92,14 +94,14 @@ export function EditableField({
             // display name, which starts open). Not for `startEditing`, which
             // would pop the keyboard just by opening the screen.
             autoFocus={editing}
-            style={{ marginTop: theme.spacing.md, flex: 1 }}
+            style={{ ...styles.field, marginTop: theme.spacing.md }}
           />
           <Pressable
             onPress={handleSave}
             disabled={!canSave}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel={`Save ${label.toLowerCase()}`}
+            accessibilityLabel={t('editable.save', { label: label.toLowerCase() })}
             style={({ pressed }) => [
               styles.saveButton,
               // Same trailing margin as TextField's own, so flex-end lines
@@ -123,7 +125,7 @@ export function EditableField({
               onPress={() => setEditing(true)}
               hitSlop={8}
               accessibilityRole="button"
-              accessibilityLabel={`Edit ${label.toLowerCase()}`}
+              accessibilityLabel={t('editable.edit', { label: label.toLowerCase() })}
             >
               <Icon name="edit" size={18} color={theme.colors.textMuted} />
             </Pressable>
@@ -140,6 +142,7 @@ export function EditableField({
 }
 
 const styles = StyleSheet.create({
+  field: { flex: 1 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   text: { flex: 1 },
   editRow: { flexDirection: 'row', alignItems: 'flex-end' },

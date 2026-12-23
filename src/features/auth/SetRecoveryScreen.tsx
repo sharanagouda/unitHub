@@ -15,6 +15,7 @@ import { Screen } from '@ui/components/Screen';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
+import { useT } from '@i18n';
 
 const COUNTRY_CODE = '+91';
 
@@ -50,6 +51,7 @@ interface Props {
  */
 export function SetRecoveryScreen({ navigation, onBack, becomeOwner = false }: Props) {
   const theme = useTheme();
+  const t = useT();
   const uid = authInstance().currentUser?.uid;
   const userRef = useMemo(() => (uid ? userDocRef(asUserId(uid)) : null), [uid]);
   const { data: userDoc } = useDoc(userRef);
@@ -72,10 +74,9 @@ export function SetRecoveryScreen({ navigation, onBack, becomeOwner = false }: P
   const offerEmail = !authInstance().currentUser?.email && !emailAttached;
   const wantsEmail = offerEmail && email.trim() !== '';
   const emailOk = !wantsEmail || (isValidEmail(email) && password.length >= MIN_PASSWORD_LENGTH);
-  const emailHint =
-    wantsEmail && !isValidEmail(email) ? 'Enter a valid email, or leave it empty.' : undefined;
+  const emailHint = wantsEmail && !isValidEmail(email) ? t('setRecovery.emailInvalid') : undefined;
   const passwordHint =
-    wantsEmail && password.length < MIN_PASSWORD_LENGTH ? `At least ${MIN_PASSWORD_LENGTH} characters.` : undefined;
+    wantsEmail && password.length < MIN_PASSWORD_LENGTH ? t('auth.minChars', { n: MIN_PASSWORD_LENGTH }) : undefined;
 
   const phone = phoneDigits ?? existingPhone?.replace(COUNTRY_CODE, '') ?? '';
   const pinsMatch = pin.length === 6 && pin === confirmPin;
@@ -105,7 +106,7 @@ export function SetRecoveryScreen({ navigation, onBack, becomeOwner = false }: P
         attached = normalizeEmail(email);
         setEmailAttached(true);
       } catch (err) {
-        setError(friendlyAuthError(err, 'Could not add that email. Try again, or leave it empty.'));
+        setError(friendlyAuthError(err, t('setRecovery.emailError'), t));
         setSaving(false);
         return;
       }
@@ -123,13 +124,13 @@ export function SetRecoveryScreen({ navigation, onBack, becomeOwner = false }: P
       // on — there's nothing to go back to, so only a navigator pops here.
       navigation?.goBack();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save that. Try again.');
+      setError(err instanceof Error ? err.message : t('setRecovery.saveError'));
     } finally {
       setSaving(false);
     }
   }
 
-  const screenTitle = isChange ? 'Update your recovery PIN' : 'Secure your account';
+  const screenTitle = isChange ? t('setRecovery.titleChange') : t('setRecovery.titleSet');
 
   return (
     <Screen topInset={!navigation}>
@@ -142,14 +143,14 @@ export function SetRecoveryScreen({ navigation, onBack, becomeOwner = false }: P
         )}
         <ThemedText variant="muted" style={{ marginBottom: theme.spacing.lg }}>
           {isChange
-            ? "You'll need to enter a new PIN below (and the phone number, even if it isn't changing) — nothing is pre-filled for security."
+            ? t('setRecovery.introChange')
             : becomeOwner
-              ? "Owner accounts need a phone number and PIN — it's the only way back in if you ever lose this device. Nothing is verified or sent anywhere; they're just yours to remember. Your account becomes an owner account once you save."
-              : "Set a phone number and PIN now — it's the only way back in if you ever lose this device. Nothing is verified or sent anywhere; they're just yours to remember."}
+              ? t('setRecovery.introOwner')
+              : t('setRecovery.introSet')}
         </ThemedText>
 
         <TextField
-          label="Phone number"
+          label={t('recover.phone')}
           value={phone}
           onChangeText={text => setPhoneDigits(text.replace(/\D/g, '').slice(0, 10))}
           keyboardType="number-pad"
@@ -163,7 +164,7 @@ export function SetRecoveryScreen({ navigation, onBack, becomeOwner = false }: P
         />
 
         <TextField
-          label="6-digit PIN"
+          label={t('recover.pin')}
           value={pin}
           onChangeText={text => setPin(text.replace(/\D/g, '').slice(0, 6))}
           keyboardType="number-pad"
@@ -172,7 +173,7 @@ export function SetRecoveryScreen({ navigation, onBack, becomeOwner = false }: P
         />
 
         <TextField
-          label="Confirm PIN"
+          label={t('setRecovery.confirmPin')}
           value={confirmPin}
           onChangeText={text => setConfirmPin(text.replace(/\D/g, '').slice(0, 6))}
           keyboardType="number-pad"
@@ -183,13 +184,13 @@ export function SetRecoveryScreen({ navigation, onBack, becomeOwner = false }: P
         {offerEmail ? (
           <>
             <ThemedText variant="label" style={{ marginTop: theme.spacing.md }}>
-              Email (optional)
+              {t('setRecovery.emailOptional')}
             </ThemedText>
             <ThemedText variant="muted" style={{ marginBottom: theme.spacing.sm }}>
-              Add an email and password as a second way back in — and "Forgot password?" if you lose the PIN.
+              {t('setRecovery.emailHint', { forgot: t('auth.forgot') })}
             </ThemedText>
             <TextField
-              label="Email"
+              label={t('auth.email')}
               value={email}
               onChangeText={setEmail}
               keyboardType="email-address"
@@ -200,7 +201,7 @@ export function SetRecoveryScreen({ navigation, onBack, becomeOwner = false }: P
             />
             {wantsEmail ? (
               <TextField
-                label="Password"
+                label={t('auth.password')}
                 value={password}
                 onChangeText={setPassword}
                 secureTextEntry
@@ -218,12 +219,12 @@ export function SetRecoveryScreen({ navigation, onBack, becomeOwner = false }: P
           </ThemedText>
         ) : null}
 
-        <ThemedButton title={saving ? 'Saving…' : 'Save'} onPress={handleSave} disabled={!canSubmit} />
+        <ThemedButton title={saving ? t('common.saving') : t('common.save')} onPress={handleSave} disabled={!canSubmit} />
         {/* Outside a navigator the NavBar's arrow is the way back; inside
             one, the stack header has its own, plus this Cancel. */}
         {!onBack && navigation ? (
           <View style={{ marginTop: theme.spacing.sm }}>
-            <ThemedButton title="Cancel" onPress={navigation.goBack} variant="secondary" disabled={saving} />
+            <ThemedButton title={t('common.cancel')} onPress={navigation.goBack} variant="secondary" disabled={saving} />
           </View>
         ) : null}
       </KeyboardAwareScrollView>

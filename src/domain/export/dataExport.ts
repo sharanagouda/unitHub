@@ -1,5 +1,5 @@
 import { formatCalendarDate, type CalendarDate } from '../dates';
-import type { Paise } from '../money';
+import { currencyLabel, type Paise } from '../money';
 import type { ReportSheet } from './rentReport';
 
 /**
@@ -79,7 +79,7 @@ function currentRent(t: OwnerExportData['tenancies'][number]): number | null {
 function tenantsSheet(tenancies: OwnerExportData['tenancies'], unitName: (id: string) => string): ReportSheet {
   return sheet(
     'Tenants',
-    ['Tenant', 'Phone', 'Unit', 'Move-in', 'Move-out', 'Status', 'Rent (₹/month)', 'Deposit (₹)', 'Due day', 'Agreement ends'],
+    ['Tenant', 'Phone', 'Unit', 'Move-in', 'Move-out', 'Status', `Rent (${currencyLabel()}/month)`, `Deposit (${currencyLabel()})`, 'Due day', 'Agreement ends'],
     tenancies.map(t => [
       t.tenantName,
       t.tenantPhone,
@@ -99,7 +99,7 @@ function tenantsSheet(tenancies: OwnerExportData['tenancies'], unitName: (id: st
 function paymentsSheet(payments: OwnerExportData['payments'], tenantName: (id: string) => string): ReportSheet {
   return sheet(
     'Payments',
-    ['Paid on', 'Tenant', 'Amount (₹)', 'Method', 'Note', 'Voided'],
+    ['Paid on', 'Tenant', `Amount (${currencyLabel()})`, 'Method', 'Note', 'Voided'],
     [...payments]
       .sort((a, b) => (a.paidOn < b.paidOn ? 1 : -1))
       .map(p => [d(p.paidOn), tenantName(p.tenancyId), rs(p.amountPaise), p.method.toUpperCase(), p.note ?? '', p.voided ? `Yes — ${p.voidReason ?? ''}` : '']),
@@ -110,7 +110,7 @@ function paymentsSheet(payments: OwnerExportData['payments'], tenantName: (id: s
 function expensesSheet(name: string, list: OwnerExportData['expenses']): ReportSheet {
   return sheet(
     name,
-    ['Date', 'Category', 'Amount (₹)', 'Note'],
+    ['Date', 'Category', `Amount (${currencyLabel()})`, 'Note'],
     [...list].sort((a, b) => (a.date < b.date ? 1 : -1)).map(e => [d(e.date), e.category, rs(e.amountPaise), e.note ?? '']),
     [13, 14, 12, 32],
   );
@@ -119,7 +119,7 @@ function expensesSheet(name: string, list: OwnerExportData['expenses']): ReportS
 function issuesSheet(repairs: readonly RepairRow[], tenantName: (id: string) => string): ReportSheet {
   return sheet(
     'Issues',
-    ['Reported', 'Tenant', 'Issue', 'Status', 'Completed', 'Completed by', 'Owner paid (₹)', 'Tenant paid (₹)'],
+    ['Reported', 'Tenant', 'Issue', 'Status', 'Completed', 'Completed by', `Owner paid (${currencyLabel()})`, `Tenant paid (${currencyLabel()})`],
     [...repairs]
       .sort((a, b) => b.reportedAt.toDate().getTime() - a.reportedAt.toDate().getTime())
       .map(r => [
@@ -157,7 +157,7 @@ export function buildOwnerExport(data: OwnerExportData): ReportSheet[] {
     tenantsSheet(data.tenancies, id => unitName.get(id) ?? ''),
     sheet(
       'Rent by month',
-      ['Month', 'Tenant', 'Due', 'Expected (₹)', 'Paid (₹)', 'Status'],
+      ['Month', 'Tenant', 'Due', `Expected (${currencyLabel()})`, `Paid (${currencyLabel()})`, 'Status'],
       [...data.periods]
         .sort((a, b) => (a.key < b.key ? 1 : -1))
         .map(p => [p.key, tName(p.tenancyId), d(p.dueDate), rs(p.expectedPaise), rs(p.paidPaise), p.status]),

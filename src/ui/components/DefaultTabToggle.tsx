@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useMMKVString } from 'react-native-mmkv';
 import { useTheme } from '../ThemeProvider';
 import { ThemedText } from './ThemedText';
+import { useT, type StringKey } from '@i18n';
 
 const DEFAULT_TAB_KEY = 'unithub.tenantDefaultTab';
 
@@ -20,13 +21,14 @@ export function useTenantDefaultTab(): TenantDefaultTab {
   return isTenantDefaultTab(stored) ? stored : 'Home';
 }
 
-const OPTIONS: ReadonlyArray<{ value: TenantDefaultTab; label: string }> = [
-  { value: 'Home', label: 'Home' },
-  { value: 'Expenses', label: 'Expenses' },
+const OPTIONS: ReadonlyArray<{ value: TenantDefaultTab; label: StringKey }> = [
+  { value: 'Home', label: 'tabs.home' },
+  { value: 'Expenses', label: 'tabs.expenses' },
 ];
 
 export function DefaultTabToggle() {
   const theme = useTheme();
+  const t = useT();
   const [, setStored] = useMMKVString(DEFAULT_TAB_KEY);
   const current = useTenantDefaultTab();
 
@@ -39,7 +41,7 @@ export function DefaultTabToggle() {
         return (
           <Pressable key={opt.value} onPress={() => setStored(opt.value)} style={segmentStyle}>
             <ThemedText variant="label" style={labelStyle}>
-              {opt.label}
+              {t(opt.label)}
             </ThemedText>
           </Pressable>
         );

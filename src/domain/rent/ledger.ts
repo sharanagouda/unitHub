@@ -38,31 +38,46 @@ export function computeLedger(
     }
   }
 
+  // Money paid ahead — an advance recorded before its months exist, or an
+  // overpayment — is what each payment left unallocated. Payments are
+  // immutable, so instead of re-allocating them it's applied here, oldest
+  // payment to oldest open month, every time the ledger is worked out.
+  const credits = payments
+    .map(p => ({ paidOn: p.paidOn, left: sub(p.amountPaise, sum(p.allocations.map(a => a.amountPaise))) }))
+    .filter(c => c.left > 0)
+    .sort((a, b) => (a.paidOn < b.paidOn ? -1 : a.paidOn > b.paidOn ? 1 : 0));
+
   const rows: PeriodLedgerRow[] = [...periods]
     .sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0))
     .map(period => {
-      const paidPaise = paidByPeriod.get(period.id) ?? ZERO;
+      let paidPaise = paidByPeriod.get(period.id) ?? ZERO;
+      const fromCredit: { paidOn: Payment['paidOn']; amountPaise: Paise }[] = [];
+      for (const c of credits) {
+        const owed = floorZero(sub(period.expectedPaise, paidPaise));
+        if (owed <= 0) break;
+        if (c.left <= 0) continue;
+        const used = c.left < owed ? c.left : owed;
+        c.left = sub(c.left, used);
+        paidPaise = add(paidPaise, used);
+        fromCredit.push({ paidOn: c.paidOn, amountPaise: used });
+      }
       return {
         period,
         paidPaise,
-        // Never negative: an overpaid period shows zero pending, and the
-        // excess surfaces as credit rather than as a negative balance.
+        // Never negative: an overpaid period shows zero pending.
         pendingPaise: floorZero(sub(period.expectedPaise, paidPaise)),
         status: statusFor(period.expectedPaise, paidPaise),
+        ...(fromCredit.length > 0 ? { fromCredit } : {}),
       };
     });
-
-  const totalReceived = sum(payments.map(p => p.amountPaise));
-  const totalAllocated = sum(
-    payments.flatMap(p => p.allocations.map(a => a.amountPaise)),
-  );
 
   return {
     rows,
     totalExpectedPaise: sum(rows.map(r => r.period.expectedPaise)),
     totalPaidPaise: sum(rows.map(r => r.paidPaise)),
     totalPendingPaise: sum(rows.map(r => r.pendingPaise)),
-    creditPaise: sub(totalReceived, totalAllocated),
+    // Whatever paid-ahead money is still left after the months due so far.
+    creditPaise: sum(credits.map(c => c.left)),
   };
 }
 

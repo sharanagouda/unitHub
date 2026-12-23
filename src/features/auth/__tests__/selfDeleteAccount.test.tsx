@@ -64,17 +64,19 @@ describe('selfDeleteAccount (free-plan account deletion)', () => {
     // Tenant document photos (DECISIONS #22)
     expect(getDocs).toHaveBeenCalledWith(expect.objectContaining({ path: 'tenancyDocuments' }));
     expect(getDocs).toHaveBeenCalledWith(expect.objectContaining({ path: 'tenancyDocumentFiles' }));
+    // Notices to tenants (DECISIONS #28)
+    expect(getDocs).toHaveBeenCalledWith(expect.objectContaining({ path: 'notices' }));
     expect(where).toHaveBeenCalledWith('userId', '==', 'owner1');
   });
 
   it('deletes all found docs in batches of at most 400, then the user doc last, then the login', async () => {
-    docsPerQuery(40); // 17 queries × 40 = 680 docs → 2 data batches
+    docsPerQuery(40); // 18 queries × 40 = 720 docs → 2 data batches
     const batches = trackBatches();
     await selfDeleteAccount();
 
     expect(batches).toHaveLength(3);
     expect(batches[0]!.delete).toHaveBeenCalledTimes(400);
-    expect(batches[1]!.delete).toHaveBeenCalledTimes(280);
+    expect(batches[1]!.delete).toHaveBeenCalledTimes(320);
     const last = batches[2]!;
     expect(last.delete).toHaveBeenCalledTimes(1);
     expect(last.delete.mock.calls[0]![0]).toMatchObject({ path: 'users/owner1' });

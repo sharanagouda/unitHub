@@ -1,12 +1,13 @@
 import { StyleSheet, View } from 'react-native';
 import type { TenancyDoc } from '@data/schemas/tenancy';
-import { formatINR, ZERO } from '@domain/money';
+import { formatMoney, ZERO } from '@domain/money';
 import type { PeriodLedgerRow } from '@domain/types';
 import { Badge, type BadgeTone } from '@ui/components/Badge';
 import { EmptyState } from '@ui/components/EmptyState';
 import { ListRow } from '@ui/components/ListRow';
 import { ThemedText } from '@ui/components/ThemedText';
 import { ScreenFlatList } from '@ui/components/ScreenScrollView';
+import { useT, type StringKey } from '@i18n';
 
 interface Props {
   tenancies: readonly TenancyDoc[];
@@ -38,10 +39,10 @@ const STATUS_TONE: Record<'paid' | 'partial' | 'pending', BadgeTone> = {
   partial: 'warning',
   pending: 'danger',
 };
-const STATUS_LABEL: Record<'paid' | 'partial' | 'pending', string> = {
-  paid: 'Paid',
-  partial: 'Partial',
-  pending: 'Pending',
+const STATUS_LABEL: Record<'paid' | 'partial' | 'pending', StringKey> = {
+  paid: 'status.paid',
+  partial: 'status.partial',
+  pending: 'status.pending',
 };
 
 /**
@@ -60,6 +61,7 @@ export function TenancyListView({
   locationLabel,
   statusRow,
 }: Props) {
+  const t = useT();
   if (tenancies.length === 0) {
     return <EmptyState title={emptyTitle} {...(emptyMessage !== undefined ? { message: emptyMessage } : {})} />;
   }
@@ -74,14 +76,14 @@ export function TenancyListView({
     <ScreenFlatList
       bleedTop={false}
       data={sorted}
-      keyExtractor={t => t.id}
-      renderItem={({ item: t }) => {
-        const base = t.status === 'ended' ? 'Ended tenancy' : 'Active';
-        const extra = subtitleExtra?.(t.id);
-        const location = locationLabel?.(t.id);
-        const row = statusRow?.(t.id);
-        const statusBadge = row ? <Badge label={STATUS_LABEL[row.status]} tone={STATUS_TONE[row.status]} /> : undefined;
-        const endedBadge = t.status === 'ended' ? <Badge label="Ended" tone="neutral" /> : undefined;
+      keyExtractor={tn => tn.id}
+      renderItem={({ item: tn }) => {
+        const base = tn.status === 'ended' ? t('status.endedTenancy') : t('status.active');
+        const extra = subtitleExtra?.(tn.id);
+        const location = locationLabel?.(tn.id);
+        const row = statusRow?.(tn.id);
+        const statusBadge = row ? <Badge label={t(STATUS_LABEL[row.status])} tone={STATUS_TONE[row.status]} /> : undefined;
+        const endedBadge = tn.status === 'ended' ? <Badge label={t('status.ended')} tone="neutral" /> : undefined;
         const badges =
           statusBadge || endedBadge ? (
             <View style={styles.badges}>
@@ -89,7 +91,8 @@ export function TenancyListView({
               {endedBadge}
             </View>
           ) : undefined;
-        const pendingLabel = row && row.pendingPaise > ZERO ? `${formatINR(row.pendingPaise)} pending` : undefined;
+        const pendingLabel =
+          row && row.pendingPaise > ZERO ? t('common.amountPending', { amount: formatMoney(row.pendingPaise) }) : undefined;
         const trailing =
           badges || pendingLabel ? (
             <View style={styles.trailing}>
@@ -99,7 +102,7 @@ export function TenancyListView({
           ) : undefined;
         const statusLine = extra ? `${base} · ${extra}` : base;
         const subtitle = location ? `${location}\n${statusLine}` : statusLine;
-        return <ListRow title={t.tenantName} subtitle={subtitle} trailing={trailing} onPress={() => onSelect(t.id)} />;
+        return <ListRow title={tn.tenantName} subtitle={subtitle} trailing={trailing} onPress={() => onSelect(tn.id)} />;
       }}
     />
   );

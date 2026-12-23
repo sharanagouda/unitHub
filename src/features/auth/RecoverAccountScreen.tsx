@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Pressable } from 'react-native';
+import { useEffect, useState } from 'react';
+import { BackHandler, Pressable, StyleSheet } from 'react-native';
 import { signInWithCustomToken } from '@react-native-firebase/auth';
 import { authInstance } from '@lib/auth';
 import { recoverAccount } from '@lib/functions';
@@ -11,6 +11,7 @@ import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
 import { EmailAccountScreen } from './EmailAccountScreen';
+import { useT } from '@i18n';
 
 const COUNTRY_CODE = '+91';
 
@@ -27,6 +28,7 @@ interface Props {
  */
 export function RecoverAccountScreen({ onBack }: Props) {
   const theme = useTheme();
+  const t = useT();
   const [phoneDigits, setPhoneDigits] = useState('');
   const [pin, setPin] = useState('');
   const [recovering, setRecovering] = useState(false);
@@ -35,6 +37,17 @@ export function RecoverAccountScreen({ onBack }: Props) {
 
   const canSubmit = phoneDigits.length === 10 && pin.length === 6 && !recovering;
 
+  // Android's Back key returns to Welcome like the arrow does — without
+  // this it falls through and closes the app. The email view handles its own.
+  useEffect(() => {
+    if (useEmail) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!recovering) onBack();
+      return true;
+    });
+    return () => sub.remove();
+  }, [useEmail, recovering, onBack]);
+
   async function handleRecover() {
     setRecovering(true);
     setError(null);
@@ -42,7 +55,7 @@ export function RecoverAccountScreen({ onBack }: Props) {
       const { data } = await recoverAccount({ phone: `${COUNTRY_CODE}${phoneDigits}`, pin });
       await signInWithCustomToken(authInstance(), data.customToken);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not recover that account. Try again.');
+      setError(err instanceof Error ? err.message : t('recover.error'));
     } finally {
       setRecovering(false);
     }
@@ -57,14 +70,14 @@ export function RecoverAccountScreen({ onBack }: Props) {
 
   return (
     <Screen topInset>
-      <NavBar title="Recover your account" onBack={onBack} disabled={recovering} />
+      <NavBar title={t('recover.title')} onBack={onBack} disabled={recovering} />
       <KeyboardAwareScrollView bleedTop={false} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <ThemedText variant="muted" style={{ marginBottom: theme.spacing.lg }}>
-          Enter the phone number and PIN you set up earlier.
+          {t('recover.intro')}
         </ThemedText>
 
         <TextField
-          label="Phone number"
+          label={t('recover.phone')}
           value={phoneDigits}
           onChangeText={text => setPhoneDigits(text.replace(/\D/g, '').slice(0, 10))}
           keyboardType="number-pad"
@@ -78,7 +91,7 @@ export function RecoverAccountScreen({ onBack }: Props) {
         />
 
         <TextField
-          label="6-digit PIN"
+          label={t('recover.pin')}
           value={pin}
           onChangeText={text => setPin(text.replace(/\D/g, '').slice(0, 6))}
           keyboardType="number-pad"
@@ -93,7 +106,7 @@ export function RecoverAccountScreen({ onBack }: Props) {
         ) : null}
 
         <ThemedButton
-          title={recovering ? 'Recovering…' : 'Recover'}
+          title={recovering ? t('recover.recovering') : t('recover.submit')}
           onPress={handleRecover}
           disabled={!canSubmit}
         />
@@ -102,13 +115,17 @@ export function RecoverAccountScreen({ onBack }: Props) {
           onPress={() => setUseEmail(true)}
           disabled={recovering}
           hitSlop={8}
-          style={{ alignSelf: 'center', marginTop: theme.spacing.lg }}
+          style={{ ...styles.center, marginTop: theme.spacing.lg }}
         >
           <ThemedText variant="label" style={{ color: theme.colors.primary }}>
-            Use email and password instead
+            {t('recover.useEmail')}
           </ThemedText>
         </Pressable>
       </KeyboardAwareScrollView>
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  center: { alignSelf: 'center' },
+});

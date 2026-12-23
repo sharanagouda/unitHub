@@ -5,6 +5,7 @@ const moduleNameMapper = {
   '^@ui/(.*)$': '<rootDir>/src/ui/$1',
   '^@navigation/(.*)$': '<rootDir>/src/navigation/$1',
   '^@lib/(.*)$': '<rootDir>/src/lib/$1',
+  '^@i18n$': '<rootDir>/src/i18n/index.ts',
 };
 
 module.exports = {
@@ -74,6 +75,8 @@ module.exports = {
         '<rootDir>/src/lib/**/*.test.tsx',
         // Firestore hooks (React state, so the app project's renderer).
         '<rootDir>/src/data/**/*.test.tsx',
+        // App text (MMKV-backed language choice).
+        '<rootDir>/src/i18n/**/*.test.ts',
       ],
       moduleNameMapper: {
         ...moduleNameMapper,

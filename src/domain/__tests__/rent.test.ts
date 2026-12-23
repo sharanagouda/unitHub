@@ -1,5 +1,5 @@
 import { calendarDate, formatCalendarDate, periodKey, periodKeyLabel } from '../dates';
-import { formatINR, rupees, ZERO } from '../money';
+import { formatMoney, paise, rupees, setDisplayCurrency, ZERO } from '../money';
 import { asTenancyId, asUnitId, asUserId, asPaymentId } from '../ids';
 import { generateRentPeriods, rentChangeLabel, rentOn } from '../rent/periods';
 import { computeLedger, openRows } from '../rent/ledger';
@@ -56,10 +56,32 @@ function payment(
 // ---------------------------------------------------------------------------
 describe('money formatting (Indian grouping)', () => {
   it('groups in lakhs, not thousands', () => {
-    expect(formatINR(rupees(18000))).toBe('₹18,000');
-    expect(formatINR(rupees(108000))).toBe('₹1,08,000');
-    expect(formatINR(rupees(1200000))).toBe('₹12,00,000');
-    expect(formatINR(rupees(450))).toBe('₹450');
+    expect(formatMoney(rupees(18000))).toBe('₹18,000');
+    expect(formatMoney(rupees(108000))).toBe('₹1,08,000');
+    expect(formatMoney(rupees(1200000))).toBe('₹12,00,000');
+    expect(formatMoney(rupees(450))).toBe('₹450');
+  });
+});
+
+describe('money formatting in other currencies', () => {
+  afterEach(() => setDisplayCurrency('INR'));
+
+  it('uses thousands grouping and the chosen symbol', () => {
+    setDisplayCurrency('USD');
+    expect(formatMoney(rupees(1200000))).toBe('$1,200,000');
+    expect(formatMoney(paise(125050), { paise: true })).toBe('$1,250.50');
+    setDisplayCurrency('AED');
+    expect(formatMoney(rupees(4500))).toBe('AED 4,500');
+  });
+
+  it('hides the fraction for zero-decimal currencies', () => {
+    setDisplayCurrency('JPY');
+    expect(formatMoney(rupees(98000))).toBe('¥98,000');
+  });
+
+  it('falls back to INR for an unknown code', () => {
+    setDisplayCurrency('XYZ');
+    expect(formatMoney(rupees(108000))).toBe('₹1,08,000');
   });
 });
 
@@ -160,6 +182,35 @@ describe('PRD §12 — payment cases', () => {
     ]);
     expect(nth(ledger.rows, 0).pendingPaise).toBe(ZERO);
     expect(ledger.creditPaise).toBe(rupees(2000));
+  });
+
+  it('an advance paid ahead pays the months as they come due, oldest first, and the rest stays credit', () => {
+    // ₹10,000 advance recorded before any month was due: nothing to allocate to.
+    const advance = payment('adv', 10000, '2026-08-25', []);
+    const long = generateRentPeriods(t, d('2026-10-31')); // Sep, Oct at ₹18,000
+    const ledger = computeLedger(long, [advance]);
+    expect(nth(ledger.rows, 0).paidPaise).toBe(rupees(10000));
+    expect(nth(ledger.rows, 0).pendingPaise).toBe(rupees(8000));
+    expect(nth(ledger.rows, 0).status).toBe('partial');
+    expect(nth(ledger.rows, 0).fromCredit).toEqual([{ paidOn: d('2026-08-25'), amountPaise: rupees(10000) }]);
+    expect(nth(ledger.rows, 1).fromCredit).toBeUndefined();
+    expect(ledger.totalPendingPaise).toBe(rupees(26000));
+    expect(ledger.creditPaise).toBe(ZERO);
+
+    // Before any month is due, it all shows as credit.
+    expect(computeLedger([], [advance]).creditPaise).toBe(rupees(10000));
+  });
+
+  it('paying the rest of the part-paid month settles it: the advance is not counted twice', () => {
+    const advance = payment('adv', 10000, '2026-08-25', []);
+    const ledger = computeLedger(periods, [
+      advance,
+      payment('rest', 8000, '2026-09-04', [{ rentPeriodId: sep.id, amountPaise: rupees(8000) }]),
+    ]);
+    expect(nth(ledger.rows, 0).status).toBe('paid');
+    expect(nth(ledger.rows, 0).paidPaise).toBe(rupees(18000));
+    expect(nth(ledger.rows, 0).fromCredit).toEqual([{ paidOn: d('2026-08-25'), amountPaise: rupees(10000) }]);
+    expect(ledger.creditPaise).toBe(ZERO);
   });
 
   it('a lump sum spreads oldest-first across open periods', () => {

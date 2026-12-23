@@ -1,4 +1,4 @@
-import { StatusBar } from 'react-native';
+import { I18nManager, StatusBar } from 'react-native';
 import {
   createNavigationContainerRef,
   DarkTheme,
@@ -111,7 +111,13 @@ export function RootNavigator() {
   }, [navBarMode]);
 
   return (
-    <NavigationContainer ref={navigationRef} theme={toNavigationTheme(theme)}>
+    // Headers and back buttons follow the layout direction the app started
+    // in (right-to-left for Urdu and Arabic, see syncLayoutDirection).
+    <NavigationContainer
+      ref={navigationRef}
+      theme={toNavigationTheme(theme)}
+      direction={I18nManager.getConstants().isRTL ? 'rtl' : 'ltr'}
+    >
       <StatusBar barStyle={theme.mode === 'dark' ? 'light-content' : 'dark-content'} />
       {content}
     </NavigationContainer>

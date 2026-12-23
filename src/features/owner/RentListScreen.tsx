@@ -24,6 +24,7 @@ import { OfflineBanner } from '@ui/components/OfflineBanner';
 import { Screen } from '@ui/components/Screen';
 import { ThemedText } from '@ui/components/ThemedText';
 import { TenancyListView } from '@features/tenancy/TenancyListView';
+import { useT, type StringKey } from '@i18n';
 
 type Props = NativeStackScreenProps<OwnerRentStackParamList, 'RentList'> & {
   uid: string;
@@ -31,12 +32,17 @@ type Props = NativeStackScreenProps<OwnerRentStackParamList, 'RentList'> & {
 
 type StatusFilter = 'all' | 'paid' | 'partial' | 'pending' | 'ended';
 const FILTERS: readonly StatusFilter[] = ['all', 'paid', 'partial', 'pending', 'ended'];
-const FILTER_LABEL: Record<StatusFilter, string> = {
-  all: 'All',
-  paid: 'Paid',
-  partial: 'Partial',
-  pending: 'Pending',
-  ended: 'Ended',
+const FILTER_LABEL: Record<StatusFilter, StringKey> = {
+  all: 'status.all',
+  paid: 'status.paid',
+  partial: 'status.partial',
+  pending: 'status.pending',
+  ended: 'status.ended',
+};
+const EMPTY_FOR_MONTH: Record<'paid' | 'partial' | 'pending', StringKey> = {
+  paid: 'rentList.noPaid',
+  partial: 'rentList.noPartial',
+  pending: 'rentList.noPending',
 };
 
 function Chip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
@@ -69,6 +75,7 @@ function Chip({ label, selected, onPress }: { label: string; selected: boolean; 
  */
 export function RentListScreen({ navigation, uid }: Props) {
   const theme = useTheme();
+  const t = useT();
   const ownerId = useMemo(() => asUserId(uid), [uid]);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
 
@@ -85,10 +92,10 @@ export function RentListScreen({ navigation, uid }: Props) {
   const rentCollection = useRentCollection(uid);
 
   if (loading && tenancies.length === 0) {
-    return <CenteredMessage text="Loading your tenancies…" />;
+    return <CenteredMessage text={t('tenantHome.loading')} />;
   }
   if (error) {
-    return <CenteredMessage text={`Couldn't load your tenancies: ${error.message}`} />;
+    return <CenteredMessage text={t('tenantHome.loadError', { error: error.message })} />;
   }
 
   // The month being collected — last month by default (arrears), see
@@ -98,8 +105,8 @@ export function RentListScreen({ navigation, uid }: Props) {
     statusFilter === 'all'
       ? tenancies
       : statusFilter === 'ended'
-        ? tenancies.filter(t => t.status === 'ended')
-        : tenancies.filter(t => tenancyRentBucket(t.id, thisMonthKey, periods, payments) === statusFilter);
+        ? tenancies.filter(tn => tn.status === 'ended')
+        : tenancies.filter(tn => tenancyRentBucket(tn.id, thisMonthKey, periods, payments) === statusFilter);
 
   // Most recent paidOn across all of a tenancy's payments — a plain string
   // max works since CalendarDate ("YYYY-MM-DD") sorts lexicographically.
@@ -111,7 +118,7 @@ export function RentListScreen({ navigation, uid }: Props) {
     for (const p of payments) {
       if (p.tenancyId === tenancyId && (!latest || p.paidOn > latest)) latest = p.paidOn;
     }
-    return latest ? `Last paid ${formatCalendarDate(latest)}` : undefined;
+    return latest ? t('common.lastPaid', { date: formatCalendarDate(latest) }) : undefined;
   }
 
   // "Shanti Residency · Ground Floor · Unit 12 · 2 BHK" — this list spans
@@ -121,7 +128,7 @@ export function RentListScreen({ navigation, uid }: Props) {
   // once there's more than one — same "only show when ambiguous" rule
   // OwnerHomeScreen's own property chip row already follows.
   function locationLabel(tenancyId: string): string | undefined {
-    const tenancy = tenancies.find(t => t.id === tenancyId);
+    const tenancy = tenancies.find(tn => tn.id === tenancyId);
     const unit = tenancy ? units.find(u => u.id === tenancy.unitId) : undefined;
     const floor = unit?.floorId ? floors.find(f => f.id === unit.floorId) : undefined;
     const property = unit ? properties.find(p => p.id === unit.propertyId) : undefined;
@@ -134,16 +141,16 @@ export function RentListScreen({ navigation, uid }: Props) {
 
   const emptyTitle =
     statusFilter === 'all'
-      ? 'No tenancies yet'
+      ? t('rentList.noTenancies')
       : statusFilter === 'ended'
-        ? 'No ended tenancies yet'
-        : `No ${FILTER_LABEL[statusFilter].toLowerCase()} tenancies for ${periodKeyLabel(thisMonthKey)}`;
+        ? t('rentList.noEnded')
+        : t(EMPTY_FOR_MONTH[statusFilter], { month: periodKeyLabel(thisMonthKey) });
   const emptyMessage =
     statusFilter === 'all'
-      ? 'Tenancies you create will show up here.'
+      ? t('rentList.noTenanciesHint')
       : statusFilter === 'ended'
-        ? "Tenants who've moved out will show up here."
-        : 'Try a different filter.';
+        ? t('rentList.noEndedHint')
+        : t('rentList.tryFilter');
 
   return (
     <Screen>
@@ -152,7 +159,7 @@ export function RentListScreen({ navigation, uid }: Props) {
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[styles.chipScroll, { marginBottom: theme.spacing.md }]}>
         <View style={[styles.chipRow, { gap: theme.spacing.xs }]}>
           {FILTERS.map(f => (
-            <Chip key={f} label={FILTER_LABEL[f]} selected={statusFilter === f} onPress={() => setStatusFilter(f)} />
+            <Chip key={f} label={t(FILTER_LABEL[f])} selected={statusFilter === f} onPress={() => setStatusFilter(f)} />
           ))}
         </View>
       </ScrollView>
@@ -160,20 +167,22 @@ export function RentListScreen({ navigation, uid }: Props) {
       <View style={[styles.captionRow, { marginBottom: theme.spacing.sm, gap: theme.spacing.sm }]}>
         <ThemedText variant="muted" style={styles.caption}>
           {/* Nothing is being collected without an active tenancy. */}
-          {tenancies.some(t => t.status === 'active')
-            ? `Collecting ${periodKeyLabel(thisMonthKey)} rent (${rentCollection === 'arrears' ? 'after the month' : 'in advance'})`
+          {tenancies.some(tn => tn.status === 'active')
+            ? t(rentCollection === 'arrears' ? 'rentList.collectingArrears' : 'rentList.collectingAdvance', {
+                month: periodKeyLabel(thisMonthKey),
+              })
             : ''}
         </ThemedText>
         <Pressable
           onPress={() => navigation.navigate('ExportRent')}
           hitSlop={8}
           accessibilityRole="button"
-          accessibilityLabel="Download Excel"
+          accessibilityLabel={t('rentList.downloadExcel')}
           style={({ pressed }) => [styles.downloadLink, { opacity: pressed ? 0.6 : 1 }]}
         >
           <Icon name="download" size={18} color={theme.colors.primary} />
-          <ThemedText variant="label" style={{ color: theme.colors.primary, marginLeft: 4 }}>
-            Excel
+          <ThemedText variant="label" style={{ ...styles.captionLink, color: theme.colors.primary }}>
+            {t('rentList.excel')}
           </ThemedText>
         </Pressable>
       </View>
@@ -192,6 +201,7 @@ export function RentListScreen({ navigation, uid }: Props) {
 }
 
 const styles = StyleSheet.create({
+  captionLink: { marginLeft: 4 },
   // flexGrow: 0 is load-bearing — see ExpenseListScreen.tsx's identical
   // chipScroll style for why an unbounded horizontal ScrollView balloons.
   chipScroll: { flexGrow: 0 },

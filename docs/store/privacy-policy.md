@@ -62,6 +62,15 @@ your data) are shared only where you choose to send them. Rent reminders open
 WhatsApp or your SMS app with a message filled in; nothing is sent unless you
 press Send there.
 
+**Find a home listings.** If an owner chooses to list a vacant house in Find a
+home, the details they enter (house type, area, city, rent, deposit,
+furnishing, a note, a contact name and phone number, and the street address
+only if they turn on "Show full address") can be seen by every signed-in
+UnitHub user. Nothing is listed unless the owner presses "List in Find a home".
+A listing comes down after 30 days, when the owner removes it, or when they add
+a tenant to that house. Users can report a listing; we keep the account ids of
+those who reported it, and a listing reported by three people is hidden.
+
 ## How long we keep it
 
 We keep your data for as long as your account exists. When you delete your

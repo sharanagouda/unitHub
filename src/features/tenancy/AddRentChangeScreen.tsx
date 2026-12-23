@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 
 import { updateDoc } from '@react-native-firebase/firestore';
 import { asTenancyId } from '@domain/ids';
-import { formatINR, rupees } from '@domain/money';
+import { formatMoney, rupees } from '@domain/money';
 import { rentOn } from '@domain/rent/periods';
 import { calendarDate, todayIST } from '@domain/dates';
 import { tenancyDocRef } from '@data/refs';
@@ -16,6 +16,7 @@ import { Screen } from '@ui/components/Screen';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
+import { useT } from '@i18n';
 
 interface Props {
   route: { params: { tenancyId: string } };
@@ -33,6 +34,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
  */
 export function AddRentChangeScreen({ route, navigation }: Props) {
   const theme = useTheme();
+  const t = useT();
   const tenancyId = useMemo(() => asTenancyId(route.params.tenancyId), [route.params.tenancyId]);
   const ref = useMemo(() => tenancyDocRef(tenancyId), [tenancyId]);
   const { data: tenancy, loading, error: loadError } = useDoc(ref);
@@ -43,13 +45,13 @@ export function AddRentChangeScreen({ route, navigation }: Props) {
   const [saveError, setSaveError] = useState<string | null>(null);
 
   if (loading && !tenancy) {
-    return <CenteredMessage text="Loading tenancy…" />;
+    return <CenteredMessage text={t('rentChangeForm.loading')} />;
   }
   if (loadError) {
-    return <CenteredMessage text={`Couldn't load this tenancy: ${loadError.message}`} />;
+    return <CenteredMessage text={t('rentChangeForm.loadError', { error: loadError.message })} />;
   }
   if (!tenancy) {
-    return <CenteredMessage text="This tenancy no longer exists." />;
+    return <CenteredMessage text={t('common.tenancyGone')} />;
   }
 
   const currentRentPaise = rentOn(tenancy, todayIST());
@@ -70,7 +72,7 @@ export function AddRentChangeScreen({ route, navigation }: Props) {
       });
       navigation.goBack();
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : 'Could not save this rent change. Try again.');
+      setSaveError(err instanceof Error ? err.message : t('rentChangeForm.saveError'));
     } finally {
       setSaving(false);
     }
@@ -80,18 +82,18 @@ export function AddRentChangeScreen({ route, navigation }: Props) {
     <Screen>
       <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <ThemedText variant="muted" style={{ marginBottom: theme.spacing.md }}>
-          {`Current rent: ${formatINR(currentRentPaise)}. This adds a new rate effective from a given date — it never changes what's already been billed.`}
+          {t('rentChangeForm.intro', { amount: formatMoney(currentRentPaise) })}
         </ThemedText>
 
         <TextField
-          label="New monthly rent (₹)"
+          label={t('rentChangeForm.newRent')}
           value={rent}
           onChangeText={text => setRent(sanitizeDecimal(text))}
           keyboardType="decimal-pad"
           placeholder="19800"
         />
 
-        <DateField label="Effective from" value={effectiveFrom} onChangeText={setEffectiveFrom} />
+        <DateField label={t('rentChangeForm.effective')} value={effectiveFrom} onChangeText={setEffectiveFrom} />
 
         {saveError ? (
           <ThemedText variant="error" style={{ marginTop: theme.spacing.md }}>
@@ -99,7 +101,7 @@ export function AddRentChangeScreen({ route, navigation }: Props) {
           </ThemedText>
         ) : null}
 
-        <ThemedButton title={saving ? 'Saving…' : 'Save rent change'} onPress={handleSave} disabled={!canSubmit} />
+        <ThemedButton title={saving ? t('common.saving') : t('rentChangeForm.save')} onPress={handleSave} disabled={!canSubmit} />
       </KeyboardAwareScrollView>
     </Screen>
   );

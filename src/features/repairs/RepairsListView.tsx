@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { formatCalendarDate, toCalendarDateIST } from '@domain/dates';
-import { formatINR, sum, type Paise } from '@domain/money';
+import { formatMoney, sum, type Paise } from '@domain/money';
 import type { RepairDoc } from '@data/schemas/repair';
 import { useTheme } from '@ui/ThemeProvider';
 import { Badge } from '@ui/components/Badge';
@@ -12,6 +12,7 @@ import { ScreenFlatList } from '@ui/components/ScreenScrollView';
 import { StatCard } from '@ui/components/StatCard';
 import { ThemedText } from '@ui/components/ThemedText';
 import { ZoomableImageViewer } from '@ui/components/ZoomableImageViewer';
+import { useT } from '@i18n';
 
 type StatusTab = 'open' | 'completed';
 
@@ -41,6 +42,7 @@ export function paidBy(r: RepairDoc, viewer: 'owner' | 'tenant'): Paise | undefi
  */
 export function RepairsListView({ repairs, viewer, onOpen, context, header }: Props) {
   const theme = useTheme();
+  const t = useT();
   const [tab, setTab] = useState<StatusTab>('open');
   const [photoRepair, setViewerRepair] = useState<RepairDoc | null>(null);
 
@@ -56,20 +58,20 @@ export function RepairsListView({ repairs, viewer, onOpen, context, header }: Pr
     <>
       {header}
       <View style={[styles.tabRow, { gap: theme.spacing.xs, marginBottom: theme.spacing.md }]}>
-        <TabChip label={`Open (${open.length})`} selected={tab === 'open'} onPress={() => setTab('open')} />
-        <TabChip label={`Completed (${completed.length})`} selected={tab === 'completed'} onPress={() => setTab('completed')} />
+        <TabChip label={t('issues.openCount', { n: open.length })} selected={tab === 'open'} onPress={() => setTab('open')} />
+        <TabChip label={t('issues.completedCount', { n: completed.length })} selected={tab === 'completed'} onPress={() => setTab('completed')} />
       </View>
 
       {tab === 'completed' && completed.length > 0 ? (
         <View style={[styles.statRow, { marginBottom: theme.spacing.md }]}>
-          <StatCard label={viewer === 'owner' ? 'You spent on repairs' : 'You paid for repairs'} value={formatINR(spent)} />
+          <StatCard label={viewer === 'owner' ? t('issues.ownerSpent') : t('issues.tenantPaid')} value={formatMoney(spent)} />
         </View>
       ) : null}
 
       {shown.length === 0 ? (
         <EmptyState
-          title={tab === 'open' ? 'No open issues' : 'No completed issues yet'}
-          message={tab === 'open' ? 'New issues show up here until they are fixed.' : 'Fixed issues and what they cost show up here.'}
+          title={tab === 'open' ? t('issues.noneOpen') : t('issues.noneCompleted')}
+          message={tab === 'open' ? t('issues.noneOpenHint') : t('issues.noneCompletedHint')}
         />
       ) : (
         <ScreenFlatList
@@ -79,7 +81,9 @@ export function RepairsListView({ repairs, viewer, onOpen, context, header }: Pr
           renderItem={({ item: r }) => {
             const paid = paidBy(r, viewer);
             const when =
-              r.status === 'completed' && r.completedAt ? `Completed ${day(r.completedAt)}` : `Reported ${day(r.reportedAt)}`;
+              r.status === 'completed' && r.completedAt
+                ? t('issues.completedOn', { date: day(r.completedAt) })
+                : t('issues.reportedOn', { date: day(r.reportedAt) });
             const subtitle = [context?.(r), when].filter(Boolean).join('\n');
             return (
               <ListRow
@@ -90,9 +94,9 @@ export function RepairsListView({ repairs, viewer, onOpen, context, header }: Pr
                   : {})}
                 trailing={
                   <View style={[styles.trailing, { gap: theme.spacing.xs }]}>
-                    {paid !== undefined ? <ThemedText variant="body">{formatINR(paid)}</ThemedText> : null}
+                    {paid !== undefined ? <ThemedText variant="body">{formatMoney(paid)}</ThemedText> : null}
                     <Badge
-                      label={r.status === 'open' ? 'Open' : 'Completed'}
+                      label={r.status === 'open' ? t('common.open') : t('common.completed')}
                       tone={r.status === 'open' ? 'warning' : 'success'}
                     />
                   </View>

@@ -5,6 +5,7 @@ import { useTheme } from '@ui/ThemeProvider';
 import { lightColors } from '@ui/tokens/colors';
 import { Icon } from '@ui/components/Icon';
 import { ThemedText } from '@ui/components/ThemedText';
+import { useT } from '@i18n';
 
 const DOT_COUNT = 3;
 /** Always the brand green, in light and dark mode alike: it must match the
@@ -27,8 +28,12 @@ const ON_BRAND = lightColors.onPrimary;
  * Animated — no SVG/gradient dependency. Honors the OS "reduce motion"
  * setting by skipping the looping animations.
  */
+/** Dots hold still at this opacity when the OS asks to reduce motion. */
+const STILL_DOT_OPACITY = 0.8;
+
 export function SplashScreen() {
   const theme = useTheme();
+  const t = useT();
   const insets = useSafeAreaInsets();
   const [reduceMotion, setReduceMotion] = useState(false);
 
@@ -81,7 +86,7 @@ export function SplashScreen() {
     <View
       style={[styles.container, { backgroundColor: BRAND }]}
       accessibilityRole="progressbar"
-      accessibilityLabel="UnitHub is loading"
+      accessibilityLabel={t('app.loading')}
     >
       <StatusBar barStyle="light-content" />
 
@@ -110,7 +115,7 @@ export function SplashScreen() {
                 styles.dot,
                 {
                   backgroundColor: onPrimary,
-                  opacity: reduceMotion ? 0.8 : d.interpolate({ inputRange: [0, 1], outputRange: [0.35, 1] }),
+                  opacity: reduceMotion ? STILL_DOT_OPACITY : d.interpolate({ inputRange: [0, 1], outputRange: [0.35, 1] }),
                   transform: [{ scale: d.interpolate({ inputRange: [0, 1], outputRange: [1, 1.35] }) }],
                 },
               ]}

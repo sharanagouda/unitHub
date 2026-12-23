@@ -8,19 +8,22 @@ appId: com.unithub.app
     file: devSignIn.yaml
     env:
       LABEL: "tenant-demo"
-  # See 02-owner.yaml — ListRow's Pressable merges a tenancy row's text into
-  # one accessibility label, so names need a trailing wildcard here too.
+# Home: one card per tenancy — the current one first, the ended one last.
 - extendedWaitUntil:
-    visible: "Ravi Kumar.*"
+    visible: "Ravi Kumar"
     timeout: 20000
-- assertVisible: "Your tenancies"
-- assertVisible: "Ravi Kumar.*"
-- assertVisible: "Arjun Mehta.*"
-- assertNotVisible: "Priya Sharma.*"      # someone else's tenancy
-- takeScreenshot: shots/03-tenant-switcher
-- tapOn: "Arjun Mehta.*"
-- assertVisible: "₹42,000"
+- assertVisible: "Ended"
+- assertVisible: "Maintenance"
+- assertVisible: ".*months paid on time.*"
+- assertNotVisible: "Priya Sharma"        # someone else's tenancy
+- takeScreenshot: shots/03-tenant-home
+# The ended tenancy's history (second card) is still readable.
+- tapOn:
+    text: "Rent History"
+    index: 1
+- assertVisible: "Rent ledger"
 - assertVisible: "Paid"
 - takeScreenshot: shots/03-tenant-ended-ledger
-- tapOn: "Your tenancies"
+- back
+- tapOn: "More"
 - runFlow: signOut.yaml

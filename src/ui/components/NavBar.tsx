@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useTheme } from '../ThemeProvider';
 import { Icon } from './Icon';
 import { ThemedText } from './ThemedText';
+import { useT } from '@i18n';
 
 interface Props {
   title: string;
@@ -18,6 +19,7 @@ interface Props {
  */
 export function NavBar({ title, onBack, disabled = false }: Props) {
   const theme = useTheme();
+  const t = useT();
   return (
     <View style={[styles.bar, { marginBottom: theme.spacing.md }]}>
       <Pressable
@@ -25,7 +27,7 @@ export function NavBar({ title, onBack, disabled = false }: Props) {
         disabled={disabled}
         hitSlop={12}
         accessibilityRole="button"
-        accessibilityLabel="Back"
+        accessibilityLabel={t('nav.back')}
         style={({ pressed }) => [styles.back, { opacity: disabled ? 0.4 : pressed ? 0.6 : 1 }]}
       >
         <Icon name="back" size={24} color={theme.colors.text} />

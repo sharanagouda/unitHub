@@ -1,5 +1,5 @@
 import { formatCalendarDate, periodKeyLabel } from '../dates';
-import { formatINR, type Paise } from '../money';
+import { formatMoney, type Paise } from '../money';
 import type { Payment, PeriodLedgerRow } from '../types';
 
 export interface StatementMeta {
@@ -55,7 +55,7 @@ export function formatPeriodStatement(
     `Period: ${formatCalendarDate(row.period.from)} - ${formatCalendarDate(row.period.to)}`,
     `Due: ${formatCalendarDate(row.period.dueDate)}`,
     '',
-    `Expected: ${formatINR(row.period.expectedPaise)}`,
+    `Expected: ${formatMoney(row.period.expectedPaise)}`,
   ];
 
   if (allocations.length === 0) {
@@ -64,15 +64,15 @@ export function formatPeriodStatement(
     lines.push('Payments:');
     for (const { payment, amountPaise } of allocations) {
       lines.push(
-        `  - ${formatINR(amountPaise)} via ${METHOD_LABEL[payment.method]} on ${formatCalendarDate(payment.paidOn)}`,
+        `  - ${formatMoney(amountPaise)} via ${METHOD_LABEL[payment.method]} on ${formatCalendarDate(payment.paidOn)}`,
       );
     }
   }
 
   lines.push(
     '',
-    `Paid: ${formatINR(row.paidPaise)}`,
-    `Pending: ${formatINR(row.pendingPaise)}`,
+    `Paid: ${formatMoney(row.paidPaise)}`,
+    `Pending: ${formatMoney(row.pendingPaise)}`,
     '',
     'This is an informal summary, not a numbered receipt.',
   );

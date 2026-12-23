@@ -1,5 +1,5 @@
 import { formatCalendarDate, type CalendarDate } from '@domain/dates';
-import { formatINR, type Paise } from '@domain/money';
+import { formatMoney, type Paise } from '@domain/money';
 
 export type Furnishing = 'unfurnished' | 'semi' | 'full';
 export type PreferredTenants = 'any' | 'family' | 'bachelors';
@@ -49,8 +49,8 @@ export function formatVacancyMessage(v: VacancyInput): string {
     v.availableFrom && v.availableFrom > v.today ? formatCalendarDate(v.availableFrom) : v.availableFrom ? 'Now' : undefined;
 
   const lines: string[] = [`🏠 *${what} for rent*${where ? ` — ${where}` : ''}`, ''];
-  if (v.rentPaise !== undefined && v.rentPaise > 0) lines.push(`Rent: *${formatINR(v.rentPaise)}/month*`);
-  if (v.depositPaise !== undefined && v.depositPaise > 0) lines.push(`Deposit: ${formatINR(v.depositPaise)}`);
+  if (v.rentPaise !== undefined && v.rentPaise > 0) lines.push(`Rent: *${formatMoney(v.rentPaise)}/month*`);
+  if (v.depositPaise !== undefined && v.depositPaise > 0) lines.push(`Deposit: ${formatMoney(v.depositPaise)}`);
   if (v.floorLabel?.trim()) lines.push(`Floor: ${v.floorLabel.trim()}`);
   if (available) lines.push(`Available: ${available}`);
   if (v.furnishing) lines.push(`Furnishing: ${FURNISHING_LABEL[v.furnishing]}`);

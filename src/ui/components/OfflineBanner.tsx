@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { useAppSettled, useDeviceOffline } from '@lib/netStatus';
 import { useTheme } from '../ThemeProvider';
 import { ThemedText } from './ThemedText';
+import { useT } from '@i18n';
 
 /** How long `visible` must stay true, with the device offline, before the banner shows. */
 const SHOW_DELAY_MS = 400;
@@ -23,6 +24,7 @@ const STALE_WHILE_ONLINE_MS = 6000;
  * still shows the banner, just ~400ms later than before. */
 export function OfflineBanner({ visible }: { visible: boolean }) {
   const theme = useTheme();
+  const t = useT();
   const deviceOffline = useDeviceOffline();
   // Backgrounded or just resumed: Firestore is reconnecting and every
   // snapshot is fromCache for a moment — never the time to cry "offline".
@@ -52,7 +54,7 @@ export function OfflineBanner({ visible }: { visible: boolean }) {
       ]}
     >
       <ThemedText variant="label" style={{ color: theme.colors.onWarning }}>
-        You're offline — showing saved data. It will update when you reconnect.
+        {t('offline.banner')}
       </ThemedText>
     </View>
   );

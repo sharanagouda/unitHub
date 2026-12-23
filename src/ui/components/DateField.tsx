@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ViewStyle } from 'react-native';
 import { TextField } from './TextField';
+import { useT } from '@i18n';
 
 interface Props {
   label: string;
@@ -117,6 +118,7 @@ function toIso([d, m, y]: Segments): string {
  * whatever the user is still typing on every keystroke.
  */
 export function DateField({ label, value, onChangeText, style }: Props) {
+  const t = useT();
   const [display, setDisplay] = useState(() => toDisplay(value));
 
   const segments = splitDisplay(display);
@@ -137,7 +139,7 @@ export function DateField({ label, value, onChangeText, style }: Props) {
       placeholder="DD/MM/YYYY"
       keyboardType="number-pad"
       maxLength={10}
-      {...(invalid ? { error: 'Enter a valid date (day 1–31, month 1–12).' } : {})}
+      {...(invalid ? { error: t('date.invalid') } : {})}
       {...(style ? { style } : {})}
     />
   );

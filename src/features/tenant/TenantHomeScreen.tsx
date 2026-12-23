@@ -4,9 +4,9 @@ import { asUserId } from '@domain/ids';
 import { formatCalendarDate, todayIST, type CalendarDate } from '@domain/dates';
 import { collectiblePeriods, collectingPeriodKey, effectiveDueDate, tenancyCollection } from '@domain/rent/collection';
 import { computeLedger } from '@domain/rent/ledger';
-import { dueMonthsFromLedger, formatRentRecordText, onTimeRecord, onTimeSummary, type OnTimeRecord } from '@domain/rent/onTime';
+import { dueMonthsFromLedger, formatRentRecordText, onTimeRecord, type OnTimeRecord } from '@domain/rent/onTime';
 import { withGeneratedPeriods } from '@domain/rent/reminders';
-import { formatINR, ZERO } from '@domain/money';
+import { formatMoney, ZERO } from '@domain/money';
 import { tenancyRentRow } from '@domain/rent/status';
 import type { PeriodLedgerRow } from '@domain/types';
 import {
@@ -32,17 +32,19 @@ import { Screen } from '@ui/components/Screen';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
 import { Badge, type BadgeTone } from '@ui/components/Badge';
+import { NoticesCard } from './NoticesCard';
 import { ScreenScrollView } from '@ui/components/ScreenScrollView';
+import { useT, type StringKey, onTimeText } from '@i18n';
 
 const STATUS_TONE: Record<'paid' | 'partial' | 'pending', BadgeTone> = {
   paid: 'success',
   partial: 'warning',
   pending: 'danger',
 };
-const STATUS_LABEL: Record<'paid' | 'partial' | 'pending', string> = {
-  paid: 'Paid ✓',
-  partial: 'Partial',
-  pending: 'Pending',
+const STATUS_LABEL: Record<'paid' | 'partial' | 'pending', StringKey> = {
+  paid: 'tenantHome.paid',
+  partial: 'tenantHome.partial',
+  pending: 'tenantHome.pending',
 };
 
 // Loose on purpose, same precedent as OwnerHomeScreen's DashboardNav: this
@@ -54,6 +56,7 @@ type TenantHomeNav = {
     (screen: 'Ledger', params: { tenancyId: string }): void;
     (screen: 'Issues', params: { screen: 'ReportIssue'; params: { tenancyId: string } }): void;
     (screen: 'RedeemCode'): void;
+    (screen: 'TenantDocuments', params: { tenancyId: string; ownerId: string }): void;
   };
 };
 
@@ -79,6 +82,7 @@ function TenancySummaryCard({
   latestRepair,
   record,
   onViewRent,
+  onViewDocuments,
   onReportIssue,
 }: {
   tenancy: TenancyDoc;
@@ -87,9 +91,11 @@ function TenancySummaryCard({
   latestRepair: RepairDoc | undefined;
   record: OnTimeRecord;
   onViewRent: () => void;
+  onViewDocuments: () => void;
   onReportIssue: () => void;
 }) {
   const theme = useTheme();
+  const t = useT();
   const currentRent = tenancy.rentRevisions.at(-1)?.rentPaise;
 
   const { data: unit } = useDoc(useMemo(() => unitDocRef(tenancy.unitId), [tenancy.unitId]));
@@ -104,7 +110,7 @@ function TenancySummaryCard({
 
   // On-time record (@domain/rent/onTime), shareable as a rent reference for
   // a future landlord — the payments were recorded by this landlord.
-  const recordLine = onTimeSummary(record);
+  const recordLine = onTimeText(t, record);
   function shareRecord() {
     const message = formatRentRecordText({
       tenantName: tenancy.tenantName,
@@ -123,8 +129,8 @@ function TenancySummaryCard({
       <View style={styles.headerRow}>
         <ThemedText variant="subtitle">{tenancy.tenantName}</ThemedText>
         <View style={styles.badges}>
-          {row ? <Badge label={STATUS_LABEL[row.status]} tone={STATUS_TONE[row.status]} /> : null}
-          {tenancy.status === 'ended' ? <Badge label="Ended" tone="neutral" /> : null}
+          {row ? <Badge label={t(STATUS_LABEL[row.status])} tone={STATUS_TONE[row.status]} /> : null}
+          {tenancy.status === 'ended' ? <Badge label={t('tenantHome.ended')} tone="neutral" /> : null}
         </View>
       </View>
       {floorBhkLine ? (
@@ -134,18 +140,18 @@ function TenancySummaryCard({
       ) : null}
       {currentRent !== undefined ? (
         <ThemedText variant="body" style={{ marginTop: theme.spacing.xs }}>
-          {`${formatINR(currentRent)}/month`}
+          {t('tenantHome.perMonth', { amount: formatMoney(currentRent) })}
         </ThemedText>
       ) : null}
       <ThemedText variant="muted" style={{ marginTop: theme.spacing.xs }}>
-        {`Moved in ${formatCalendarDate(tenancy.moveInDate)}`}
+        {t('tenantHome.movedIn', { date: formatCalendarDate(tenancy.moveInDate) })}
       </ThemedText>
       {ownerPhone !== undefined ? (
         <View style={{ marginTop: theme.spacing.xs }}>
-          <ThemedText variant="muted">{tenancy.status === 'ended' ? 'Previous owner' : 'Owner'}</ThemedText>
+          <ThemedText variant="muted">{tenancy.status === 'ended' ? t('tenantHome.previousOwner') : t('tenantHome.owner')}</ThemedText>
           <Pressable onPress={() => promptCallOrShare(ownerPhone, ownerUser?.name)} hitSlop={8}>
             <ThemedText variant="body" style={{ color: theme.colors.primary }}>
-              {`${ownerUser?.name || 'Owner'} · ${ownerPhone}`}
+              {`${ownerUser?.name || t('tenantHome.owner')} · ${ownerPhone}`}
             </ThemedText>
           </Pressable>
         </View>
@@ -153,16 +159,18 @@ function TenancySummaryCard({
       {row && row.pendingPaise > ZERO ? (
         <>
           <ThemedText variant="body" style={{ marginTop: theme.spacing.xs, color: theme.colors.danger }}>
-            {`${formatINR(row.pendingPaise)} pending`}
+            {t('tenantHome.pendingAmount', { amount: formatMoney(row.pendingPaise) })}
           </ThemedText>
           <ThemedText variant="muted" style={{ marginTop: theme.spacing.xs }}>
-            {`Next due ${formatCalendarDate(effectiveDueDate(row.period.dueDate, tenancyCollection(tenancy)))}`}
+            {t('tenantHome.nextDue', {
+              date: formatCalendarDate(effectiveDueDate(row.period.dueDate, tenancyCollection(tenancy))),
+            })}
           </ThemedText>
         </>
       ) : null}
       {lastPaid ? (
         <ThemedText variant="muted" style={{ marginTop: theme.spacing.xs }}>
-          {`Last paid ${formatCalendarDate(lastPaid)}`}
+          {t('tenantHome.lastPaid', { date: formatCalendarDate(lastPaid) })}
         </ThemedText>
       ) : null}
       {recordLine ? (
@@ -172,36 +180,40 @@ function TenancySummaryCard({
           </ThemedText>
           <Pressable onPress={shareRecord} hitSlop={8} accessibilityRole="button">
             <ThemedText variant="label" style={{ color: theme.colors.primary }}>
-              Share
+              {t('common.share')}
             </ThemedText>
           </Pressable>
         </View>
       ) : null}
 
       <View style={[styles.quickRow, { gap: theme.spacing.sm, marginTop: theme.spacing.md }]}>
+        {/* Documents are deleted at move-out, so only an active tenancy has
+            any. Receipts live in Rent History, the screen this used to open. */}
+        {tenancy.status === 'active' ? (
+          <View style={styles.quickCol}>
+            <QuickActionTile label={t('docs.title')} onPress={onViewDocuments} />
+          </View>
+        ) : null}
         <View style={styles.quickCol}>
-          <QuickActionTile label="Receipts" onPress={onViewRent} />
-        </View>
-        <View style={styles.quickCol}>
-          <QuickActionTile label="Rent History" onPress={onViewRent} />
+          <QuickActionTile label={t('tenantHome.rentHistory')} onPress={onViewRent} />
         </View>
       </View>
 
       {tenancy.status === 'active' ? (
         <>
           <ThemedText variant="subtitle" style={{ marginTop: theme.spacing.lg, marginBottom: theme.spacing.sm }}>
-            Maintenance
+            {t('tenantHome.maintenance')}
           </ThemedText>
           {latestRepair ? (
             <View style={[styles.headerRow, { marginBottom: theme.spacing.sm }]}>
               <ThemedText variant="body">{latestRepair.title}</ThemedText>
               <Badge
-                label={latestRepair.status === 'open' ? 'Open' : 'Completed'}
+                label={latestRepair.status === 'open' ? t('tenantHome.open') : t('tenantHome.completed')}
                 tone={latestRepair.status === 'open' ? 'warning' : 'success'}
               />
             </View>
           ) : null}
-          <QuickActionTile label="Report New Issue" onPress={onReportIssue} />
+          <QuickActionTile label={t('tenantHome.reportIssue')} onPress={onReportIssue} />
         </>
       ) : null}
     </Card>
@@ -215,6 +227,7 @@ function TenancySummaryCard({
  */
 export function TenantHomeScreen({ navigation, uid }: Props) {
   const theme = useTheme();
+  const t = useT();
   const tenantId = useMemo(() => asUserId(uid), [uid]);
   const query = useMemo(() => tenanciesByTenant(tenantId), [tenantId]);
   const { data: tenancies, loading, error, fromCache } = useCollection(query);
@@ -223,19 +236,19 @@ export function TenantHomeScreen({ navigation, uid }: Props) {
   const { data: repairs } = useCollection(useMemo(() => repairsByTenant(tenantId), [tenantId]));
 
   if (loading && tenancies.length === 0) {
-    return <CenteredMessage text="Loading your tenancies…" />;
+    return <CenteredMessage text={t('tenantHome.loading')} />;
   }
   if (error) {
-    return <CenteredMessage text={`Couldn't load your tenancies: ${error.message}`} />;
+    return <CenteredMessage text={t('tenantHome.loadError', { error: error.message })} />;
   }
   if (tenancies.length === 0) {
     return (
       <Screen>
         <View style={styles.emptyCenter}>
-          <ThemedText variant="body" style={{ textAlign: 'center', marginBottom: theme.spacing.md }}>
-            No rental linked yet.
+          <ThemedText variant="body" style={{ ...styles.textCenter, marginBottom: theme.spacing.md }}>
+            {t('tenantHome.noRental')}
           </ThemedText>
-          <ThemedButton title="I have a code" onPress={() => navigation.navigate('RedeemCode')} />
+          <ThemedButton title={t('tenantHome.haveCode')} onPress={() => navigation.navigate('RedeemCode')} />
         </View>
       </Screen>
     );
@@ -251,7 +264,7 @@ export function TenantHomeScreen({ navigation, uid }: Props) {
 
   // The owner's collection setting is copied onto each tenancy (tenants
   // can't read the owner's user doc) — see @domain/rent/collection.
-  const monthKeyFor = (t: TenancyDoc) => collectingPeriodKey(todayIST(), tenancyCollection(t));
+  const monthKeyFor = (tn: TenancyDoc) => collectingPeriodKey(todayIST(), tenancyCollection(tn));
 
   // Most recent paidOn across a tenancy's payments — same "Last paid"
   // phrasing/logic as the owner's RentListScreen.
@@ -293,6 +306,7 @@ export function TenantHomeScreen({ navigation, uid }: Props) {
       <OfflineBanner visible={fromCache} />
 
       <ScreenScrollView showsVerticalScrollIndicator={false}>
+        {sorted.some(tn => tn.status === 'active') ? <NoticesCard uid={uid} /> : null}
         {sorted.map(tenancy => (
           <TenancySummaryCard
             key={tenancy.id}
@@ -302,14 +316,15 @@ export function TenantHomeScreen({ navigation, uid }: Props) {
             latestRepair={latestRepairFor(tenancy.id)}
             record={recordFor(tenancy)}
             onViewRent={() => goToRent(tenancy.id)}
+            onViewDocuments={() => navigation.navigate('TenantDocuments', { tenancyId: tenancy.id, ownerId: tenancy.ownerId })}
             onReportIssue={() => reportIssue(tenancy.id)}
           />
         ))}
         {/* One current rental at a time (a tenant can't be the active
             tenant of two owners). Once it has ended — they moved — a new
             owner's code links the next one. */}
-        {sorted.some(t => t.status === 'active') ? null : (
-          <ThemedButton title="Link your new rental" onPress={() => navigation.navigate('RedeemCode')} variant="secondary" />
+        {sorted.some(tn => tn.status === 'active') ? null : (
+          <ThemedButton title={t('tenantHome.linkNewRental')} onPress={() => navigation.navigate('RedeemCode')} variant="secondary" />
         )}
       </ScreenScrollView>
     </Screen>
@@ -317,6 +332,7 @@ export function TenantHomeScreen({ navigation, uid }: Props) {
 }
 
 const styles = StyleSheet.create({
+  textCenter: { textAlign: 'center' },
   headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   badges: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   quickRow: { flexDirection: 'row' },

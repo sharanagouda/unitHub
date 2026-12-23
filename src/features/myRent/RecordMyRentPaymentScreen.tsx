@@ -4,7 +4,6 @@ import { doc, serverTimestamp, setDoc } from '@react-native-firebase/firestore';
 import { calendarDate, periodKeyLabel, todayIST, type PeriodKey } from '@domain/dates';
 import { asUserId } from '@domain/ids';
 import { rupees } from '@domain/money';
-import { METHOD_LABEL } from '@domain/export/statement';
 import { myRentMonths, suggestedPaymentMonth } from '@domain/rent/myRent';
 import type { Payment } from '@domain/types';
 import { myRentalDocRef, myRentPaymentsByUser, myRentPaymentsCol } from '@data/refs';
@@ -20,6 +19,7 @@ import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
 import { toMyRental, toMyRentPayment } from './shared';
+import { useT } from '@i18n';
 
 interface Props {
   uid: string;
@@ -56,6 +56,7 @@ function Chip({ label, selected, onPress }: { label: string; selected: boolean; 
 /** Record rent the owner paid to their own landlord, for one month. */
 export function RecordMyRentPaymentScreen({ uid, rentalId, navigation }: Props) {
   const theme = useTheme();
+  const t = useT();
   const userId = useMemo(() => asUserId(uid), [uid]);
   const { data: rental, loading } = useDoc(useMemo(() => myRentalDocRef(rentalId), [rentalId]));
   const { data: paymentDocs } = useCollection(useMemo(() => myRentPaymentsByUser(userId), [userId]));
@@ -68,12 +69,12 @@ export function RecordMyRentPaymentScreen({ uid, rentalId, navigation }: Props) 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (loading && !rental) return <CenteredMessage text="Loading…" />;
-  if (!rental) return <CenteredMessage text="This rental no longer exists." />;
+  if (loading && !rental) return <CenteredMessage text={t('common.loading')} />;
+  if (!rental) return <CenteredMessage text={t('myRent.gone')} />;
 
   const payments = paymentDocs.filter(p => p.rentalId === rental.id).map(toMyRentPayment);
   const months = myRentMonths(toMyRental(rental), payments, todayIST());
-  if (months.length === 0) return <CenteredMessage text="This rental hasn't started yet." />;
+  if (months.length === 0) return <CenteredMessage text={t('myRent.notStarted')} />;
 
   const selectedKey = month ?? suggestedPaymentMonth(months) ?? months[0]!.key;
   const selected = months.find(m => m.key === selectedKey) ?? months[0]!;
@@ -103,7 +104,7 @@ export function RecordMyRentPaymentScreen({ uid, rentalId, navigation }: Props) 
       });
       navigation.goBack();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save the payment. Try again.');
+      setError(err instanceof Error ? err.message : t('myRent.paymentError'));
       setSaving(false);
     }
   }
@@ -112,7 +113,7 @@ export function RecordMyRentPaymentScreen({ uid, rentalId, navigation }: Props) 
     <Screen>
       <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <ThemedText variant="label" style={{ marginBottom: theme.spacing.xs }}>
-          For month
+          {t('myRent.forMonth')}
         </ThemedText>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll}>
           <View style={[styles.chipRow, { gap: theme.spacing.xs, marginBottom: theme.spacing.md }]}>
@@ -131,24 +132,24 @@ export function RecordMyRentPaymentScreen({ uid, rentalId, navigation }: Props) 
         </ScrollView>
 
         <TextField
-          label="Amount paid (₹)"
+          label={t('myRent.amountPaid')}
           value={amountText}
-          onChangeText={t => setAmount(sanitizeDecimal(t))}
+          onChangeText={text => setAmount(sanitizeDecimal(text))}
           keyboardType="decimal-pad"
           placeholder="7000"
         />
-        <DateField label="Paid on" value={paidOn} onChangeText={setPaidOn} />
+        <DateField label={t('repair.paidOn')} value={paidOn} onChangeText={setPaidOn} />
 
         <ThemedText variant="label" style={{ marginBottom: theme.spacing.xs }}>
-          Method
+          {t('myRent.method')}
         </ThemedText>
         <View style={[styles.chipRow, { gap: theme.spacing.xs, marginBottom: theme.spacing.md }]}>
           {METHODS.map(m => (
-            <Chip key={m} label={METHOD_LABEL[m]} selected={method === m} onPress={() => setMethod(m)} />
+            <Chip key={m} label={t(`method.${m}`)} selected={method === m} onPress={() => setMethod(m)} />
           ))}
         </View>
 
-        <TextField label="Note (optional)" value={note} onChangeText={setNote} placeholder="Paid via PhonePe" />
+        <TextField label={t('myRent.note')} value={note} onChangeText={setNote} placeholder={t('myRent.notePlaceholder')} />
 
         {error ? (
           <ThemedText variant="error" style={{ marginBottom: theme.spacing.md }}>
@@ -156,7 +157,7 @@ export function RecordMyRentPaymentScreen({ uid, rentalId, navigation }: Props) 
           </ThemedText>
         ) : null}
 
-        <ThemedButton title={saving ? 'Saving…' : 'Save payment'} onPress={handleSave} disabled={!canSave} />
+        <ThemedButton title={saving ? t('common.saving') : t('myRent.savePayment')} onPress={handleSave} disabled={!canSave} />
       </KeyboardAwareScrollView>
     </Screen>
   );

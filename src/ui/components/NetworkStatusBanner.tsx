@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDeviceOffline } from '@lib/netStatus';
 import { useTheme } from '../ThemeProvider';
 import { ThemedText } from './ThemedText';
+import { useT } from '@i18n';
 
 type Status = 'hidden' | 'offline' | 'back';
 
@@ -25,6 +26,7 @@ const OFFLINE_CONFIRM_MS = 1500;
  */
 export function NetworkStatusBanner() {
   const theme = useTheme();
+  const t = useT();
   const insets = useSafeAreaInsets();
   const slideAnim = useRef(new Animated.Value(-BANNER_HEIGHT)).current;
   const wasOffline = useRef(false);
@@ -95,7 +97,7 @@ export function NetworkStatusBanner() {
 
   const backgroundColor = status === 'offline' ? theme.colors.danger : theme.colors.success;
   const textColor = status === 'offline' ? theme.colors.onDanger : theme.colors.onSuccess;
-  const message = status === 'offline' ? "No internet connection" : 'Back online';
+  const message = status === 'offline' ? t('network.offline') : t('network.online');
 
   return (
     <Animated.View

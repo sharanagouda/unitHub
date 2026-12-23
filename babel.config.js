@@ -20,6 +20,7 @@ module.exports = {
           '@ui': './src/ui',
           '@navigation': './src/navigation',
           '@lib': './src/lib',
+          '@i18n': './src/i18n',
         },
       },
     ],

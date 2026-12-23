@@ -14,6 +14,7 @@ import { Icon } from '@ui/components/Icon';
 import { ListRow } from '@ui/components/ListRow';
 import { OfflineBanner } from '@ui/components/OfflineBanner';
 import { QuickActionTile } from '@ui/components/QuickActionTile';
+import { useT } from '@i18n';
 
 // Loose on purpose: FloorsAccordion's only caller (OwnerHomeScreen) hands
 // it a loose, hand-rolled navigation type of its own — only `navigate`
@@ -59,6 +60,7 @@ export function FloorsAccordion({
   onToggleFloor: (floorId: FloorId) => void;
 }) {
   const theme = useTheme();
+  const t = useT();
 
   const { data: floors, loading: floorsLoading, error, fromCache: floorsCached } = useCollection(
     useMemo(() => floorsByProperty(propertyId, ownerId), [propertyId, ownerId]),
@@ -79,10 +81,10 @@ export function FloorsAccordion({
   const fromCache = floorsCached || unitsCached || tenanciesCached;
 
   if (floorsLoading && floors.length === 0) {
-    return <CenteredMessage text="Loading floors…" />;
+    return <CenteredMessage text={t('floors.loading')} />;
   }
   if (error) {
-    return <CenteredMessage text={`Couldn't load floors: ${error.message}`} />;
+    return <CenteredMessage text={t('floors.loadError', { error: error.message })} />;
   }
 
   return (
@@ -90,8 +92,8 @@ export function FloorsAccordion({
       <OfflineBanner visible={fromCache} />
       {floors.length === 0 ? (
         <>
-          <EmptyState title="No floors yet" message="Add a floor to start adding units." />
-          <QuickActionTile label="+ Add floor" onPress={() => navigation.navigate('AddFloor', { propertyId })} />
+          <EmptyState title={t('floors.emptyTitle')} message={t('floors.emptyBody')} />
+          <QuickActionTile label={t('floors.addFloor')} onPress={() => navigation.navigate('AddFloor', { propertyId })} />
         </>
       ) : (
         <>
@@ -126,7 +128,7 @@ export function FloorsAccordion({
                         {...(subtitle ? { subtitle } : {})}
                         trailing={
                           <View style={[styles.unitTrailing, { gap: theme.spacing.sm }]}>
-                            <Badge label={occupied ? 'Occupied' : 'Vacant'} tone={occupied ? 'success' : 'warning'} />
+                            <Badge label={occupied ? t('floors.occupied') : t('floors.vacant')} tone={occupied ? 'success' : 'warning'} />
                             {occupied ? (
                               // Backfilling a past tenant on a unit that's
                               // currently occupied by someone else — the
@@ -147,7 +149,7 @@ export function FloorsAccordion({
                                 onPress={() => navigation.navigate('ShareVacancy', { unitId: u.id })}
                                 hitSlop={8}
                                 accessibilityRole="button"
-                                accessibilityLabel={`Share vacancy for ${title}`}
+                                accessibilityLabel={t('floors.shareVacancy', { title })}
                               >
                                 <Icon name="share" size={20} color={theme.colors.primary} />
                               </Pressable>
@@ -165,7 +167,7 @@ export function FloorsAccordion({
                   {/* A small gap before the next floor's row. */}
                   <View style={{ marginBottom: theme.spacing.md }}>
                     <QuickActionTile
-                      label="Add unit"
+                      label={t('floors.addUnit')}
                       onPress={() => navigation.navigate('AddUnit', { propertyId, floorId: floor.id })}
                     />
                   </View>
@@ -176,7 +178,7 @@ export function FloorsAccordion({
           })}
           {/* And after the last tile, so it doesn't sit against the tab bar. */}
           <View style={{ marginTop: theme.spacing.sm, marginBottom: theme.spacing.lg }}>
-            <QuickActionTile label="+ Add floor" onPress={() => navigation.navigate('AddFloor', { propertyId })} />
+            <QuickActionTile label={t('floors.addFloor')} onPress={() => navigation.navigate('AddFloor', { propertyId })} />
           </View>
         </>
       )}

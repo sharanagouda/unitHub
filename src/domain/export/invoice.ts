@@ -1,7 +1,7 @@
 import { chargesSummary } from '../rent/splitBill';
 import type { CalendarDate } from '../dates';
 import { periodKeyLabel } from '../dates';
-import type { Paise } from '../money';
+import { displayCurrency, formatMoney, type Paise } from '../money';
 import type { Payment, PeriodLedgerRow } from '../types';
 import { allocationsForPeriod } from './statement';
 
@@ -38,6 +38,9 @@ export function formatReceiptDate(d: CalendarDate): string {
 /** "Rs.7000", or "Rs.7000.50" when there are paise — no digit grouping, as on
  *  the paper format owners already use. */
 export function formatReceiptAmount(p: Paise): string {
+  const c = displayCurrency();
+  // Outside India: "USD 7,000" — the ISO code, as on a formal receipt.
+  if (c.code !== 'INR') return `${c.code} ${formatMoney(p).replace(c.symbol, '')}`;
   const whole = Math.floor(p / 100);
   const fraction = p % 100;
   return `Rs.${whole}${fraction ? `.${String(fraction).padStart(2, '0')}` : ''}`;
@@ -104,11 +107,11 @@ export function formatRentReceiptHtml(row: PeriodLedgerRow, payments: readonly P
       <div>Date: <strong>${formatReceiptDate(receiptDate)}</strong></div>
     </div>
     <div class="body">
-      Received sum of INR ${formatReceiptAmount(row.paidPaise)} from <strong>${escapeHtml(meta.tenantName)}</strong>
+      Received sum of ${displayCurrency().code === 'INR' ? 'INR ' : ''}${formatReceiptAmount(row.paidPaise)} from <strong>${escapeHtml(meta.tenantName)}</strong>
       towards the rent of property${address ? ` located at <strong>${escapeHtml(address)}</strong>` : ''}
       for the period from <strong>${formatReceiptDate(row.period.from)}</strong> to <strong>${formatReceiptDate(row.period.to)}</strong>${charges ? `<br/>(${escapeHtml(charges)})` : ''}
     </div>
-    <div class="sign">${landlord} &nbsp; (Landlord)<span class="pan">PAN: ${meta.ownerPan?.trim() ? escapeHtml(meta.ownerPan.trim()) : '<span class="blank pan-blank"></span>'}</span></div>
+    <div class="sign">${landlord} &nbsp; (Landlord)${displayCurrency().code === 'INR' ? `<span class="pan">PAN: ${meta.ownerPan?.trim() ? escapeHtml(meta.ownerPan.trim()) : '<span class="blank pan-blank"></span>'}</span>` : ''}</div>
   </div>
 </body>
 </html>`;

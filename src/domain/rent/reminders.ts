@@ -1,5 +1,5 @@
 import { addDays, daysBetween, formatCalendarDate, periodKeyLabel, type CalendarDate, type PeriodKey } from '../dates';
-import { formatINR, sum, type Paise } from '../money';
+import { formatMoney, sum, type Paise } from '../money';
 import type { TenancyId } from '../ids';
 import type { Payment, RentPeriod, Tenancy } from '../types';
 import { collectiblePeriods, type RentCollection } from './collection';
@@ -79,8 +79,8 @@ export function rentReminderText(input: { tenantName: string; due: RentDue; owne
   const { due } = input;
   const what =
     due.months === 1
-      ? `rent of ${formatINR(due.pendingPaise)} for ${periodKeyLabel(due.oldestKey)}`
-      : `rent of ${formatINR(due.pendingPaise)} for ${due.months} months (from ${periodKeyLabel(due.oldestKey)})`;
+      ? `rent of ${formatMoney(due.pendingPaise)} for ${periodKeyLabel(due.oldestKey)}`
+      : `rent of ${formatMoney(due.pendingPaise)} for ${due.months} months (from ${periodKeyLabel(due.oldestKey)})`;
   const when =
     due.daysLate > 0
       ? `was due on ${formatCalendarDate(due.oldestDueDate)}`

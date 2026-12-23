@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { addMonthsToKey, periodKeyLabel, todayIST, toPeriodKey, type PeriodKey } from '@domain/dates';
 import { asTenancyId, asUserId } from '@domain/ids';
-import { formatINR, rupees } from '@domain/money';
+import { formatMoney, rupees } from '@domain/money';
 import {
   addCharge,
   changeChargeFrom,
@@ -29,6 +29,7 @@ import { SegmentedControl } from '@ui/components/SegmentedControl';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
+import { useT, type StringKey } from '@i18n';
 
 interface Props {
   route: { params: { tenancyId: string; monthKey?: string } };
@@ -36,10 +37,10 @@ interface Props {
 
 type Form = { kind: 'add' } | { kind: 'change'; charge: RecurringCharge } | { kind: 'stop'; charge: RecurringCharge };
 
-const QUICK_LABELS = ['Maintenance', 'Water', 'Parking'] as const;
-const FREQUENCY_OPTIONS: ReadonlyArray<{ value: 'monthly' | 'once'; label: string }> = [
-  { value: 'monthly', label: 'Every month' },
-  { value: 'once', label: 'One month' },
+const QUICK_LABELS = ['charges.maintenance', 'charges.water', 'charges.parking'] as const satisfies readonly StringKey[];
+const FREQUENCY_OPTIONS: ReadonlyArray<{ value: 'monthly' | 'once'; label: StringKey }> = [
+  { value: 'monthly', label: 'charges.everyMonth' },
+  { value: 'once', label: 'charges.oneMonth' },
 ];
 
 function MonthStepper({
@@ -54,13 +55,14 @@ function MonthStepper({
   onChange: (k: PeriodKey) => void;
 }) {
   const theme = useTheme();
+  const t = useT();
   const step = (n: number) => {
     const next = addMonthsToKey(value, n);
     if (next >= min && next <= max) onChange(next);
   };
   return (
     <View style={[styles.stepper, { borderColor: theme.colors.border }]}>
-      <Pressable onPress={() => step(-1)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Previous month">
+      <Pressable onPress={() => step(-1)} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('charges.prevMonth')}>
         <Icon name="back" size={20} color={value > min ? theme.colors.primary : theme.colors.border} />
       </Pressable>
       <ThemedText variant="body">{periodKeyLabel(value)}</ThemedText>
@@ -68,7 +70,7 @@ function MonthStepper({
         onPress={() => step(1)}
         hitSlop={8}
         accessibilityRole="button"
-        accessibilityLabel="Next month"
+        accessibilityLabel={t('charges.nextMonth')}
         style={styles.flip}
       >
         <Icon name="back" size={20} color={value < max ? theme.colors.primary : theme.colors.border} />
@@ -85,6 +87,7 @@ function MonthStepper({
  */
 export function ChargesScreen({ route }: Props) {
   const theme = useTheme();
+  const t = useT();
   const tenancyId = useMemo(() => asTenancyId(route.params.tenancyId), [route.params.tenancyId]);
   const uid = authInstance().currentUser?.uid ?? '';
   const { data: tenancy, loading } = useDoc(useMemo(() => tenancyDocRef(tenancyId), [tenancyId]));
@@ -101,8 +104,8 @@ export function ChargesScreen({ route }: Props) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (loading && !tenancy) return <CenteredMessage text="Loading…" />;
-  if (!tenancy) return <CenteredMessage text="This tenancy no longer exists." />;
+  if (loading && !tenancy) return <CenteredMessage text={t('common.loading')} />;
+  if (!tenancy) return <CenteredMessage text={t('common.tenancyGone')} />;
 
   const charges = tenancy.charges ?? [];
   const today = todayIST();
@@ -152,7 +155,7 @@ export function ChargesScreen({ route }: Props) {
       await saveTenancyCharges(tenancy, periods, next);
       setForm(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save. Try again.');
+      setError(err instanceof Error ? err.message : t('charges.saveError'));
     } finally {
       setSaving(false);
     }
@@ -163,25 +166,33 @@ export function ChargesScreen({ route }: Props) {
     if (!form) return '';
     const m = periodKeyLabel(formMonth);
     if (form.kind === 'add') {
-      return frequency === 'once' ? `Added to ${m} rent only.` : `Added to every month's rent from ${m}.`;
+      return frequency === 'once' ? t('charges.addOnce', { month: m }) : t('charges.addMonthly', { month: m });
     }
     const c = form.charge;
     if (form.kind === 'change') {
       return formMonth <= c.fromKey
-        ? `Corrects ${c.label} for every month it applies to.`
-        : `${m} onwards. Earlier months keep ${formatINR(c.amountPaise)}.`;
+        ? t('charges.correct', { label: c.label })
+        : t('charges.changeFrom', { month: m, amount: formatMoney(c.amountPaise) });
     }
-    return formMonth <= c.fromKey ? `Removes ${c.label} from every month.` : `No ${c.label} from ${m}. Earlier months keep it.`;
+    return formMonth <= c.fromKey
+      ? t('charges.removeAll', { label: c.label })
+      : t('charges.stopFrom', { label: c.label, month: m });
   }
 
   const formTitle =
-    form?.kind === 'add' ? 'Add a charge' : form?.kind === 'change' ? `Change ${form.charge.label}` : form ? `Stop ${form.charge.label}` : '';
+    form?.kind === 'add'
+      ? t('charges.addTitle')
+      : form?.kind === 'change'
+        ? t('charges.changeTitle', { label: form.charge.label })
+        : form
+          ? t('charges.stopTitle', { label: form.charge.label })
+          : '';
 
   return (
     <Screen>
       <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <ThemedText variant="muted" style={{ marginBottom: theme.spacing.md }}>
-          {`Charges on top of ${tenancy.tenantName}'s rent, such as maintenance or a fixed water charge. If water is included in the rent, don't add it here.`}
+          {t('charges.intro', { name: tenancy.tenantName })}
         </ThemedText>
 
         {form ? (
@@ -195,38 +206,42 @@ export function ChargesScreen({ route }: Props) {
                   {QUICK_LABELS.map(l => (
                     <Pressable
                       key={l}
-                      onPress={() => setLabel(l)}
+                      onPress={() => setLabel(t(l))}
                       style={[
                         styles.chip,
                         {
-                          backgroundColor: label === l ? theme.colors.primary : theme.colors.surface,
-                          borderColor: label === l ? theme.colors.primary : theme.colors.border,
+                          backgroundColor: label === t(l) ? theme.colors.primary : theme.colors.surface,
+                          borderColor: label === t(l) ? theme.colors.primary : theme.colors.border,
                         },
                       ]}
                     >
-                      <ThemedText variant="label" style={{ color: label === l ? theme.colors.onPrimary : theme.colors.text }}>
-                        {l}
+                      <ThemedText variant="label" style={{ color: label === t(l) ? theme.colors.onPrimary : theme.colors.text }}>
+                        {t(l)}
                       </ThemedText>
                     </Pressable>
                   ))}
                 </View>
-                <TextField label="Name" value={label} onChangeText={setLabel} placeholder="Maintenance" />
+                <TextField label={t('charges.name')} value={label} onChangeText={setLabel} placeholder={t('charges.maintenance')} />
                 <View style={{ marginBottom: theme.spacing.md }}>
-                  <SegmentedControl options={FREQUENCY_OPTIONS} value={frequency} onChange={setFrequency} />
+                  <SegmentedControl
+                    options={FREQUENCY_OPTIONS.map(o => ({ ...o, label: t(o.label) }))}
+                    value={frequency}
+                    onChange={setFrequency}
+                  />
                 </View>
               </>
             ) : null}
             {form.kind !== 'stop' ? (
               <TextField
-                label={form.kind === 'change' ? 'New amount (₹)' : 'Amount (₹)'}
+                label={form.kind === 'change' ? t('charges.newAmount') : t('charges.amount')}
                 value={amount}
-                onChangeText={t => setAmount(sanitizeDecimal(t))}
+                onChangeText={text => setAmount(sanitizeDecimal(text))}
                 keyboardType="decimal-pad"
                 placeholder="500"
               />
             ) : null}
             <ThemedText variant="label" style={{ marginBottom: theme.spacing.xs }}>
-              {form.kind === 'add' && frequency === 'once' ? 'Month' : 'From'}
+              {form.kind === 'add' && frequency === 'once' ? t('charges.month') : t('charges.from')}
             </ThemedText>
             <MonthStepper value={formMonth} min={minMonth} max={maxMonth} onChange={setMonth} />
             <ThemedText variant="muted" style={{ marginTop: theme.spacing.sm }}>
@@ -235,11 +250,11 @@ export function ChargesScreen({ route }: Props) {
             {error ? <ThemedText variant="error">{error}</ThemedText> : null}
             <View style={[styles.row, { gap: theme.spacing.sm, marginTop: theme.spacing.md }]}>
               <View style={styles.flex}>
-                <ThemedButton title="Cancel" onPress={() => setForm(null)} variant="secondary" />
+                <ThemedButton title={t('common.cancel')} onPress={() => setForm(null)} variant="secondary" />
               </View>
               <View style={styles.flex}>
                 <ThemedButton
-                  title={saving ? 'Saving…' : form.kind === 'stop' ? 'Stop charge' : 'Save'}
+                  title={saving ? t('common.saving') : form.kind === 'stop' ? t('charges.stopCharge') : t('common.save')}
                   onPress={save}
                   disabled={!canSave}
                   {...(form.kind === 'stop' ? { variant: 'danger' as const } : {})}
@@ -248,14 +263,14 @@ export function ChargesScreen({ route }: Props) {
             </View>
           </Card>
         ) : (
-          <ThemedButton title="+ Add charge" onPress={() => open({ kind: 'add' })} />
+          <ThemedButton title={t('charges.add')} onPress={() => open({ kind: 'add' })} />
         )}
 
         <ThemedText variant="subtitle" style={{ marginTop: theme.spacing.lg, marginBottom: theme.spacing.sm }}>
-          Current charges
+          {t('charges.current')}
         </ThemedText>
         {current.length === 0 ? (
-          <ThemedText variant="muted">None — rent only.</ThemedText>
+          <ThemedText variant="muted">{t('charges.none')}</ThemedText>
         ) : (
           current.map(c => (
             <ListRow
@@ -267,13 +282,13 @@ export function ChargesScreen({ route }: Props) {
                   {c.toKey !== c.fromKey ? (
                     <Pressable onPress={() => open({ kind: 'change', charge: c })} hitSlop={8} accessibilityRole="button">
                       <ThemedText variant="label" style={{ color: theme.colors.primary }}>
-                        Change
+                        {t('charges.change')}
                       </ThemedText>
                     </Pressable>
                   ) : null}
                   <Pressable onPress={() => open({ kind: 'stop', charge: c })} hitSlop={8} accessibilityRole="button">
                     <ThemedText variant="label" style={{ color: theme.colors.danger }}>
-                      {c.toKey === c.fromKey ? 'Remove' : 'Stop'}
+                      {c.toKey === c.fromKey ? t('charges.remove') : t('charges.stop')}
                     </ThemedText>
                   </Pressable>
                 </View>
@@ -285,7 +300,7 @@ export function ChargesScreen({ route }: Props) {
         {past.length > 0 ? (
           <>
             <ThemedText variant="subtitle" style={{ marginTop: theme.spacing.lg, marginBottom: theme.spacing.sm }}>
-              Earlier
+              {t('charges.earlier')}
             </ThemedText>
             {past.map(c => (
               <ListRow key={c.id} title={c.label} subtitle={chargeTerms(c)} />

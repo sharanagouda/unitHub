@@ -4,7 +4,7 @@ import { updateDoc } from '@react-native-firebase/firestore';
 import { budgetFor, spendByMonth, underBudgetStreak, withBudget } from '@domain/budget';
 import { periodKeyLabel, type CalendarDate, type PeriodKey } from '@domain/dates';
 import { asUserId } from '@domain/ids';
-import { formatINR, paise, rupees, ZERO, type Paise } from '@domain/money';
+import { formatMoney, paise, rupees, ZERO, type Paise } from '@domain/money';
 import { userDocRef } from '@data/refs';
 import { useDoc } from '@data/hooks/useDoc';
 import { useTheme } from '@ui/ThemeProvider';
@@ -14,6 +14,7 @@ import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
 import { sanitizeDecimal } from '@ui/sanitizeInput';
+import { useT } from '@i18n';
 
 interface Props {
   uid: string;
@@ -28,6 +29,7 @@ interface Props {
  */
 export function BudgetCard({ uid, expenses, currentKey }: Props) {
   const theme = useTheme();
+  const t = useT();
   const ref = useMemo(() => userDocRef(asUserId(uid)), [uid]);
   const { data: userDoc } = useDoc(ref);
   const revisions = useMemo(() => userDoc?.budgetRevisions ?? [], [userDoc?.budgetRevisions]);
@@ -51,7 +53,7 @@ export function BudgetCard({ uid, expenses, currentKey }: Props) {
     // Fire-and-forget like the app's other settings writes: Firestore
     // applies it locally at once and syncs when online.
     updateDoc(ref, { budgetRevisions: withBudget(revisions, currentKey, amountPaise) }).catch(() =>
-      setError('Could not save the budget. Try again.'),
+      setError(t('budget.saveError')),
     );
   }
 
@@ -60,24 +62,24 @@ export function BudgetCard({ uid, expenses, currentKey }: Props) {
     return (
       <Card>
         <TextField
-          label={`Monthly budget from ${periodKeyLabel(currentKey)} (₹)`}
+          label={t('budget.monthlyFrom', { month: periodKeyLabel(currentKey) })}
           value={draft}
-          onChangeText={t => setDraft(sanitizeDecimal(t))}
+          onChangeText={text => setDraft(sanitizeDecimal(text))}
           keyboardType="decimal-pad"
           placeholder="15000"
           autoFocus
         />
         <View style={[styles.row, { gap: theme.spacing.sm }]}>
           <View style={styles.flex}>
-            <ThemedButton title="Cancel" onPress={() => setEditing(false)} variant="secondary" />
+            <ThemedButton title={t('common.cancel')} onPress={() => setEditing(false)} variant="secondary" />
           </View>
           {budget !== undefined ? (
             <View style={styles.flex}>
-              <ThemedButton title="Remove" onPress={() => save(ZERO)} variant="secondary" />
+              <ThemedButton title={t('common.remove')} onPress={() => save(ZERO)} variant="secondary" />
             </View>
           ) : null}
           <View style={styles.flex}>
-            <ThemedButton title="Save" onPress={() => save(rupees(amount))} disabled={!(amount > 0)} />
+            <ThemedButton title={t('common.save')} onPress={() => save(rupees(amount))} disabled={!(amount > 0)} />
           </View>
         </View>
       </Card>
@@ -87,11 +89,11 @@ export function BudgetCard({ uid, expenses, currentKey }: Props) {
   if (budget === undefined) {
     return (
       <Card>
-        <ThemedText variant="body">Set a monthly budget</ThemedText>
+        <ThemedText variant="body">{t('budget.setTitle')}</ThemedText>
         <ThemedText variant="muted" style={{ marginTop: theme.spacing.xs, marginBottom: theme.spacing.sm }}>
-          See what&apos;s left each month and build a streak of months within budget.
+          {t('budget.setHint')}
         </ThemedText>
-        <ThemedButton title="Set budget" onPress={startEditing} variant="secondary" />
+        <ThemedButton title={t('budget.set')} onPress={startEditing} variant="secondary" />
         {error ? <ThemedText variant="error">{error}</ThemedText> : null}
       </Card>
     );
@@ -106,28 +108,28 @@ export function BudgetCard({ uid, expenses, currentKey }: Props) {
     <Card>
       <View style={styles.row}>
         <ThemedText variant="subtitle" style={styles.flex}>
-          {`${periodKeyLabel(currentKey)} budget`}
+          {t('budget.title', { month: periodKeyLabel(currentKey) })}
         </ThemedText>
-        <Pressable onPress={startEditing} hitSlop={8} accessibilityRole="button" accessibilityLabel="Edit budget">
+        <Pressable onPress={startEditing} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('budget.edit')}>
           <ThemedText variant="label" style={{ color: theme.colors.primary }}>
-            Edit
+            {t('common.edit')}
           </ThemedText>
         </Pressable>
       </View>
       <View style={[styles.row, styles.baseline, { marginTop: theme.spacing.xs, marginBottom: theme.spacing.xs }]}>
-        <ThemedText variant="body">{formatINR(spentNow)}</ThemedText>
-        <ThemedText variant="muted">{` / ${formatINR(budget)}`}</ThemedText>
+        <ThemedText variant="body">{formatMoney(spentNow)}</ThemedText>
+        <ThemedText variant="muted">{` / ${formatMoney(budget)}`}</ThemedText>
       </View>
       <ProgressBar fraction={fraction} color={barColor} />
       <ThemedText
         variant="body"
         style={{ marginTop: theme.spacing.xs, color: over ? theme.colors.danger : theme.colors.text }}
       >
-        {over ? `${formatINR(paise(-left))} over budget` : `${formatINR(left)} left`}
+        {over ? t('budget.over', { amount: formatMoney(paise(-left)) }) : t('budget.left', { amount: formatMoney(left) })}
       </ThemedText>
       {streak > 0 ? (
         <ThemedText variant="muted" style={{ marginTop: theme.spacing.xs }}>
-          {`${streak >= 3 ? '🔥 ' : ''}${streak} month${streak === 1 ? '' : 's'} in a row within budget`}
+          {`${streak >= 3 ? '🔥 ' : ''}${streak === 1 ? t('budget.streakOne') : t('budget.streakMany', { n: streak })}`}
         </ThemedText>
       ) : null}
       {error ? <ThemedText variant="error">{error}</ThemedText> : null}

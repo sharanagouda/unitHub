@@ -23,7 +23,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange, d
             accessibilityState={{ selected: active, disabled: !!disabled }}
             disabled={disabled}
             onPress={() => (active ? undefined : onChange(opt.value))}
-            style={[styles.segment, { backgroundColor: active ? theme.colors.primary : 'transparent' }]}
+            style={[styles.segment, active && { backgroundColor: theme.colors.primary }]}
           >
             <ThemedText variant="label" style={{ color: active ? theme.colors.onPrimary : theme.colors.textMuted }}>
               {opt.label}
@@ -36,6 +36,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange, d
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, overflow: 'hidden' },
+  // Hug the options instead of stretching to the parent's width.
+  row: { flexDirection: 'row', alignSelf: 'flex-start', borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, overflow: 'hidden' },
   segment: { paddingVertical: 6, paddingHorizontal: 10 },
 });

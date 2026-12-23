@@ -1,3 +1,5 @@
+import type { StringKey, Translate } from '@i18n';
+
 /**
  * Firebase Auth errors arrive as `[auth/some-code] Developer-facing text…`
  * (e.g. invalid-verification-code's message talks about "multifactor"), so
@@ -27,9 +29,10 @@ const MESSAGES: Record<string, string> = {
   'auth/operation-not-allowed': "Email sign-in isn't switched on for this app yet. Please try again later.",
 };
 
-export function friendlyAuthError(err: unknown, fallback: string): string {
+export function friendlyAuthError(err: unknown, fallback: string, t?: Translate): string {
   const code = typeof err === 'object' && err !== null ? (err as { code?: unknown }).code : undefined;
-  return (typeof code === 'string' && MESSAGES[code]) || fallback;
+  if (typeof code !== 'string' || !MESSAGES[code]) return fallback;
+  return t ? t(`authError.${code.slice('auth/'.length)}` as StringKey) : MESSAGES[code];
 }
 
 /** "+919876543210" → "+91 98765 43210"; anything else is returned as-is. */

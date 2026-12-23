@@ -40,13 +40,21 @@ Not "shared": a linked tenant seeing their own rent records, and anything the
 user sends from the share sheet or WhatsApp/SMS, are user-initiated transfers
 between the app's own users, which Play doesn't count as sharing.
 
+Find a home: a listing's contact name, phone and (only if the owner opts in)
+address are seen by other UnitHub users. This is the owner publishing their own
+listing inside the app, a user-initiated transfer between users, so it is still
+not "shared" in Play's sense. Listings are user-generated content: users can
+report one from the listing (hidden for everyone at 4 reports, and at once for
+whoever reported it), which covers Play's UGC reporting requirement.
+
 Not collected: location, contacts, videos, audio, files, calendar, health,
 messages, web history or app activity.
 
 ## Other declarations
 - **Content rating questionnaire:** Utility/productivity; no violence, sexual
-  content, gambling, user-to-user chat, or location sharing → expect "Everyone"
-  or "3+"
+  content, gambling, user-to-user chat, or location sharing. Answer "Yes" to
+  user-generated content (Find a home listings, reportable in the app). Expect
+  "Everyone" or "3+"
 - **Target audience:** 18 and over
 - **Ads:** No ads
 - **Government app:** No · **Financial features:** No loans, banking or

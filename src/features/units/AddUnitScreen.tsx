@@ -10,6 +10,7 @@ import { Screen } from '@ui/components/Screen';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
+import { useT } from '@i18n';
 
 interface Props {
   route: { params: { propertyId: string; floorId: string } };
@@ -25,6 +26,7 @@ interface Props {
  */
 export function AddUnitScreen({ route, navigation }: Props) {
   const theme = useTheme();
+  const t = useT();
   const [label, setLabel] = useState('');
   const [bhkType, setBhkType] = useState('');
   const [meterNumber, setMeterNumber] = useState('');
@@ -38,7 +40,7 @@ export function AddUnitScreen({ route, navigation }: Props) {
     setError(null);
     try {
       const ownerUid = authInstance().currentUser?.uid;
-      if (!ownerUid) throw new Error('Not signed in.');
+      if (!ownerUid) throw new Error(t('common.notSignedIn'));
 
       const batch = newBatch();
       const unitRef = doc(unitsCol());
@@ -80,7 +82,7 @@ export function AddUnitScreen({ route, navigation }: Props) {
       await batch.commit();
       navigation.goBack();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not add the unit. Try again.');
+      setError(err instanceof Error ? err.message : t('form.unitError'));
     } finally {
       setSaving(false);
     }
@@ -89,12 +91,12 @@ export function AddUnitScreen({ route, navigation }: Props) {
   return (
     <Screen>
       <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <TextField label="Unit label (optional)" value={label} onChangeText={setLabel} placeholder="101" />
+        <TextField label={t('form.unitLabel')} value={label} onChangeText={setLabel} placeholder="101" />
 
-        <TextField label="Type" value={bhkType} onChangeText={setBhkType} placeholder="2 BHK" />
+        <TextField label={t('form.type')} value={bhkType} onChangeText={setBhkType} placeholder="2 BHK" />
 
         <TextField
-          label="Meter number (optional)"
+          label={t('form.meterNumber')}
           value={meterNumber}
           onChangeText={setMeterNumber}
           placeholder="RR-12345"
@@ -106,7 +108,7 @@ export function AddUnitScreen({ route, navigation }: Props) {
           </ThemedText>
         ) : null}
 
-        <ThemedButton title={saving ? 'Saving…' : 'Save unit'} onPress={handleSave} disabled={!canSubmit} />
+        <ThemedButton title={saving ? t('common.saving') : t('form.saveUnit')} onPress={handleSave} disabled={!canSubmit} />
       </KeyboardAwareScrollView>
     </Screen>
   );

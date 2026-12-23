@@ -1,3 +1,4 @@
+import { currentT as t } from '@i18n';
 import { Timestamp, collection, doc, getDoc, getDocs, query, serverTimestamp, where, writeBatch } from '@react-native-firebase/firestore';
 import { firestoreDb } from '@data/firestore';
 import { authInstance } from './auth';
@@ -18,7 +19,7 @@ const BATCH_SIZE = 400;
 
 function requireUid(): string {
   const uid = authInstance().currentUser?.uid;
-  if (!uid) throw new Error('Not signed in.');
+  if (!uid) throw new Error(t('common.notSignedIn'));
   return uid;
 }
 
@@ -29,11 +30,11 @@ export async function endTenancyDirect(tenancyId: string, moveOutDate: string): 
   const tenancyRef = doc(db, 'tenancies', tenancyId);
   const snap = await getDoc(tenancyRef);
   const tenancy = snap.exists() ? snap.data() : undefined;
-  if (!tenancy) throw new Error('This tenancy no longer exists.');
-  if (tenancy.ownerId !== uid) throw new Error('This is not your tenancy.');
-  if (tenancy.status !== 'active') throw new Error('This tenancy has already ended.');
-  if (!DATE_RE.test(moveOutDate)) throw new Error('Enter a valid move-out date.');
-  if (moveOutDate < tenancy.moveInDate) throw new Error('Move-out date cannot be before move-in.');
+  if (!tenancy) throw new Error(t('common.tenancyGone'));
+  if (tenancy.ownerId !== uid) throw new Error(t('actions.notYourTenancy'));
+  if (tenancy.status !== 'active') throw new Error(t('actions.alreadyEnded'));
+  if (!DATE_RE.test(moveOutDate)) throw new Error(t('actions.badMoveOut'));
+  if (moveOutDate < tenancy.moveInDate) throw new Error(t('actions.moveOutBeforeIn'));
 
   const accessExpiresAt = Timestamp.fromMillis(new Date(moveOutDate).getTime() + RETENTION_DAYS * MS_PER_DAY);
 
@@ -65,11 +66,11 @@ export async function voidPaymentDirect(paymentId: string, reason: string): Prom
   const ref = doc(db, 'rentPayments', paymentId);
   const snap = await getDoc(ref);
   const payment = snap.exists() ? snap.data() : undefined;
-  if (!payment) throw new Error('This payment no longer exists.');
-  if (payment.ownerId !== uid) throw new Error('This is not your payment.');
-  if (payment.voided) throw new Error('This payment has already been voided.');
+  if (!payment) throw new Error(t('actions.paymentGone'));
+  if (payment.ownerId !== uid) throw new Error(t('actions.notYourPayment'));
+  if (payment.voided) throw new Error(t('actions.alreadyVoided'));
   const trimmed = reason.trim();
-  if (!trimmed) throw new Error('A reason is required.');
+  if (!trimmed) throw new Error(t('actions.needReason'));
 
   const batch = writeBatch(db);
   batch.update(ref, { voided: true, voidedAt: serverTimestamp(), voidReason: trimmed, voidedBy: uid });
@@ -102,9 +103,9 @@ export async function createLinkCodeDirect(tenancyId: string): Promise<{ code: s
   const tenancyRef = doc(collection(db, 'tenancies'), tenancyId);
   const snap = await getDoc(tenancyRef);
   const tenancy = snap.exists() ? snap.data() : undefined;
-  if (!tenancy) throw new Error('This tenancy no longer exists.');
-  if (tenancy.ownerId !== uid) throw new Error('This is not your tenancy.');
-  if (tenancy.status !== 'active') throw new Error('Codes can only be made for a current tenancy.');
+  if (!tenancy) throw new Error(t('common.tenancyGone'));
+  if (tenancy.ownerId !== uid) throw new Error(t('actions.notYourTenancy'));
+  if (tenancy.status !== 'active') throw new Error(t('actions.codeNeedsActive'));
 
   const codes = collection(db, 'linkCodes');
   const code = randomCode();
@@ -128,24 +129,24 @@ export async function redeemLinkCodeDirect(rawCode: string): Promise<{ tenancyId
   const uid = requireUid();
   const db = firestoreDb();
   const code = rawCode.trim().toUpperCase();
-  const notFound = 'That code is not valid. Check it, or ask your owner for a new one.';
+  const notFound = t('actions.codeInvalid');
   if (code.length !== FREE_LINK_CODE_LENGTH) throw new Error(notFound);
 
   const codeRef = doc(collection(db, 'linkCodes'), code);
   const codeSnap = await getDoc(codeRef);
   const link = codeSnap.exists() ? codeSnap.data() : undefined;
   if (!link) throw new Error(notFound);
-  if (link.expiresAt.toDate().getTime() < Date.now()) throw new Error('This code has expired. Ask your owner for a new one.');
+  if (link.expiresAt.toDate().getTime() < Date.now()) throw new Error(t('actions.codeExpired'));
   const tenancyId: string = link.tenancyId;
 
   // Same guard as the callable: one account can't be the active tenant of
   // two different owners at once.
   const mine = await getDocs(query(collection(db, 'tenancies'), where('tenantUserId', '==', uid)));
   const conflict = (mine?.docs ?? []).some(d => {
-    const t = d.data();
-    return d.id !== tenancyId && t.status === 'active' && t.ownerId !== link.ownerId;
+    const tn = d.data();
+    return d.id !== tenancyId && tn.status === 'active' && tn.ownerId !== link.ownerId;
   });
-  if (conflict) throw new Error('You are already linked to a current rental with a different owner.');
+  if (conflict) throw new Error(t('actions.codeOtherOwner'));
 
   const claim = writeBatch(db);
   claim.update(doc(collection(db, 'tenancies'), tenancyId), {
@@ -159,7 +160,7 @@ export async function redeemLinkCodeDirect(rawCode: string): Promise<{ tenancyId
     await claim.commit();
   } catch {
     // The rules refuse a code that was just replaced, used or expired.
-    throw new Error('This code can no longer be used. Ask your owner for a new one.');
+    throw new Error(t('actions.codeUsed'));
   }
 
   // Only UI depends on the role; failures past this point don't undo the link.

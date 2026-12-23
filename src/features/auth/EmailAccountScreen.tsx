@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BackHandler, Pressable } from 'react-native';
+import { BackHandler, Pressable, StyleSheet } from 'react-native';
 import { friendlyAuthError } from '@lib/authErrors';
 import {
   MIN_PASSWORD_LENGTH,
@@ -16,6 +16,7 @@ import { Screen } from '@ui/components/Screen';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
+import { useT, type StringKey } from '@i18n';
 
 export type EmailAccountMode = 'create' | 'createTenant' | 'secure' | 'signIn';
 
@@ -36,36 +37,32 @@ interface Props {
   onAttached?: (email: string) => Promise<void>;
 }
 
-export const TENANT_EMAIL_TAKEN =
-  "This email already has an account. Sign in, then use More → \"I'm also a tenant somewhere\" to add your rental.";
+export const TENANT_EMAIL_TAKEN: StringKey = 'auth.emailTakenTenant';
 
-const COPY: Record<EmailAccountMode, { title: string; intro: string; submit: string; busy: string }> = {
+const COPY: Record<EmailAccountMode, { title: StringKey; intro: StringKey; submit: StringKey; busy: StringKey }> = {
   create: {
-    title: 'Create your owner account',
-    intro:
-      "Use an email and password you'll remember — they're how you get your properties and rent records back if you reinstall the app or change phones.",
-    submit: 'Create account',
-    busy: 'Creating…',
+    title: 'auth.createOwnerTitle',
+    intro: 'auth.createOwnerIntro',
+    submit: 'auth.createAccount',
+    busy: 'auth.creating',
   },
   createTenant: {
-    title: 'Create your tenant account',
-    intro:
-      "Use an email and password you'll remember — they're how you get your rent receipts back if you reinstall the app or change phones. Next, you'll enter the code your owner shared.",
-    submit: 'Create account',
-    busy: 'Creating…',
+    title: 'auth.createTenantTitle',
+    intro: 'auth.createTenantIntro',
+    submit: 'auth.createAccount',
+    busy: 'auth.creating',
   },
   secure: {
-    title: 'Secure your account',
-    intro:
-      "Add an email and password to this account. Without one, deleting the app or changing phones would lose all your data — with one, you just sign in again.",
-    submit: 'Save',
-    busy: 'Saving…',
+    title: 'auth.secureTitle',
+    intro: 'auth.secureIntro',
+    submit: 'common.save',
+    busy: 'common.saving',
   },
   signIn: {
-    title: 'Sign in',
-    intro: 'Sign in with the email and password you used before. Your properties and records come back with it.',
-    submit: 'Sign in',
-    busy: 'Signing in…',
+    title: 'auth.signIn',
+    intro: 'auth.signInIntro',
+    submit: 'auth.signIn',
+    busy: 'auth.signingIn',
   },
 };
 
@@ -77,6 +74,7 @@ const COPY: Record<EmailAccountMode, { title: string; intro: string; submit: str
  */
 export function EmailAccountScreen({ mode, onBack, onAttached }: Props) {
   const theme = useTheme();
+  const t = useT();
   const copy = COPY[mode];
   const isSignIn = mode === 'signIn';
 
@@ -122,8 +120,8 @@ export function EmailAccountScreen({ mode, onBack, onAttached }: Props) {
       const code = (err as { code?: string } | null)?.code ?? '';
       const emailTaken = /email-already-in-use|credential-already-in-use/.test(code || String(err));
       // An owner signing up again as a tenant: one account holds both roles.
-      if (mode === 'createTenant' && emailTaken) setError(TENANT_EMAIL_TAKEN);
-      else setError(friendlyAuthError(err, isSignIn ? 'Could not sign in. Try again.' : 'Could not save that. Try again.'));
+      if (mode === 'createTenant' && emailTaken) setError(t(TENANT_EMAIL_TAKEN));
+      else setError(friendlyAuthError(err, isSignIn ? t('auth.signInError') : t('auth.saveError'), t));
       setBusy(false);
     }
     // No `finally` on success — RootNavigator replaces this screen.
@@ -134,24 +132,24 @@ export function EmailAccountScreen({ mode, onBack, onAttached }: Props) {
   }
 
   const passwordHint =
-    !isSignIn && password.length > 0 && !passwordOk ? `At least ${MIN_PASSWORD_LENGTH} characters.` : undefined;
-  const confirmHint = !isSignIn && confirm.length > 0 && !confirmOk ? "Passwords don't match." : undefined;
+    !isSignIn && password.length > 0 && !passwordOk ? t('auth.minChars', { n: MIN_PASSWORD_LENGTH }) : undefined;
+  const confirmHint = !isSignIn && confirm.length > 0 && !confirmOk ? t('auth.mismatch') : undefined;
 
   return (
     <Screen topInset>
-      {onBack ? <NavBar title={copy.title} onBack={back} disabled={busy} /> : null}
+      {onBack ? <NavBar title={t(copy.title)} onBack={back} disabled={busy} /> : null}
       <KeyboardAwareScrollView bleedTop={false} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {onBack ? null : (
           <ThemedText variant="title" style={{ marginBottom: theme.spacing.md }}>
-            {copy.title}
+            {t(copy.title)}
           </ThemedText>
         )}
         <ThemedText variant="muted" style={{ marginBottom: theme.spacing.lg }}>
-          {copy.intro}
+          {t(copy.intro)}
         </ThemedText>
 
         <TextField
-          label="Email"
+          label={t('auth.email')}
           value={email}
           onChangeText={setEmail}
           keyboardType="email-address"
@@ -160,7 +158,7 @@ export function EmailAccountScreen({ mode, onBack, onAttached }: Props) {
           placeholder="you@example.com"
         />
         <TextField
-          label="Password"
+          label={t('auth.password')}
           value={password}
           onChangeText={setPassword}
           secureTextEntry
@@ -170,7 +168,7 @@ export function EmailAccountScreen({ mode, onBack, onAttached }: Props) {
         />
         {isSignIn ? null : (
           <TextField
-            label="Confirm password"
+            label={t('auth.confirmPassword')}
             value={confirm}
             onChangeText={setConfirm}
             secureTextEntry
@@ -191,7 +189,7 @@ export function EmailAccountScreen({ mode, onBack, onAttached }: Props) {
           </ThemedText>
         ) : null}
 
-        <ThemedButton title={busy ? copy.busy : copy.submit} onPress={handleSubmit} disabled={!canSubmit} />
+        <ThemedButton title={busy ? t(copy.busy) : t(copy.submit)} onPress={handleSubmit} disabled={!canSubmit} />
 
         {isSignIn ? (
           <Pressable
@@ -201,9 +199,9 @@ export function EmailAccountScreen({ mode, onBack, onAttached }: Props) {
               setResetting(true);
             }}
             hitSlop={8}
-            accessibilityRole="button" style={{ alignSelf: 'center', marginTop: theme.spacing.lg }}>
+            accessibilityRole="button" style={{ ...styles.center, marginTop: theme.spacing.lg }}>
             <ThemedText variant="label" style={{ color: theme.colors.primary }}>
-              Forgot password?
+              {t('auth.forgot')}
             </ThemedText>
           </Pressable>
         ) : null}
@@ -217,6 +215,7 @@ export function EmailAccountScreen({ mode, onBack, onAttached }: Props) {
  *  appeared above the Sign in button and shifted it. */
 function ResetPasswordView({ initialEmail, onBack }: { initialEmail: string; onBack: () => void }) {
   const theme = useTheme();
+  const t = useT();
   const [email, setEmail] = useState(initialEmail);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -229,7 +228,7 @@ function ResetPasswordView({ initialEmail, onBack }: { initialEmail: string; onB
       await sendPasswordReset(email);
       setSentTo(normalizeEmail(email));
     } catch (err) {
-      setError(friendlyAuthError(err, 'Could not send the reset email. Try again.'));
+      setError(friendlyAuthError(err, t('auth.resetError'), t));
     } finally {
       setBusy(false);
     }
@@ -237,25 +236,25 @@ function ResetPasswordView({ initialEmail, onBack }: { initialEmail: string; onB
 
   return (
     <Screen topInset>
-      <NavBar title="Reset password" onBack={onBack} disabled={busy} />
+      <NavBar title={t('auth.resetTitle')} onBack={onBack} disabled={busy} />
       <KeyboardAwareScrollView bleedTop={false} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {sentTo ? (
           <>
             <ThemedText variant="body" style={{ marginBottom: theme.spacing.md }}>
-              {`We've sent a password reset link to ${sentTo}.`}
+              {t('auth.resetSent', { email: sentTo })}
             </ThemedText>
             <ThemedText variant="muted" style={{ marginBottom: theme.spacing.lg }}>
-              Open it, choose a new password, then come back and sign in. Can't find it? Check your spam folder.
+              {t('auth.resetNext')}
             </ThemedText>
-            <ThemedButton title="Back to sign in" onPress={onBack} />
+            <ThemedButton title={t('auth.backToSignIn')} onPress={onBack} />
           </>
         ) : (
           <>
             <ThemedText variant="muted" style={{ marginBottom: theme.spacing.lg }}>
-              Enter the email you sign in with. We'll send you a link to choose a new password.
+              {t('auth.resetIntro')}
             </ThemedText>
             <TextField
-              label="Email"
+              label={t('auth.email')}
               value={email}
               onChangeText={setEmail}
               keyboardType="email-address"
@@ -270,7 +269,7 @@ function ResetPasswordView({ initialEmail, onBack }: { initialEmail: string; onB
               </ThemedText>
             ) : null}
             <ThemedButton
-              title={busy ? 'Sending…' : 'Send reset link'}
+              title={busy ? t('auth.sending') : t('auth.sendReset')}
               onPress={handleSend}
               disabled={!isValidEmail(email) || busy}
             />
@@ -280,3 +279,7 @@ function ResetPasswordView({ initialEmail, onBack }: { initialEmail: string; onB
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  center: { alignSelf: 'center' },
+});

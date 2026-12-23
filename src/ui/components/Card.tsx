@@ -2,6 +2,9 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View, type ViewStyle } from 'react-native';
 import { useTheme } from '../ThemeProvider';
 
+const DARK_SHADOW_OPACITY = 0.4;
+const LIGHT_SHADOW_OPACITY = 0.08;
+
 export function Card({ children, style }: { children: ReactNode; style?: ViewStyle }) {
   const theme = useTheme();
   return (
@@ -16,7 +19,7 @@ export function Card({ children, style }: { children: ReactNode; style?: ViewSty
           // Dark surfaces already sit lighter than the background, so a
           // strong shadow would just muddy them — same opacity split
           // ListRow's card styling below reuses.
-          shadowOpacity: theme.mode === 'dark' ? 0.4 : 0.08,
+          shadowOpacity: theme.mode === 'dark' ? DARK_SHADOW_OPACITY : LIGHT_SHADOW_OPACITY,
         },
         style,
       ]}

@@ -1,3 +1,4 @@
+import { currentT as t } from '@i18n';
 import { collection, doc, getDoc, getDocs, query, serverTimestamp, where, writeBatch } from '@react-native-firebase/firestore';
 import ImageResizer from '@bam.tech/react-native-image-resizer';
 import { launchCamera, launchImageLibrary, type ImagePickerResponse } from 'react-native-image-picker';
@@ -104,7 +105,7 @@ export async function addTenancyDocument(input: {
   photo: PickedDocumentPhoto;
 }): Promise<string> {
   const label = input.label.trim();
-  if (!label) throw new Error('Give the document a name.');
+  if (!label) throw new Error(t('docs.needName'));
   const db = firestoreDb();
   const metaCol = collection(db, 'tenancyDocuments');
   const id = doc(metaCol).id;

@@ -5,7 +5,7 @@ import { doc, serverTimestamp } from '@react-native-firebase/firestore';
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 import { asExpenseId, asPersonalExpenseId, asRepairId, asUserId } from '@domain/ids';
 import { calendarDate, formatCalendarDate, toCalendarDateIST, todayIST } from '@domain/dates';
-import { formatINR, rupees } from '@domain/money';
+import { formatMoney, rupees } from '@domain/money';
 import { expensesCol, newBatch, personalExpensesCol, repairDocRef } from '@data/refs';
 import { useDoc } from '@data/hooks/useDoc';
 import { CenteredMessage } from '@navigation/CenteredMessage';
@@ -20,6 +20,7 @@ import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
 import { ZoomableImageViewer } from '@ui/components/ZoomableImageViewer';
+import { useT } from '@i18n';
 
 // Loose on purpose, same precedent as LedgerScreen: registered on both the
 // owner's Home stack and the tenant's Issues stack, each with a
@@ -41,6 +42,7 @@ interface Props {
  */
 export function RepairDetailScreen({ route, navigation, uid }: Props) {
   const theme = useTheme();
+  const t = useT();
   const repairId = useMemo(() => asRepairId(route.params.repairId), [route.params.repairId]);
   const { data: repair, loading, error } = useDoc(useMemo(() => repairDocRef(repairId), [repairId]));
 
@@ -51,13 +53,13 @@ export function RepairDetailScreen({ route, navigation, uid }: Props) {
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
 
   if (loading && !repair) {
-    return <CenteredMessage text="Loading issue…" />;
+    return <CenteredMessage text={t('repair.loading')} />;
   }
   if (error) {
-    return <CenteredMessage text={`Couldn't load this issue: ${error.message}`} />;
+    return <CenteredMessage text={t('repair.loadError', { error: error.message })} />;
   }
   if (!repair) {
-    return <CenteredMessage text="This issue no longer exists." />;
+    return <CenteredMessage text={t('repair.gone')} />;
   }
 
   const isOwner = repair.ownerId === uid;
@@ -124,7 +126,7 @@ export function RepairDetailScreen({ route, navigation, uid }: Props) {
       await batch.commit();
       navigation.goBack();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Could not update this issue. Try again.');
+      setErr(e instanceof Error ? e.message : t('repair.updateError'));
     } finally {
       setSaving(false);
     }
@@ -170,7 +172,7 @@ export function RepairDetailScreen({ route, navigation, uid }: Props) {
       await batch.commit();
       setCost('');
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Could not save the cost. Try again.');
+      setErr(e instanceof Error ? e.message : t('repair.costError'));
     } finally {
       setSaving(false);
     }
@@ -185,7 +187,7 @@ export function RepairDetailScreen({ route, navigation, uid }: Props) {
             {repair.title}
           </ThemedText>
           <Badge
-            label={repair.status === 'open' ? 'Open' : 'Completed'}
+            label={repair.status === 'open' ? t('repair.open') : t('repair.completed')}
             tone={repair.status === 'open' ? 'warning' : 'success'}
           />
         </View>
@@ -208,7 +210,7 @@ export function RepairDetailScreen({ route, navigation, uid }: Props) {
         {canComplete ? (
           <>
             <TextField
-              label={isOwner ? 'Cost you paid (₹, optional)' : 'Did you pay for it? Amount (₹, optional)'}
+              label={isOwner ? t('repair.ownerCost') : t('repair.tenantCost')}
               value={cost}
               onChangeText={text => setCost(sanitizeDecimal(text))}
               keyboardType="decimal-pad"
@@ -217,9 +219,9 @@ export function RepairDetailScreen({ route, navigation, uid }: Props) {
             />
             {cost.trim() ? (
               <>
-                <DateField label="Paid on" value={paidDate} onChangeText={setPaidDate} />
+                <DateField label={t('repair.paidOn')} value={paidDate} onChangeText={setPaidDate} />
                 <ThemedText variant="muted" style={{ marginBottom: theme.spacing.sm }}>
-                  Also added to your Expenses as Repairs.
+                  {t('repair.alsoExpense')}
                 </ThemedText>
               </>
             ) : null}
@@ -231,17 +233,22 @@ export function RepairDetailScreen({ route, navigation, uid }: Props) {
             ) : null}
 
             <View style={{ marginTop: theme.spacing.lg }}>
-              <ThemedButton title={saving ? 'Saving…' : 'Mark completed'} onPress={handleComplete} disabled={saving} />
+              <ThemedButton title={saving ? t('common.saving') : t('repair.markCompleted')} onPress={handleComplete} disabled={saving} />
             </View>
           </>
         ) : (
           <View style={{ marginTop: theme.spacing.md, gap: theme.spacing.xs }}>
             <ThemedText variant="muted">
-              {`Completed by ${repair.completedBy ?? '—'}${repair.completedAt ? ` on ${formatCalendarDate(toCalendarDateIST(repair.completedAt.toDate()))}` : ''}`}
+              {repair.completedAt
+                ? t('repair.completedByOn', {
+                    name: repair.completedBy ?? '—',
+                    date: formatCalendarDate(toCalendarDateIST(repair.completedAt.toDate())),
+                  })
+                : t('repair.completedBy', { name: repair.completedBy ?? '—' })}
             </ThemedText>
-            {repair.costPaise ? <ThemedText variant="body">{`Owner paid ${formatINR(repair.costPaise)}`}</ThemedText> : null}
+            {repair.costPaise ? <ThemedText variant="body">{t('repair.ownerPaid', { amount: formatMoney(repair.costPaise) })}</ThemedText> : null}
             {repair.tenantCostPaise ? (
-              <ThemedText variant="body">{`Tenant paid ${formatINR(repair.tenantCostPaise)}`}</ThemedText>
+              <ThemedText variant="body">{t('repair.tenantPaid', { amount: formatMoney(repair.tenantCostPaise) })}</ThemedText>
             ) : null}
 
             {/* Forgot to enter it when closing (or closed before costs were
@@ -249,20 +256,20 @@ export function RepairDetailScreen({ route, navigation, uid }: Props) {
             {(isOwner ? !repair.costPaise : !repair.tenantCostPaise) ? (
               <View style={{ marginTop: theme.spacing.md }}>
                 <TextField
-                  label="Add what you paid (₹)"
+                  label={t('repair.addPaid')}
                   value={cost}
                   onChangeText={text => setCost(sanitizeDecimal(text))}
                   keyboardType="decimal-pad"
                   placeholder="500"
                 />
-                {cost.trim() ? <DateField label="Paid on" value={paidDate} onChangeText={setPaidDate} /> : null}
+                {cost.trim() ? <DateField label={t('repair.paidOn')} value={paidDate} onChangeText={setPaidDate} /> : null}
                 {err ? (
                   <ThemedText variant="error" style={{ marginBottom: theme.spacing.sm }}>
                     {err}
                   </ThemedText>
                 ) : null}
                 <ThemedButton
-                  title={saving ? 'Saving…' : 'Save cost'}
+                  title={saving ? t('common.saving') : t('repair.saveCost')}
                   onPress={handleAddCost}
                   disabled={saving || !(Number(cost) > 0)}
                   variant="secondary"

@@ -17,8 +17,12 @@ interface FakeRef {
 
 function matches(doc: Record<string, unknown>, constraints: FakeRef['constraints']): boolean {
   if (!constraints) return true;
-  // Only equality is used anywhere in this app's queries (@data/refs.ts).
-  return constraints.every(c => c.op !== '==' || doc[c.field] === c.value);
+  // Equality, plus array-contains for notices (@data/refs.ts).
+  return constraints.every(c => {
+    if (c.op === '==') return doc[c.field] === c.value;
+    if (c.op === 'array-contains') return Array.isArray(doc[c.field]) && (doc[c.field] as unknown[]).includes(c.value);
+    return true;
+  });
 }
 
 /**

@@ -6,8 +6,9 @@ rules_version = '2';
 //  1. Every root document carries `ownerId` (and `tenancyId` where relevant)
 //     so a rule never needs a get() lookup. A get() is a billed read, on every
 //     evaluation, forever.
-//  2. `listings` is a PROJECTION of a unit, not a reference to one. Public
-//     read is granted on listings and nothing else, which makes PRD Rule 8
+//  2. `listings` is a PROJECTION of a unit, not a reference to one. Read by
+//     every signed-in user is granted on listings and nothing else (its one
+//     get() runs only when a listing is created), which makes PRD Rule 8
 //     ("expose only what the owner published") structural rather than a
 //     promise made in application code.
 
@@ -217,7 +218,10 @@ service cloud.firestore {
       // ownsExisting too: an update must not move someone else's period
       // into the caller's account.
       allow update: if ownsExisting() && ownsIncoming();
-      allow delete: if ownerDeletingAccount();
+      // The owner's own months: a corrected move-in date removes the unpaid
+      // ones that fall outside the tenancy (@domain/rent/moveIn). The owner
+      // could already zero such a month by update, so this grants nothing new.
+      allow delete: if ownerDeletingAccount() || ownsExisting();
     }
 
     match /rentPayments/{paymentId} {
@@ -286,11 +290,13 @@ service cloud.firestore {
     }
 
     // --- Rent I pay (docs/DECISIONS.md #20) --------------------------------
-    // Tenant document photos (docs/DECISIONS.md #22), owner-only. The
+    // Tenant document photos (docs/DECISIONS.md #22). The
     // metadata doc is what lists read; the compressed JPEG (base64) lives in
     // tenancyDocumentFiles under the same id. Created only on the owner's
     // own active tenancy (one get(), on create only), never edited, and
-    // deletable at any time — they're removed on move-out, unlike the
+    // deletable at any time by the owner. The tenant linked to that active
+    // tenancy may read them (DECISIONS #28) — one get(), only when they
+    // open their documents; a tenant query must filter on tenancyId. — they're removed on move-out, unlike the
     // archive-only rent records above. The size cap keeps a doc under
     // Firestore's 1 MiB limit (~700 KB of JPEG).
     function onOwnActiveTenancy() {
@@ -298,7 +304,8 @@ service cloud.firestore {
       return t.ownerId == uid() && t.status == 'active';
     }
     match /tenancyDocuments/{docId} {
-      allow read, delete: if ownsExisting();
+      allow read: if ownsExisting() || linkedTenantOf(resource.data.tenancyId);
+      allow delete: if ownsExisting();
       allow create: if ownsIncoming()
                     && request.resource.data.keys().hasOnly(['ownerId', 'tenancyId', 'label', 'mimeType', 'sizeBytes', 'createdAt'])
                     && request.resource.data.label is string
@@ -310,13 +317,35 @@ service cloud.firestore {
                     && onOwnActiveTenancy();
     }
     match /tenancyDocumentFiles/{docId} {
-      allow read, delete: if ownsExisting();
+      allow read: if ownsExisting() || linkedTenantOf(resource.data.tenancyId);
+      allow delete: if ownsExisting();
       allow create: if ownsIncoming()
                     && request.resource.data.keys().hasOnly(['ownerId', 'tenancyId', 'data'])
                     && request.resource.data.data is string
                     && request.resource.data.data.size() > 0
                     && request.resource.data.data.size() <= 950000
                     && onOwnActiveTenancy();
+    }
+
+    // --- notices (DECISIONS #28) -------------------------------------------
+    // A short note from an owner to the tenants of one property. The tenant
+    // uids it was sent to are written on it, so a tenant's read needs no
+    // get(): a tenant linked later doesn't see older notices, which suits
+    // notes that are about this week. Never edited; the owner deletes.
+    match /notices/{noticeId} {
+      allow read: if ownsExisting() || (signedIn() && uid() in resource.data.tenantUserIds);
+      allow create: if ownsIncoming()
+                    && request.resource.data.keys().hasOnly(['ownerId', 'propertyId', 'message', 'tenantUserIds', 'createdAt'])
+                    && request.resource.data.propertyId is string
+                    && request.resource.data.message is string
+                    && request.resource.data.message.size() > 0
+                    && request.resource.data.message.size() <= 300
+                    && request.resource.data.tenantUserIds is list
+                    && request.resource.data.tenantUserIds.size() > 0
+                    && request.resource.data.tenantUserIds.size() <= 200
+                    && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if ownsExisting();
     }
 
     // The payer's own records of rent paid to some other landlord. Private:
@@ -374,11 +403,64 @@ service cloud.firestore {
       allow delete: if ownerDeletingAccount(); // Rule 7: repair history survives vacancy
     }
 
-    // --- listings (the only publicly readable collection) ----------------
-    match /listings/{listingId} {
-      allow read: if resource.data.status == 'published';
-      allow create, update: if ownsIncoming();
-      allow delete: if ownsExisting();
+    // --- listings: "Find a home" (@domain/vacancyListing) ---------------
+    // The one collection every signed-in user can read: vacant houses an
+    // owner chose to list. One per unit — the doc id is the unit id. Written
+    // by other people's apps and read by everyone's, so its shape is checked
+    // here: a malformed doc would break the list for every reader.
+    match /listings/{unitId} {
+      function listingOk(d) {
+        return d.keys().hasOnly(['ownerId', 'unitId', 'propertyId', 'title', 'locality', 'city', 'cityKey',
+                                 'addressLine', 'floorLabel', 'rentPaise', 'depositPaise', 'availableFrom',
+                                 'furnishing', 'preferred', 'note', 'contactName', 'contactPhone', 'listedOn',
+                                 'expiresOn', 'reportedBy', 'mapUrl'])
+          && d.keys().hasAll(['ownerId', 'unitId', 'propertyId', 'title', 'locality', 'city', 'cityKey',
+                              'addressLine', 'floorLabel', 'rentPaise', 'depositPaise', 'availableFrom',
+                              'furnishing', 'preferred', 'note', 'contactName', 'contactPhone', 'listedOn',
+                              'expiresOn', 'reportedBy'])
+          && d.unitId == unitId
+          && d.propertyId is string
+          && d.title is string && d.title.size() > 0 && d.title.size() <= 40
+          && d.locality is string && d.locality.size() <= 60
+          && d.city is string && d.city.size() <= 60
+          && d.cityKey is string && d.cityKey.size() <= 60
+          && d.addressLine is string && d.addressLine.size() <= 200
+          // Optional: a Google Maps link, only if the owner shares the location.
+          && (!('mapUrl' in d) || d.mapUrl == '' || (d.mapUrl is string && d.mapUrl.size() <= 300
+                && d.mapUrl.matches('https://(maps[.]app[.]goo[.]gl|goo[.]gl/maps|(www[.])?google[.][a-z.]{2,6}/maps|maps[.]google[.][a-z.]{2,6})/[^ ]*')))
+          && d.floorLabel is string && d.floorLabel.size() <= 40
+          && d.rentPaise is int && d.rentPaise > 0
+          && d.depositPaise is int && d.depositPaise >= 0
+          && d.availableFrom is string && d.availableFrom.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+          && d.listedOn is string && d.listedOn.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+          && d.expiresOn is string && d.expiresOn.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+          && d.furnishing in ['unfurnished', 'semi', 'full']
+          && d.preferred in ['any', 'family', 'bachelors']
+          && d.note is string && d.note.size() <= 300
+          && d.contactName is string && d.contactName.size() <= 40
+          && d.contactPhone is string && d.contactPhone.size() <= 20
+          && d.reportedBy is list;
+      }
+      function ownsTheUnit() {
+        return exists(/databases/$(database)/documents/units/$(unitId))
+          && get(/databases/$(database)/documents/units/$(unitId)).data.ownerId == uid();
+      }
+
+      allow read: if signedIn();
+      allow create: if ownsIncoming() && listingOk(request.resource.data)
+                    && request.resource.data.reportedBy.size() == 0 && ownsTheUnit();
+      // The owner edits or renews it; reports made against it stay.
+      allow update: if ownsExisting() && ownsIncoming() && listingOk(request.resource.data) && unchanged('reportedBy');
+      // Anyone else may report it: add themselves, once, and change nothing else.
+      allow update: if signedIn() && resource.data.ownerId != uid()
+                    && changedKeys().hasOnly(['reportedBy'])
+                    && !(uid() in resource.data.reportedBy)
+                    && request.resource.data.reportedBy.size() == resource.data.reportedBy.size() + 1
+                    && request.resource.data.reportedBy.hasAll(resource.data.reportedBy)
+                    && uid() in request.resource.data.reportedBy;
+      // resource == null: adding a tenant unlists the unit in the same batch,
+      // whether or not it was listed.
+      allow delete: if signedIn() && (resource == null || ownsExisting());
     }
 
     // Default deny.

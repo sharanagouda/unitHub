@@ -10,6 +10,7 @@ import { Screen } from '@ui/components/Screen';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
+import { useT } from '@i18n';
 
 interface Props {
   route: { params: { propertyId: string } };
@@ -18,6 +19,7 @@ interface Props {
 
 export function AddFloorScreen({ route, navigation }: Props) {
   const theme = useTheme();
+  const t = useT();
   const [label, setLabel] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -29,7 +31,7 @@ export function AddFloorScreen({ route, navigation }: Props) {
     setError(null);
     try {
       const ownerUid = authInstance().currentUser?.uid;
-      if (!ownerUid) throw new Error('Not signed in.');
+      if (!ownerUid) throw new Error(t('common.notSignedIn'));
 
       const ref = doc(floorsCol());
       await setDoc(ref, {
@@ -41,7 +43,7 @@ export function AddFloorScreen({ route, navigation }: Props) {
       });
       navigation.goBack();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not add the floor. Try again.');
+      setError(err instanceof Error ? err.message : t('form.floorError'));
     } finally {
       setSaving(false);
     }
@@ -50,7 +52,7 @@ export function AddFloorScreen({ route, navigation }: Props) {
   return (
     <Screen>
       <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <TextField label="Floor label" value={label} onChangeText={setLabel} placeholder="Ground Floor" />
+        <TextField label={t('form.floorLabel')} value={label} onChangeText={setLabel} placeholder={t('form.floorPlaceholder')} />
 
         {error ? (
           <ThemedText variant="error" style={{ marginTop: theme.spacing.md }}>
@@ -58,7 +60,7 @@ export function AddFloorScreen({ route, navigation }: Props) {
           </ThemedText>
         ) : null}
 
-        <ThemedButton title={saving ? 'Saving…' : 'Save floor'} onPress={handleSave} disabled={!canSubmit} />
+        <ThemedButton title={saving ? t('common.saving') : t('form.saveFloor')} onPress={handleSave} disabled={!canSubmit} />
       </KeyboardAwareScrollView>
     </Screen>
   );

@@ -3,9 +3,8 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { doc, setDoc } from '@react-native-firebase/firestore';
 import { asPaymentId, asTenancyId, asUserId, type RentPeriodId } from '@domain/ids';
 import { calendarDate, todayIST } from '@domain/dates';
-import { formatINR, min, rupees, sub, ZERO, type Paise } from '@domain/money';
+import { formatMoney, min, rupees, sub, ZERO, type Paise } from '@domain/money';
 import { computeLedger, openRows } from '@domain/rent/ledger';
-import { METHOD_LABEL } from '@domain/export/statement';
 import type { Payment } from '@domain/types';
 import {
   rentPaymentsByTenancy,
@@ -26,6 +25,7 @@ import { DateField } from '@ui/components/DateField';
 import { TextField } from '@ui/components/TextField';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
+import { useT } from '@i18n';
 
 // Loose on purpose, same precedent as LedgerScreen: only route.params and
 // navigation.goBack() are ever read, so this isn't coupled to one stack.
@@ -39,6 +39,7 @@ const METHODS: readonly Payment['method'][] = ['cash', 'upi', 'bank', 'other'];
 
 function MethodChip({ method, selected, onPress }: { method: Payment['method']; selected: boolean; onPress: () => void }) {
   const theme = useTheme();
+  const t = useT();
   return (
     <Pressable
       onPress={onPress}
@@ -52,7 +53,7 @@ function MethodChip({ method, selected, onPress }: { method: Payment['method']; 
       ]}
     >
       <ThemedText variant="label" style={{ color: selected ? theme.colors.onPrimary : theme.colors.text }}>
-        {METHOD_LABEL[method]}
+        {t(`method.${method}`)}
       </ThemedText>
     </Pressable>
   );
@@ -68,6 +69,7 @@ function MethodChip({ method, selected, onPress }: { method: Payment['method']; 
  */
 export function RecordPaymentScreen({ route, navigation }: Props) {
   const theme = useTheme();
+  const t = useT();
   const tenancyId = useMemo(() => asTenancyId(route.params.tenancyId), [route.params.tenancyId]);
   const ownerUid = authInstance().currentUser?.uid;
   const ownerId = useMemo(() => (ownerUid ? asUserId(ownerUid) : null), [ownerUid]);
@@ -96,13 +98,13 @@ export function RecordPaymentScreen({ route, navigation }: Props) {
   const loadError = tenancyError ?? periodsError ?? paymentsError;
 
   if (loading && (!tenancy || periods.length === 0)) {
-    return <CenteredMessage text="Loading tenancy…" />;
+    return <CenteredMessage text={t('payment.loading')} />;
   }
   if (loadError) {
-    return <CenteredMessage text={`Couldn't load this tenancy: ${loadError.message}`} />;
+    return <CenteredMessage text={t('payment.loadError', { error: loadError.message })} />;
   }
   if (!tenancy || !ownerId) {
-    return <CenteredMessage text="This tenancy no longer exists." />;
+    return <CenteredMessage text={t('payment.gone')} />;
   }
 
   const ledger = computeLedger(periods, payments);
@@ -148,7 +150,7 @@ export function RecordPaymentScreen({ route, navigation }: Props) {
       });
       navigation.goBack();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not record the payment. Try again.');
+      setError(err instanceof Error ? err.message : t('payment.error'));
     } finally {
       setSaving(false);
     }
@@ -163,26 +165,28 @@ export function RecordPaymentScreen({ route, navigation }: Props) {
 
         {pending.length > 0 ? (
           <ThemedText variant="body" style={{ marginBottom: theme.spacing.md }}>
-            {`Pending: ${formatINR(ledger.totalPendingPaise)} across ${pending.length} month${pending.length > 1 ? 's' : ''}`}
+            {pending.length > 1
+              ? t('payment.pendingMany', { amount: formatMoney(ledger.totalPendingPaise), n: pending.length })
+              : t('payment.pendingOne', { amount: formatMoney(ledger.totalPendingPaise) })}
           </ThemedText>
         ) : (
           <ThemedText variant="muted" style={{ marginBottom: theme.spacing.md }}>
-            No pending months — this will be recorded as credit.
+            {t('payment.noPending')}
           </ThemedText>
         )}
 
         <TextField
-          label="Amount (₹)"
+          label={t('common.amount')}
           value={amount}
           onChangeText={text => setAmount(sanitizeDecimal(text))}
           keyboardType="decimal-pad"
           placeholder="18000"
         />
 
-        <DateField label="Date" value={date} onChangeText={setDate} />
+        <DateField label={t('common.date')} value={date} onChangeText={setDate} />
 
         <ThemedText variant="label" style={{ marginBottom: theme.spacing.xs }}>
-          Method
+          {t('payment.method')}
         </ThemedText>
         <View style={[styles.chipRow, { gap: theme.spacing.xs, marginBottom: theme.spacing.md }]}>
           {METHODS.map(m => (
@@ -190,7 +194,7 @@ export function RecordPaymentScreen({ route, navigation }: Props) {
           ))}
         </View>
 
-        <TextField label="Note (optional)" value={note} onChangeText={setNote} placeholder="NEFT from HDFC" />
+        <TextField label={t('common.noteOptional')} value={note} onChangeText={setNote} placeholder={t('payment.notePlaceholder')} />
 
         {error ? (
           <ThemedText variant="error" style={{ marginTop: theme.spacing.md }}>
@@ -198,7 +202,7 @@ export function RecordPaymentScreen({ route, navigation }: Props) {
           </ThemedText>
         ) : null}
 
-        <ThemedButton title={saving ? 'Saving…' : 'Save payment'} onPress={handleSave} disabled={!canSubmit} />
+        <ThemedButton title={saving ? t('common.saving') : t('payment.save')} onPress={handleSave} disabled={!canSubmit} />
       </KeyboardAwareScrollView>
     </Screen>
   );

@@ -1,0 +1,65 @@
+import { createMMKV } from 'react-native-mmkv';
+import { CURRENCY_KEY, LANGUAGE_KEY } from '../index';
+import { applyDeviceDefaults, currencyForLocale, languageForLocale } from '../deviceLocale';
+
+describe('languageForLocale', () => {
+  it('picks a language we have, from either tag style', () => {
+    expect(languageForLocale('hi-IN')).toBe('hi');
+    expect(languageForLocale('kn_IN')).toBe('kn');
+    expect(languageForLocale('pt-BR')).toBe('pt');
+    expect(languageForLocale('zh-Hans-CN')).toBe('zh');
+  });
+
+  it('falls back (undefined) for languages we lack and Traditional Chinese', () => {
+    expect(languageForLocale('it-IT')).toBeUndefined();
+    expect(languageForLocale('zh-Hant-TW')).toBeUndefined();
+    expect(languageForLocale('zh-HK')).toBeUndefined();
+  });
+});
+
+describe('currencyForLocale', () => {
+  it('maps the region, including euro countries', () => {
+    expect(currencyForLocale('en-IN')).toBe('INR');
+    expect(currencyForLocale('en-US')).toBe('USD');
+    expect(currencyForLocale('de-AT')).toBe('EUR');
+    expect(currencyForLocale('ar-AE')).toBe('AED');
+  });
+
+  it('is undefined with no region or one we do not offer', () => {
+    expect(currencyForLocale('en')).toBeUndefined();
+    expect(currencyForLocale('en-CH')).toBeUndefined();
+  });
+});
+
+describe('applyDeviceDefaults', () => {
+  const storage = createMMKV();
+  afterEach(() => {
+    storage.remove(LANGUAGE_KEY);
+    storage.remove(CURRENCY_KEY);
+  });
+
+  it('fills unset settings from the phone', () => {
+    applyDeviceDefaults('ta-IN');
+    expect(storage.getString(LANGUAGE_KEY)).toBe('ta');
+    expect(storage.getString(CURRENCY_KEY)).toBe('INR');
+  });
+
+  it('never overrides a choice the person made', () => {
+    storage.set(LANGUAGE_KEY, 'en');
+    storage.set(CURRENCY_KEY, 'USD');
+    applyDeviceDefaults('ja-JP');
+    expect(storage.getString(LANGUAGE_KEY)).toBe('en');
+    expect(storage.getString(CURRENCY_KEY)).toBe('USD');
+  });
+});
+
+describe('layout direction', () => {
+  it('marks Urdu and Arabic right to left, others not', () => {
+    const { isRtlLanguage } = jest.requireActual<typeof import('../index')>('../index');
+    expect(isRtlLanguage('ur')).toBe(true);
+    expect(isRtlLanguage('ar')).toBe(true);
+    expect(isRtlLanguage('hi')).toBe(false);
+    expect(languageForLocale('ar-AE')).toBe('ar');
+    expect(languageForLocale('ur-PK')).toBe('ur');
+  });
+});
