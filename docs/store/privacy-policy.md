@@ -1,6 +1,6 @@
 # UnitHub — Privacy Policy
 
-_Last updated: 23 December 2026_
+_Last updated: 24 December 2026_
 
 UnitHub ("the app") helps property owners keep track of their
 properties, tenants, rent and expenses, and lets tenants see their own rent
@@ -52,6 +52,30 @@ tenant with an invite code, that tenant can see their own tenancy, rent months,
 payments, repair issues, the documents added to their tenancy and the notices
 sent to them (never the owner's other tenants or expenses). A tenant's access ends about a year after they move out.
 
+## Why we may use it (legal basis)
+
+If you are in the European Union, the United Kingdom or another place with
+similar data protection laws, we rely on these legal bases:
+
+- **To provide the app** (your account, your records, sign-in and backup): it
+  is necessary to run the service you asked for (contract).
+- **Crash reports and App Check:** our legitimate interest in keeping the app
+  working and protecting it from abuse. They hold no names, contact details or
+  rent records.
+- **Find a home listings and notices:** your choice to publish or send them.
+  You can remove them at any time.
+
+**Data you enter about other people.** When an owner adds tenants, or a tenant
+adds their landlord's details, that person decides what to enter and is
+responsible for having a lawful reason to keep it, as they would in a notebook
+or a spreadsheet. We store it only to provide the app to them.
+
+## Where it is processed
+
+Your data is stored in India (Google Cloud, Mumbai). If you are in the EU or
+the UK, this means it leaves your country. Google, our processor, protects
+such transfers with the European Commission's Standard Contractual Clauses.
+
 ## Sharing
 
 We do not sell your data, show ads, or share your data with anyone. Google
@@ -84,6 +108,21 @@ permanently deletes your account and everything listed above.
 
 If you can't use the app, email Sharanu.mdl@gmail.com from the email address you
 signed in with, asking us to delete your account. We will do so within 30 days.
+
+## Your rights
+
+You can, at any time:
+
+- **See and correct** your data in the app, where you entered it.
+- **Get a copy** of all of it: **More → Download all my data (Excel)** gives you a file
+  you can keep or move elsewhere.
+- **Delete** your account and all your data (see above).
+- **Object to or limit** how we use your data, or ask us anything about it,
+  by emailing Sharanu.mdl@gmail.com. We reply within 30 days.
+
+If you think we have mishandled your data, you can complain to your data
+protection authority (in the EU or UK, the one in your country), or, in
+India, write to us first as our grievance contact at the same email address.
 
 ## Children
 
