@@ -93,7 +93,8 @@ export type OwnerRentStackParamList = {
 
 // Owner-only — expenses are never tenant-visible, see firestore.rules.
 export type OwnerExpensesStackParamList = {
-  ExpenseList: undefined;
+  /** "Expenses | Issues"; `section` opens it on one of them (Home's "See all" opens Issues). */
+  ExpenseList: { section?: 'expenses' | 'issues' } | undefined;
   AddExpense: undefined;
   RepairDetail: { repairId: string };
 };
@@ -127,8 +128,11 @@ export type TenantIssuesStackParamList = {
 // Mirrors OwnerExpensesStackParamList's shape but a completely separate
 // feature/collection, see src/data/schemas/personalExpense.ts.
 export type TenantExpensesStackParamList = {
-  ExpenseList: undefined;
+  /** "Expenses | Notes"; `section` opens it on one of them (DECISIONS #29). */
+  ExpenseList: { section?: 'expenses' | 'notes' } | undefined;
   AddExpense: undefined;
+  /** No noteId: a new note. */
+  EditNote: { noteId?: string };
 };
 
 /** "Find a home" — vacant houses owners listed (@domain/vacancyListing). */

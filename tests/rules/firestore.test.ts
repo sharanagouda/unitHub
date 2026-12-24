@@ -966,6 +966,53 @@ describe('tenant documents — owner adds, linked tenant reads (DECISIONS #22, #
   });
 });
 
+describe('notes — private to the user who wrote them (DECISIONS #29)', () => {
+  // As the app writes it: the converter drops `id` (the doc id is the id).
+  const note = (_id: string, over: Record<string, unknown> = {}) => ({
+    userId: TENANT,
+    text: 'Gas cylinder booked',
+    items: [{ text: 'Milk', done: false }],
+    pinned: false,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    ...over,
+  });
+
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(), 'notes/n1'), { ...note('n1'), createdAt: new Date(), updatedAt: new Date() });
+    });
+  });
+
+  it('the user creates, lists, edits and deletes their own notes', async () => {
+    const db = asTenant();
+    await assertSucceeds(setDoc(doc(db, 'notes/n2'), note('n2')));
+    await assertSucceeds(getDocs(query(collection(db, 'notes'), where('userId', '==', TENANT))));
+    await assertSucceeds(updateDoc(doc(db, 'notes/n1'), { pinned: true, items: [], updatedAt: serverTimestamp() }));
+    await assertSucceeds(deleteDoc(doc(db, 'notes/n1')));
+  });
+
+  it("nobody else — not the owner, another user or the public — can read or change them", async () => {
+    for (const db of [asOwnerA(), asOwnerB(), asPublic()]) {
+      await assertFails(getDoc(doc(db, 'notes/n1')));
+      await assertFails(updateDoc(doc(db, 'notes/n1'), { pinned: true, updatedAt: serverTimestamp() }));
+      await assertFails(deleteDoc(doc(db, 'notes/n1')));
+    }
+    await assertFails(getDocs(query(collection(asOwnerA(), 'notes'), where('userId', '==', TENANT))));
+  });
+
+  it("can't be written for someone else, handed over, or grow past the limits", async () => {
+    const db = asTenant();
+    await assertFails(setDoc(doc(db, 'notes/n3'), note('n3', { userId: OWNER_A })));
+    await assertFails(setDoc(doc(db, 'notes/n5'), note('n5', { text: 'x'.repeat(5001) })));
+    await assertFails(setDoc(doc(db, 'notes/n6'), note('n6', { items: Array.from({ length: 101 }, () => ({ text: 'a', done: false })) })));
+    await assertFails(setDoc(doc(db, 'notes/n7'), note('n7', { extra: 1 })));
+    await assertFails(setDoc(doc(db, 'notes/n8'), note('n8', { id: 'n8' })));
+    await assertFails(updateDoc(doc(db, 'notes/n1'), { userId: OWNER_A, updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(db, 'notes/n1'), { createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+  });
+});
+
 describe('notices — owner to the tenants of a property (DECISIONS #28)', () => {
   const notice = (over: Record<string, unknown> = {}) => ({
     ownerId: OWNER_A,

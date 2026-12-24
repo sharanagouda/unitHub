@@ -289,6 +289,27 @@ service cloud.firestore {
       allow create: if signedIn() && request.resource.data.tenantUserId == uid();
     }
 
+    // --- notes (DECISIONS #29) ------------------------------------------
+    // A user's own private notes. Nobody else can read them: no owner or
+    // tenant path. Shape and sizes are checked so a note can't grow past
+    // what the app writes (5,000 characters of text, 100 checklist rows).
+    function validNote(d) {
+      return d.keys().hasOnly(['userId', 'text', 'items', 'pinned', 'createdAt', 'updatedAt'])
+          && d.userId == uid()
+          && d.text is string && d.text.size() <= 5000
+          && d.items is list && d.items.size() <= 100
+          && d.pinned is bool
+          && d.updatedAt == request.time;
+    }
+    match /notes/{noteId} {
+      allow read, delete: if signedIn() && resource.data.userId == uid();
+      // No stored `id`: the app's converter drops it (the doc's own id is the id).
+      allow create: if signedIn() && validNote(request.resource.data)
+                    && request.resource.data.createdAt == request.time;
+      allow update: if signedIn() && resource.data.userId == uid() && validNote(request.resource.data)
+                    && request.resource.data.createdAt == resource.data.createdAt;
+    }
+
     // --- Rent I pay (docs/DECISIONS.md #20) --------------------------------
     // Tenant document photos (docs/DECISIONS.md #22). The
     // metadata doc is what lists read; the compressed JPEG (base64) lives in

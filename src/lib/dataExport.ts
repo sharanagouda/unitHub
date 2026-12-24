@@ -5,6 +5,7 @@ import { buildOwnerExport, buildTenantExport } from '@domain/export/dataExport';
 import { todayIST } from '@domain/dates';
 import {
   expensesByOwner,
+  notesByUser,
   personalExpensesByTenant,
   propertiesByOwner,
   rentPaymentsByOwner,
@@ -44,12 +45,13 @@ export async function exportAllMyData(uid: string, view: 'owner' | 'tenant'): Pr
     await shareXlsx({ sheets, filename: `UnitHub-my-data-${today}`, title: t('export.myDataTitle') });
     return;
   }
-  const [tenancies, payments, personalExpenses, repairs] = await Promise.all([
+  const [tenancies, payments, personalExpenses, repairs, notes] = await Promise.all([
     all(tenanciesByTenant(id)),
     all(rentPaymentsByTenant(id)),
     all(personalExpensesByTenant(id)),
     all(repairsByTenant(id)),
+    all(notesByUser(id)),
   ]);
-  const sheets = buildTenantExport({ tenancies, payments, personalExpenses, repairs });
+  const sheets = buildTenantExport({ tenancies, payments, personalExpenses, repairs, notes });
   await shareXlsx({ sheets, filename: `UnitHub-my-rentals-${today}`, title: t('export.myDataTitle') });
 }

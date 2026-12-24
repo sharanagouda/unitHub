@@ -59,6 +59,8 @@ FOR TENANTS
 • See your owner's notices and your tenancy documents, like the rental agreement
 • Keep an on-time rent record you can share with a future landlord
 • Track your own spending with a monthly budget (private to you)
+• Keep private notes and checklists: a gas booking, what your landlord said,
+  a shopping list
 
 RENT YOU PAY
 • Renting a place yourself? Track the rent you pay your own landlord and

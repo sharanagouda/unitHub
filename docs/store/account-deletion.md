@@ -19,4 +19,4 @@ reply to confirm.
 Everything: your sign-in, profile (name, phone, PAN), properties, units,
 tenants, rent and payment records, charges, expenses, electricity readings,
 tenant documents, repair issues, "Rent I pay" records, and (for tenants) your
-own spending entries and budget. Nothing is kept afterwards.
+own spending entries, budget and notes. Nothing is kept afterwards.

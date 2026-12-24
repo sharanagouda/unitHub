@@ -50,6 +50,25 @@ export interface TenantExportData {
   payments: OwnerExportData['payments'];
   personalExpenses: ReadonlyArray<{ date: string; category: string; amountPaise: number; note?: string | undefined }>;
   repairs: ReadonlyArray<RepairRow>;
+  notes?: ReadonlyArray<NoteRow>;
+}
+
+interface NoteRow {
+  text: string;
+  items: ReadonlyArray<{ text: string; done: boolean }>;
+  pinned: boolean;
+  updatedAt: { toDate: () => Date } | null;
+}
+
+function notesSheet(notes: readonly NoteRow[]): ReportSheet {
+  return sheet(
+    'My notes',
+    ['Last changed', 'Pinned', 'Note', 'Checklist'],
+    [...notes]
+      .sort((a, b) => (b.updatedAt?.toDate().getTime() ?? 0) - (a.updatedAt?.toDate().getTime() ?? 0))
+      .map(n => [ts(n.updatedAt), n.pinned ? 'Yes' : '', n.text, n.items.map(i => `${i.done ? '[x]' : '[ ]'} ${i.text}`).join('\n')]),
+    [14, 8, 48, 40],
+  );
 }
 
 interface RepairRow {
@@ -177,5 +196,6 @@ export function buildTenantExport(data: TenantExportData): ReportSheet[] {
     { ...paymentsSheet(data.payments, tName), name: 'Rent paid' },
     expensesSheet('My expenses', data.personalExpenses),
     issuesSheet(data.repairs, tName),
+    ...(data.notes && data.notes.length > 0 ? [notesSheet(data.notes)] : []),
   ];
 }

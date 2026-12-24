@@ -21,6 +21,7 @@
 | Financial info → Other financial info (rent, payments, charges, expenses, electricity readings; a tenant's own spending and budget) | Yes | No | Required | App functionality |
 | Photos and videos → Photos (tenant document photos the owner takes or picks) | Yes | No | Optional | App functionality |
 | Messages → Other in-app messages (notices an owner sends to their tenants) | Yes | No | Optional | App functionality |
+| App activity → Other user-generated content (a tenant's private notes and checklists) | Yes | No | Optional | App functionality |
 | App info and performance → Crash logs | Yes | No | Required | Analytics (app stability) |
 | App info and performance → Diagnostics | Yes | No | Required | Analytics (app stability) |
 | Device or other IDs | No* | — | — | — |

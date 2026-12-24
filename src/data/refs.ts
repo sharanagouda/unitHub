@@ -32,6 +32,7 @@ import { meterReadingDocSchema, type MeterReadingDoc } from './schemas/meterRead
 import { paymentDocSchema, type PaymentDoc } from './schemas/payment';
 import { personalExpenseDocSchema, type PersonalExpenseDoc } from './schemas/personalExpense';
 import { noticeSchema, type NoticeDoc } from './schemas/notice';
+import { noteSchema, type NoteDoc } from './schemas/note';
 import { myRentalDocSchema, myRentPaymentDocSchema, type MyRentalDoc, type MyRentPaymentDoc } from './schemas/myRent';
 import { propertyDocSchema, type PropertyDoc } from './schemas/property';
 import { repairDocSchema, type RepairDoc } from './schemas/repair';
@@ -361,3 +362,14 @@ export const noticesByProperty = (propertyId: PropertyId, ownerId: UserId): Quer
 /** Notices sent to this tenant. Age is filtered on the device, so no index. */
 export const noticesForTenant = (tenantUserId: UserId): Query<NoticeDoc> =>
   query(noticesCol(), where('tenantUserIds', 'array-contains', tenantUserId));
+
+// --- notes: a user's own private notes (DECISIONS #29) -----------------------
+
+const notesConverter = docConverter(noteSchema);
+
+export const notesCol = (): CollectionReference<NoteDoc> => collection(firestoreDb(), 'notes').withConverter(notesConverter);
+
+export const noteDocRef = (id: string): DocumentReference<NoteDoc> => doc(notesCol(), id);
+
+/** All of this user's notes; sorted on the device (@domain/notes), so no index. */
+export const notesByUser = (userId: UserId): Query<NoteDoc> => query(notesCol(), where('userId', '==', userId));

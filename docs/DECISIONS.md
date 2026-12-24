@@ -696,3 +696,28 @@ give them one, both within the free plan (no Functions, no Storage):
   History", became "Documents". The owner's card now says the tenant can
   see them.
 
+## 29. Private notes for tenants
+
+Tenants open the app around rent day and little else. A notebook that is
+theirs alone gives them a reason to come back: a gas booking, what the
+landlord said, a shopping list.
+
+- **Private, like spending.** `notes/{id}` carries `userId`, and
+  firestore.rules allows only that user to read, change or delete it. There
+  is no owner or tenant path; the owner never sees a tenant's notes.
+- **Text, checklist, or both; pin to top.** One free-text body (≤ 5,000
+  characters) and up to 100 checklist rows (≤ 200 characters each), plus
+  `pinned`. The rules check the shape and sizes, keep `userId`, `id` and
+  `createdAt` fixed, and require `updatedAt` to be the server time.
+- **Where they live.** The tenant's Expenses tab is "Expenses | Notes",
+  swipeable, like the owner's "Expenses | Issues" (both use `SwipeTabBar`).
+  Checklist rows tick right in the list. There is no Notes card on Home:
+  Home stays about the rental. Pinning keeps a note at the top of the list.
+- **Works offline.** Saving doesn't wait for the server: the screen closes
+  at once and Firestore syncs later. Only a rejected write shows an error.
+- **No index, no reminders.** The list query is one `userId ==` filter,
+  sorted on the device. Reminder dates would need push notifications, which
+  the free plan's lack of Cloud Functions rules out for now.
+- **Account data.** Account deletion (client sweep and the Function) and
+  "Download all my data" (a "My notes" sheet) include notes.
+

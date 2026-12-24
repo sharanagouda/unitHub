@@ -9,9 +9,10 @@ import { Alert, StyleSheet, View } from 'react-native';
 import { SetRecoveryScreen } from '@features/auth/SetRecoveryScreen';
 import { TenantHomeScreen } from '@features/tenant/TenantHomeScreen';
 import { AddPersonalExpenseScreen } from '@features/tenant/AddPersonalExpenseScreen';
-import { PersonalExpenseListScreen } from '@features/tenant/PersonalExpenseListScreen';
 import { RedeemCodeScreen } from '@features/tenant/RedeemCodeScreen';
 import { TenantDocumentsScreen } from '@features/tenant/TenantDocumentsScreen';
+import { EditNoteScreen } from '@features/notes/EditNoteScreen';
+import { TenantExpensesScreen } from '@features/tenant/TenantExpensesScreen';
 import { MoreScreen } from '@features/more/MoreScreen';
 import { IssueListScreen } from '@features/repairs/IssueListScreen';
 import { ReportIssueScreen } from '@features/repairs/ReportIssueScreen';
@@ -111,10 +112,16 @@ function ExpensesStackNavigator({ uid }: { uid: string }) {
   const t = useT();
   return (
     <ExpensesStack.Navigator>
-      <ExpensesStack.Screen name="ExpenseList" options={{ title: t('header.expenses') }}>
-        {props => <PersonalExpenseListScreen {...props} uid={uid} />}
+      <ExpensesStack.Screen name="ExpenseList" options={{ title: t('header.expenses'), headerShown: false }}>
+        {props => <TenantExpensesScreen {...props} uid={uid} />}
       </ExpensesStack.Screen>
       <ExpensesStack.Screen name="AddExpense" component={AddPersonalExpenseScreen} options={{ title: t('header.addExpense') }} />
+      <ExpensesStack.Screen
+        name="EditNote"
+        options={({ route }) => ({ title: route.params.noteId ? t('notes.editTitle') : t('notes.newTitle') })}
+      >
+        {props => <EditNoteScreen {...props} uid={uid} />}
+      </ExpensesStack.Screen>
     </ExpensesStack.Navigator>
   );
 }

@@ -484,6 +484,36 @@ describe('OwnerHomeScreen', () => {
         expect(allText(renderer)).not.toContain('Open issues');
       });
 
+      it('lists only the first 3 open issues, with "See all" opening Expenses → Issues', () => {
+        installFakeFirestore({
+          properties: [fakeProperty({ id: 'prop1' })],
+          tenancies: [],
+          repairs: [1, 2, 3, 4, 5].map(i =>
+            fakeRepair({ id: `r${i}`, ownerId: 'owner1', unitId: 'unit1', title: `Issue ${i}`, status: 'open' }),
+          ),
+          units: [fakeUnit({ id: 'unit1', ownerId: 'owner1', propertyId: 'prop1' })],
+        });
+        const { renderer, navigation } = renderOwnerHome();
+        const text = allText(renderer);
+        expect(text.match(/Issue \d/g)).toHaveLength(3);
+        pressByText(renderer, 'See all 5 in Issues');
+        expect(navigation.navigate).toHaveBeenCalledWith('Expenses', {
+          screen: 'ExpenseList',
+          params: { section: 'issues' },
+          pop: true,
+        });
+      });
+
+      it('has no "See all" with 3 or fewer open issues', () => {
+        installFakeFirestore({
+          properties: [fakeProperty({ id: 'prop1' })],
+          tenancies: [],
+          repairs: [fakeRepair({ id: 'r1', ownerId: 'owner1', unitId: 'unit1', title: 'Leaking tap', status: 'open' })],
+          units: [fakeUnit({ id: 'unit1', ownerId: 'owner1', propertyId: 'prop1' })],
+        });
+        expect(allText(renderOwnerHome().renderer)).not.toContain('See all');
+      });
+
       it('tapping an open issue navigates to RepairDetail', () => {
         installFakeFirestore({
           properties: [fakeProperty({ id: 'prop1' })],

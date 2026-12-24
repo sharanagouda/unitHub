@@ -65,9 +65,13 @@ type DashboardNav = {
     (screen: 'AddExpense'): void;
     (screen: 'Rent', params: { screen: 'RentList'; pop: true }): void;
     (screen: 'Expenses', params: { screen: 'AddExpense' }): void;
+    (screen: 'Expenses', params: { screen: 'ExpenseList'; params: { section: 'issues' }; pop: true }): void;
     (screen: 'Notices', params: { propertyId: string }): void;
   };
 };
+
+/** Home lists this many open issues; the rest are a "See all" away in Expenses → Issues. */
+export const HOME_ISSUES_MAX = 3;
 
 interface Props {
   navigation: DashboardNav;
@@ -121,6 +125,8 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
   const t = useT();
   const ownerId = useMemo(() => asUserId(uid), [uid]);
   const openRentList = () => navigation.navigate('Rent', { screen: 'RentList', pop: true });
+  const openIssuesList = () =>
+    navigation.navigate('Expenses', { screen: 'ExpenseList', params: { section: 'issues' }, pop: true });
 
   const {
     data: properties,
@@ -438,7 +444,7 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
             <ThemedText variant="subtitle" style={{ marginTop: theme.spacing.lg, marginBottom: theme.spacing.sm }}>
               {t('ownerHome.openIssues')}
             </ThemedText>
-            {openRepairs.map(r => {
+            {openRepairs.slice(0, HOME_ISSUES_MAX).map(r => {
               const label = unitLabel(r.unitId);
               return (
                 <ListRow
@@ -453,6 +459,13 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
                 />
               );
             })}
+            {openRepairs.length > HOME_ISSUES_MAX ? (
+              <Pressable onPress={openIssuesList} hitSlop={8} style={{ marginTop: theme.spacing.sm }}>
+                <ThemedText variant="label" style={{ color: theme.colors.primary }}>
+                  {t('ownerHome.seeAllIssues', { n: openRepairs.length })}
+                </ThemedText>
+              </Pressable>
+            ) : null}
           </>
         ) : null}
 

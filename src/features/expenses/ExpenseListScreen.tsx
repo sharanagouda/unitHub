@@ -1,7 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import PagerView from 'react-native-pager-view';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { asUserId } from '@domain/ids';
 import {
@@ -18,6 +17,7 @@ import { formatMoney, sum } from '@domain/money';
 import { EXPENSE_CATEGORIES, type ExpenseCategory, type ExpenseDoc } from '@data/schemas/expense';
 import { expensesByOwner, repairsByOwner, unitsByOwner } from '@data/refs';
 import { RepairsListView } from '@features/repairs/RepairsListView';
+import { SwipeTabBar } from '@ui/components/SwipeTabBar';
 import { useSwipeTabs } from '@ui/hooks/useSwipeTabs';
 import { unitLabel } from '@ui/unitLabel';
 import { useCollection } from '@data/hooks/useCollection';
@@ -88,10 +88,9 @@ function Chip({ label, selected, onPress }: { label: string; selected: boolean; 
  * convention OwnerHomeScreen uses to narrow rentPeriodsByOwner down to
  * "this month" — see expensesByOwner's doc comment.
  */
-export function ExpenseListScreen({ navigation, uid }: Props) {
+export function ExpenseListScreen({ navigation, route, uid }: Props) {
   const theme = useTheme();
   const t = useT();
-  const insets = useSafeAreaInsets();
   const ownerId = useMemo(() => asUserId(uid), [uid]);
 
   const query = useMemo(() => expensesByOwner(ownerId), [ownerId]);
@@ -99,39 +98,18 @@ export function ExpenseListScreen({ navigation, uid }: Props) {
   // Issues live here too (Expenses | Issues tabs, swipeable), so fixed ones
   // and what they cost stay findable after they leave Home's open list.
   // No stack header: the tab bar is the top of the screen.
-  const { activeTab, switchTab, pagerProps, pagerRef } = useSwipeTabs(SECTIONS, 'expenses');
+  const { activeTab, switchTab, pagerProps, pagerRef } = useSwipeTabs(SECTIONS, route.params?.section ?? 'expenses');
+  // Each navigation brings new params, so Home's "See all" works again after swiping back.
+  const params = route.params;
+  useEffect(() => {
+    if (params?.section) switchTab(params.section);
+  }, [params, switchTab]);
   const { data: repairs } = useCollection(useMemo(() => repairsByOwner(ownerId), [ownerId]));
   const { data: units } = useCollection(useMemo(() => unitsByOwner(ownerId), [ownerId]));
   const unitName = new Map(units.map(u => [u.id as string, unitLabel(u)]));
 
   const tabBar = (
-    <View
-      accessibilityRole="tablist"
-      style={[
-        styles.tabBar,
-        { paddingTop: insets.top, backgroundColor: theme.colors.surface, borderBottomColor: theme.colors.border },
-      ]}
-    >
-      {SECTIONS.map(s => {
-        const active = s === activeTab;
-        return (
-          <Pressable
-            key={s}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: active }}
-            onPress={() => switchTab(s)}
-            style={[styles.tab, active && { borderBottomColor: theme.colors.primary }]}
-          >
-            <ThemedText
-              variant="subtitle"
-              style={{ color: active ? theme.colors.primary : theme.colors.textMuted }}
-            >
-              {t(SECTION_LABEL[s])}
-            </ThemedText>
-          </Pressable>
-        );
-      })}
-    </View>
+    <SwipeTabBar tabs={SECTIONS} active={activeTab} label={sec => t(SECTION_LABEL[sec])} onSelect={switchTab} />
   );
 
   const issuesPage = (
@@ -272,8 +250,6 @@ function splitSubtitle(e: ExpenseDoc, t: Translate): string | undefined {
 
 const styles = StyleSheet.create({
   page: { flex: 1 },
-  tabBar: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth },
-  tab: { flex: 1, alignItems: 'center', paddingVertical: 12, borderBottomWidth: 2, borderBottomColor: 'transparent' },
   statRow: { flexDirection: 'row' },
   // flexGrow: 0 is load-bearing: a horizontal ScrollView with no bounded
   // height otherwise stretches to fill the remaining flex space of its

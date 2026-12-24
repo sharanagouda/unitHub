@@ -72,7 +72,7 @@ export async function selfDeleteAccount(password?: string): Promise<void> {
   }
   const personal = await getDocs(query(collection(db, 'personalExpenses'), where('tenantUserId', '==', uid)));
   refs.push(...personal.docs.map(d => d.ref));
-  for (const name of ['myRentPayments', 'myRentals']) {
+  for (const name of ['myRentPayments', 'myRentals', 'notes']) {
     const snap = await getDocs(query(collection(db, name), where('userId', '==', uid)));
     refs.push(...snap.docs.map(d => d.ref));
   }

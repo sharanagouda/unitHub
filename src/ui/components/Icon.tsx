@@ -28,7 +28,8 @@ export type IconName =
   | 'checkBox'
   | 'checkBoxBlank'
   | 'findHome'
-  | 'info';
+  | 'info'
+  | 'delete';
 
 const GLYPH: Record<IconName, Parameters<typeof MaterialIcons>[0]['name']> = {
   home: 'home',
@@ -51,6 +52,7 @@ const GLYPH: Record<IconName, Parameters<typeof MaterialIcons>[0]['name']> = {
   checkBox: 'check-box',
   checkBoxBlank: 'check-box-outline-blank',
   info: 'info-outline',
+  delete: 'delete-outline',
 };
 
 interface Props {
