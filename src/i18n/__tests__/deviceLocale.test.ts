@@ -1,5 +1,5 @@
 import { createMMKV } from 'react-native-mmkv';
-import { currencyForLanguage, CURRENCY_KEY, LANGUAGE_KEY } from '../index';
+import { currencyForLanguage, CURRENCY_CHOSEN_KEY, CURRENCY_KEY, LANGUAGE_KEY } from '../index';
 import { applyDeviceDefaults, currencyForLocale, languageForLocale } from '../deviceLocale';
 
 describe('languageForLocale', () => {
@@ -33,20 +33,24 @@ describe('currencyForLocale', () => {
 
 describe('applyDeviceDefaults', () => {
   const storage = createMMKV();
-  afterEach(() => {
-    storage.remove(LANGUAGE_KEY);
-    storage.remove(CURRENCY_KEY);
+  afterEach(() => [LANGUAGE_KEY, CURRENCY_KEY, CURRENCY_CHOSEN_KEY].forEach(k => storage.remove(k)));
+
+  it("fills the language from the phone, and leaves the currency at ₹ whatever the region", () => {
+    applyDeviceDefaults('en-GB');
+    expect(storage.getString(LANGUAGE_KEY)).toBe('en');
+    expect(storage.getString(CURRENCY_KEY)).toBeUndefined(); // unset reads as ₹
   });
 
-  it('fills unset settings from the phone', () => {
-    applyDeviceDefaults('ta-IN');
-    expect(storage.getString(LANGUAGE_KEY)).toBe('ta');
-    expect(storage.getString(CURRENCY_KEY)).toBe('INR');
+  it('puts back ₹ where an older build took £ or $ from the region', () => {
+    storage.set(CURRENCY_KEY, 'GBP');
+    applyDeviceDefaults('en-GB');
+    expect(storage.getString(CURRENCY_KEY)).toBeUndefined();
   });
 
   it('never overrides a choice the person made', () => {
     storage.set(LANGUAGE_KEY, 'en');
     storage.set(CURRENCY_KEY, 'USD');
+    storage.set(CURRENCY_CHOSEN_KEY, true);
     applyDeviceDefaults('ja-JP');
     expect(storage.getString(LANGUAGE_KEY)).toBe('en');
     expect(storage.getString(CURRENCY_KEY)).toBe('USD');

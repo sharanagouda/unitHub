@@ -1,12 +1,14 @@
 import { I18nManager, NativeModules } from 'react-native';
 import { createMMKV } from 'react-native-mmkv';
 import { CURRENCIES, type CurrencyCode } from '@domain/money';
-import { CURRENCY_KEY, LANGUAGE_KEY, LANGUAGES, type LanguageCode } from './index';
+import { CURRENCY_CHOSEN_KEY, CURRENCY_KEY, LANGUAGE_KEY, LANGUAGES, type LanguageCode } from './index';
 
 /**
  * First-launch defaults from the phone's own settings (DECISIONS #26/#27):
- * a phone set to Hindi opens in Hindi, one in Germany shows €. Only fills
- * a setting the person hasn't chosen yet — never overrides a choice.
+ * a phone set to Hindi opens in Hindi. Only fills a setting the person
+ * hasn't chosen yet — never overrides a choice. The currency is not taken
+ * from the phone: the launch is for India, so it stays ₹ until the person
+ * picks another (a phone set to "English (UK)" in India showed £).
  */
 
 const EURO = [
@@ -35,7 +37,8 @@ export function languageForLocale(tag: string): LanguageCode | undefined {
   return LANGUAGES.find(l => l.code === language)?.code;
 }
 
-/** The currency for a device locale's region, or undefined if it isn't one we offer. */
+/** The currency for a device locale's region, or undefined if it isn't one we offer. Unused while the
+ *  launch is India-first (₹ for everyone); kept for when the region should pick the currency again. */
 export function currencyForLocale(tag: string): CurrencyCode | undefined {
   const { region } = parts(tag);
   const code = region ? REGION_CURRENCY[region] : undefined;
@@ -64,8 +67,9 @@ export function applyDeviceDefaults(tag: string | undefined = deviceLocale()): v
     const language = languageForLocale(tag);
     if (language) storage.set(LANGUAGE_KEY, language);
   }
-  if (storage.getString(CURRENCY_KEY) === undefined) {
-    const currency = currencyForLocale(tag);
-    if (currency) storage.set(CURRENCY_KEY, currency);
+  // Builds before 1.0.2 set the currency from the region. Drop one the
+  // person never picked themselves, so it goes back to ₹.
+  if (storage.getBoolean(CURRENCY_CHOSEN_KEY) !== true && storage.getString(CURRENCY_KEY) !== undefined) {
+    storage.remove(CURRENCY_KEY);
   }
 }

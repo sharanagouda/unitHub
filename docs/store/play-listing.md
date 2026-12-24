@@ -16,7 +16,7 @@ YOUR LANGUAGE, YOUR CURRENCY
   Bengali, Gujarati, Punjabi, Odia, Urdu, Spanish, French, Portuguese, German,
   Russian, Indonesian, Chinese, Japanese and Arabic
 • 27 currencies, including ₹, $, €, £, AED and more. The app starts in your
-  phone's language and currency, and you can change both anytime
+  phone's language with ₹, and you can change both anytime
 
 PROPERTIES AND UNITS
 • Add buildings, floors and units, and see vacant and occupied units at a glance

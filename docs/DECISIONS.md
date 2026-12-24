@@ -629,9 +629,10 @@ Tenant linking used to need two callables, `createLinkCode` and
   every launch. `NavigationContainer` gets `direction` explicitly (React
   Navigation defaults it to `ltr`), so native headers flip too. Layouts are
   flexbox, so they mirror on their own; the back arrow icon is mirrored.
-- **First launch:** the phone's language and region pick the app language
-  and currency (`src/i18n/deviceLocale.ts`) until the user chooses. The
-  Welcome screen shows the language picker before sign-up.
+- **First launch:** the phone's language picks the app language
+  (`src/i18n/deviceLocale.ts`) until the user chooses. The currency is ₹
+  for everyone (see 27). The Welcome screen shows the language picker
+  before sign-up.
 - **Review:** the translations were written without a native speaker.
   An ⓘ next to Language (non-English only) says so and opens a pre-filled
   email to support for corrections; fix them in the language's JSON.
@@ -641,6 +642,11 @@ Tenant linking used to need two callables, `createLinkCode` and
 - **Choice:** More → Currency (MMKV `unithub.currency`), default INR. It
   sets the symbol, digit grouping (lakh for INR/NPR/BDT, thousands
   otherwise) and decimals everywhere: screens, reminders, receipts, exports.
+- **₹ by default, not from the phone (1.0.2):** the launch is for India
+  first, and a phone set to "English (UK)" in India opened in £. So the
+  region no longer picks the currency (`currencyForLocale` is kept for a
+  later global launch), and a currency an older build took from the region
+  is reset to ₹ unless the person picked it.
 - **Follows an Indian language:** picking Hindi, Kannada, Tamil or another
   Indian language switches to ₹ (`currencyForLanguage`), until the person
   picks a currency themselves (`unithub.currencyChosen`); then a language

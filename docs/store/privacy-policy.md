@@ -30,7 +30,7 @@ choose to add a tenant document.
 | Notices you send to the tenants of a property (a short message, up to 300 characters) | So your tenants see news about their home, such as a water cut or a planned visit |
 | "Rent I pay" records: your landlord's name, phone, PAN and address, and your payments | To track rent you pay and create receipts |
 | If you use the app as a tenant: your own spending entries and monthly budget | To track your spending. Your landlord can never see these |
-| App settings such as theme, language, currency, rent collection mode and reminders on/off (kept on your phone; the first language and currency are picked from your phone's settings) | To remember your preferences |
+| App settings such as theme, language, currency, rent collection mode and reminders on/off (kept on your phone; the first language is picked from your phone's settings) | To remember your preferences |
 
 If you add a tenant's details, you are responsible for having their permission
 to do so.
