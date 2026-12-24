@@ -11,7 +11,7 @@ interface Props {
   initialIndex: number;
   visible: boolean;
   onClose: () => void;
-  /** Optional buttons under the image (e.g. Share / Delete); Close sits to their right. */
+  /** Optional buttons under the image (e.g. Share / Delete), full width; Close sits on its own line below. */
   actions?: ReactNode;
   /** Header text instead of "1 / N". */
   title?: string;
@@ -89,14 +89,16 @@ export function ZoomableImageViewer({ uris, initialIndex, visible, onClose, acti
             </Pressable>
           </View>
         ) : null}
-        {/* Close sits beside the actions at the bottom, within thumb reach. */}
+        {/* Close sits under the actions at the bottom, within thumb reach. Stacked, not side by side:
+            three buttons in one row left each too narrow, and "Download / Share" broke mid-word. */}
         <View
-          style={[
-            styles.bottomRow,
-            { gap: theme.spacing.sm, paddingHorizontal: theme.spacing.lg, paddingBottom: insets.bottom + theme.spacing.sm },
-          ]}
+          style={{
+            gap: theme.spacing.sm,
+            paddingHorizontal: theme.spacing.lg,
+            paddingBottom: insets.bottom + theme.spacing.sm,
+          }}
         >
-          {actions ? <View style={styles.actions}>{actions}</View> : null}
+          {actions}
           <Pressable
             onPress={onClose}
             hitSlop={8}
@@ -120,7 +122,5 @@ const styles = StyleSheet.create({
   overlay: { flex: 1 },
   content: { flex: 1 },
   footer: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
-  bottomRow: { flexDirection: 'row', alignItems: 'stretch' },
-  actions: { flex: 2 },
-  close: { flex: 1, borderWidth: 1, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingVertical: 12 },
+  close: { borderWidth: 1, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingVertical: 12 },
 });
