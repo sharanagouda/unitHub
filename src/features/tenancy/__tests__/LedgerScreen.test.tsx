@@ -391,6 +391,14 @@ describe('LedgerScreen', () => {
     expect(allText(renderer)).toContain('Rahul');
   });
 
+  it('fills in months the owner hasn’t opened yet for the tenant, so their pending matches the owner’s Home (DECISIONS #30)', () => {
+    fakeAuth.currentUser = { uid: 'tenant1' };
+    installFakeFirestore({ tenancies: [fakeTenancy({ tenantUserId: 'tenant1' })], rentPeriods: [], rentPayments: [] });
+    const text = allText(renderLedger('t1'));
+    expect(text).not.toContain('No rent due yet');
+    expect(text).toContain('March 2026');
+  });
+
   describe('info card', () => {
     it("shows the tenant's phone, move-in date and deposit paid", () => {
       installFakeFirestore({

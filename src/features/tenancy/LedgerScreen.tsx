@@ -13,6 +13,7 @@ import { withoutLineItem } from '@domain/rent/splitBill';
 import { splitByCurrent } from '@domain/rent/charges';
 import { buildLedgerSheets } from '@domain/export/ledgerSheets';
 import { formatRentReceiptHtml } from '@domain/export/invoice';
+import { financialYearLabel, financialYearsWithRent, formatYearlyStatementHtml } from '@domain/export/yearlyStatement';
 import type { Payment, PeriodLedgerRow, RentPeriodStatus } from '@domain/types';
 import {
   meterDocRef,
@@ -26,6 +27,7 @@ import {
   type LedgerViewer,
 } from '@data/refs';
 import { ensureRentPeriods } from '@data/ensureRentPeriods';
+import { withGeneratedPeriods } from '@domain/rent/reminders';
 import { useCollection } from '@data/hooks/useCollection';
 import { useDoc } from '@data/hooks/useDoc';
 import { reportError } from '@lib/crashReporting';
@@ -248,13 +250,24 @@ export function LedgerView({
   // collected" setting (More) — copied onto the tenancy so the tenant sees
   // the same; the owner's own doc covers tenancies that predate the copy.
   const rentCollection = tenancy.rentCollection ?? ownerUser?.rentCollection ?? DEFAULT_RENT_COLLECTION;
-  const ledger = computeLedger(collectiblePeriods(periods, today, rentCollection, tenancy.status === 'ended'), payments);
+  // Months are only written when the owner opens this screen (ensureRentPeriods
+  // above), so a tenant would see fewer months than are due. For the tenant,
+  // months not written yet are filled in here, as their Home and "Pay by UPI"
+  // do, so both show the same pending total as the owner's Home.
+  const shownPeriods = viewerRole === 'tenant' ? withGeneratedPeriods(tenancy, periods, today) : periods;
+  const ledger = computeLedger(
+    collectiblePeriods(shownPeriods, today, rentCollection, tenancy.status === 'ended'),
+    payments,
+  );
 
   const currentCharges = splitByCurrent(tenancy.charges ?? [], toPeriodKey(today)).current;
   const onTimeLine = onTimeText(t, onTimeRecord(dueMonthsFromLedger(ledger.rows, payments), today));
 
   const tenantName = tenancy.tenantName;
-  const ownerPhone = ownerUser?.phone;
+  // The tenant can't read the owner's user doc; the tenancy's copy fills in (DECISIONS #30).
+  const ownerPhone = ownerUser?.phone ?? (tenancy.ownerPhone || undefined);
+  const ownerName = ownerUser?.name ?? (tenancy.ownerName || undefined);
+  const ownerPan = ownerUser?.pan || tenancy.ownerPan || undefined;
 
   // Excel, not CSV: opens straight in Excel / Sheets with bold headers,
   // number columns and a separate Payments sheet.
@@ -277,8 +290,8 @@ export function LedgerView({
       receiptNo,
       generatedOn: todayIST(),
       ...(unit?.label !== undefined ? { unitLabel: unit.label } : {}),
-      ...(ownerUser?.name !== undefined ? { ownerName: ownerUser.name } : {}),
-      ...(ownerUser?.pan ? { ownerPan: ownerUser.pan } : {}),
+      ...(ownerName !== undefined ? { ownerName } : {}),
+      ...(ownerPan ? { ownerPan } : {}),
       ...(property ? { propertyAddress: `${property.addressLine}, ${property.city}` } : {}),
     });
     try {
@@ -290,6 +303,45 @@ export function LedgerView({
       reportError(err, 'rent receipt pdf');
       Alert.alert(t('ledger.receiptError'), t('common.tryAgain'));
     }
+  }
+
+  // Rent for one April–March year on one page, with the landlord's PAN —
+  // what an employer asks for to allow HRA (DECISIONS #30). Android shows at
+  // most three Alert buttons, so the two latest years plus Cancel.
+  async function shareYearlyStatement(startYear: number) {
+    const html = formatYearlyStatementHtml(ledger.rows, payments, startYear, {
+      tenantName,
+      generatedOn: todayIST(),
+      ...(unit?.label !== undefined ? { unitLabel: unit.label } : {}),
+      ...(ownerName !== undefined ? { ownerName } : {}),
+      ...(ownerPan ? { ownerPan } : {}),
+      ...(property ? { propertyAddress: `${property.addressLine}, ${property.city}` } : {}),
+    });
+    try {
+      const fileName = `rent-statement-${financialYearLabel(startYear).replace(/\s+/g, '-')}`;
+      const { filePath } = await generatePDF({ html, fileName, base64: false });
+      await RNShare.open({ url: `file://${filePath}`, type: 'application/pdf', failOnCancel: false });
+    } catch (err) {
+      reportError(err, 'yearly statement pdf');
+      Alert.alert(t('ledger.receiptError'), t('common.tryAgain'));
+    }
+  }
+
+  function handleYearlyStatement() {
+    const years = financialYearsWithRent(ledger.rows);
+    const [latest] = years;
+    if (latest === undefined) {
+      Alert.alert(t('yearly.noneTitle'), t('yearly.noneBody'));
+      return;
+    }
+    if (years.length === 1) {
+      shareYearlyStatement(latest).catch(() => {});
+      return;
+    }
+    Alert.alert(t('yearly.pickTitle'), t('yearly.pickBody'), [
+      ...years.slice(0, 2).map(y => ({ text: financialYearLabel(y), onPress: () => shareYearlyStatement(y).catch(() => {}) })),
+      { text: t('common.cancel'), style: 'cancel' as const },
+    ]);
   }
 
   /** Owner-only: take a charge (e.g. a share of a split bill) off a month,
@@ -408,17 +460,17 @@ export function LedgerView({
               tenancy has ended) their landlord's contact details and the
               property address. The owner never needs this shown back to
               themselves. */}
-          {viewerRole === 'tenant' && (ownerUser || property) ? (
+          {viewerRole === 'tenant' && (ownerName || ownerPhone || property) ? (
             <>
               <ThemedText variant="label" style={{ marginTop: theme.spacing.md, marginBottom: theme.spacing.xs }}>
                 {tenancy.status === 'ended' ? t('tenantHome.previousOwner') : t('tenantHome.owner')}
               </ThemedText>
-              {ownerUser?.name !== undefined ? <InfoRow label={t('ledger.name')} value={ownerUser.name} /> : null}
+              {ownerName !== undefined ? <InfoRow label={t('ledger.name')} value={ownerName} /> : null}
               {ownerPhone !== undefined ? (
                 <InfoRow
                   label={t('ledger.phone')}
                   value={formatIndianPhone(ownerPhone)}
-                  onPress={() => promptCallOrShare(ownerPhone, ownerUser?.name)}
+                  onPress={() => promptCallOrShare(ownerPhone, ownerName)}
                 />
               ) : null}
               {property ? <InfoRow label={t('ledger.address')} value={`${property.addressLine}, ${property.city}`} /> : null}
@@ -450,6 +502,9 @@ export function LedgerView({
                 <ThemedButton title={t('ledger.recordPayment')} onPress={onRecordPayment} />
               </View>
             ) : null}
+          </View>
+          <View style={{ marginTop: theme.spacing.sm }}>
+            <ThemedButton title={t('yearly.button')} onPress={handleYearlyStatement} variant="secondary" />
           </View>
           {viewerRole === 'owner' && tenancy.status === 'active' ? (
             <View style={[styles.actionsRow, { marginTop: theme.spacing.sm, gap: theme.spacing.sm }]}>

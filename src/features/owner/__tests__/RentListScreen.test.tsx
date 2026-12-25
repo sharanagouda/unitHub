@@ -397,4 +397,26 @@ describe('RentListScreen', () => {
       expect(textOf(renderer)).not.toContain('Collecting');
     });
   });
+
+  describe('Remind (DECISIONS #30)', () => {
+    it('shows Remind on a tenant whose rent is overdue, opening WhatsApp / SMS with the reminder', () => {
+      const alert = jest.spyOn(require('react-native').Alert, 'alert').mockImplementation(() => {});
+      installFakeFirestore({
+        tenancies: [
+          fakeTenancy({ id: 't1', tenantName: 'Rahul', tenantPhone: '+919876543210', moveInDate: '2025-01-01', dueDay: 1 }),
+        ],
+        rentPeriods: [],
+      });
+      const { renderer } = renderRentList();
+      const remind = renderer.root.find(n => n.props.accessibilityLabel === 'Remind Rahul' && typeof n.props.onPress === 'function');
+      act(() => remind.props.onPress());
+      expect(alert).toHaveBeenCalledWith('Remind Rahul', expect.any(String), expect.any(Array));
+    });
+
+    it('has no Remind when everything is paid', () => {
+      installFakeFirestore({ tenancies: [fakeTenancy({ id: 't1', tenantName: 'Rahul', status: 'ended' })], rentPeriods: [] });
+      const { renderer } = renderRentList();
+      expect(renderer.root.findAll(n => n.props.accessibilityLabel === 'Remind Rahul')).toHaveLength(0);
+    });
+  });
 });

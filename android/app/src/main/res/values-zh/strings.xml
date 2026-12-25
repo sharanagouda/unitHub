@@ -1,0 +1,4 @@
+<resources>
+    <string name="widget_open_app">打开 UnitHub 查看本月租金</string>
+    <string name="widget_description">本月租金一目了然</string>
+</resources>

@@ -4,6 +4,7 @@ import { onSnapshot } from '@react-native-firebase/firestore';
 import { addMonthsToKey, firstOfMonth, todayIST, toPeriodKey } from '@domain/dates';
 import { collectingPeriodKey } from '@domain/rent/collection';
 import { Badge } from '@ui/components/Badge';
+import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
 import { installFakeFirestore } from '../../testUtils/fakeFirestore';
 import { fakeFloor, fakePayment, fakeRentPeriod, fakeRepair, fakeTenancy, fakeUnit, fakeUser } from '../../testUtils/fixtures';
@@ -211,6 +212,13 @@ describe('TenantHomeScreen', () => {
       expect(text).toContain('Suresh Kumar · +919000000001');
     });
 
+    it("shows the owner's name and phone from the tenancy's copy — tenants can't read the owner's profile (DECISIONS #30)", () => {
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ id: 't1', ownerId: 'owner1', ownerName: 'Suresh Kumar', ownerPhone: '+919000000001' })],
+      });
+      expect(allText(renderTenantHome().renderer)).toContain('Suresh Kumar · +919000000001');
+    });
+
     it('labels it "Previous owner" once the tenancy has ended', () => {
       installFakeFirestore({
         tenancies: [fakeTenancy({ id: 't1', ownerId: 'owner1', status: 'ended' })],
@@ -349,6 +357,45 @@ describe('TenantHomeScreen', () => {
       expect(allText(renderer)).toContain('₹18,000 pending');
       // Collected after the month (the default): October's rent falls due in November.
       expect(allText(renderer)).toContain('Next due 5 Nov 2026');
+    });
+
+    it('offers "Pay by UPI" when the owner added a UPI ID, opening a upi:// link for what is owed (DECISIONS #30)', () => {
+      const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+      installFakeFirestore({
+        tenancies: [
+          fakeTenancy({ id: 't1', tenantUserId: 'tenant1', tenantName: 'Rahul', ownerName: 'Suresh', ownerUpiId: 'suresh@ybl' }),
+        ],
+        rentPeriods: [
+          fakeRentPeriod({ id: 'p1', tenancyId: 't1', tenantUserId: 'tenant1', key: THIS_MONTH, expectedPaise: 1_800_000 }),
+        ],
+      });
+      const { renderer } = renderTenantHome();
+      // Every month fallen due since move-in, not just this one: none has a payment here.
+      const pay = renderer.root.findAllByType(ThemedButton).find(b => /^Pay ₹[\d,]+ by UPI$/.test(b.props.title));
+      expect(pay).toBeDefined();
+      const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+      act(() => pay!.props.onPress());
+      // First a confirmation naming who gets paid, then the UPI app.
+      const [title, message, buttons] = alert.mock.calls.at(-1)!;
+      expect(title).toBe(`Pay ${pay!.props.title.replace(/^Pay | by UPI$/g, '')}?`);
+      expect(message).toMatch(/^Owner: Suresh\nUPI ID: suresh@ybl\nFor: Rent \w+ \d{4}$/);
+      expect(openURL).not.toHaveBeenCalled();
+      act(() => buttons!.find(b => b.text === 'Open UPI app')!.onPress!());
+      const amount = (pay!.props.title as string).replace(/[^\d]/g, '');
+      expect(openURL).toHaveBeenCalledWith(
+        expect.stringMatching(new RegExp(`^upi://pay\\?pa=suresh%40ybl&pn=Suresh&am=${amount}\\.00&cu=INR&tn=Rent%20`)),
+      );
+      expect(Number(amount)).toBeGreaterThanOrEqual(18000);
+    });
+
+    it('has no "Pay by UPI" without a UPI ID', () => {
+      installFakeFirestore({
+        tenancies: [fakeTenancy({ id: 't1', tenantUserId: 'tenant1', tenantName: 'Rahul' })],
+        rentPeriods: [
+          fakeRentPeriod({ id: 'p1', tenancyId: 't1', tenantUserId: 'tenant1', key: THIS_MONTH, expectedPaise: 1_800_000 }),
+        ],
+      });
+      expect(allText(renderTenantHome().renderer)).not.toContain('by UPI');
     });
 
     it('shows a "Paid ✓" badge, no pending amount, and no next-due line once fully paid', () => {

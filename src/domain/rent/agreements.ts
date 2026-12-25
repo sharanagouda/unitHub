@@ -1,4 +1,4 @@
-import { daysBetween, type CalendarDate } from '../dates';
+import { addMonths, daysBetween, type CalendarDate } from '../dates';
 
 export interface AgreementDue {
   tenancyId: string;
@@ -40,4 +40,45 @@ export function agreementDueLabel(daysLeft: number): string {
   if (daysLeft > 0) return `ends in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`;
   const ago = -daysLeft;
   return `ended ${ago} day${ago === 1 ? '' : 's'} ago`;
+}
+
+/** Rent is usually raised once a year (often 5–10%): suggest a review this
+ *  long after the last change, a month before the year is up. */
+export const RENT_REVIEW_AFTER_MONTHS = 11;
+
+export interface RentReviewDue {
+  tenancyId: string;
+  tenantName: string;
+  /** When the current rent started. */
+  since: CalendarDate;
+}
+
+/**
+ * Current tenancies whose rent hasn't changed in RENT_REVIEW_AFTER_MONTHS,
+ * longest-unchanged first (DECISIONS #30). Skips ones already listed as
+ * agreements to renew (renewing is when rent is agreed anyway) and ones the
+ * owner snoozed until after `today`.
+ */
+export function rentReviewsDue(
+  tenancies: ReadonlyArray<{
+    id: string;
+    tenantName: string;
+    status: string;
+    rentRevisions: ReadonlyArray<{ effectiveFrom: CalendarDate }>;
+    agreementEndDate?: CalendarDate | null | undefined;
+  }>,
+  today: CalendarDate,
+  snoozedUntil: Readonly<Record<string, string>> = {},
+): RentReviewDue[] {
+  const renewing = new Set(agreementsEndingSoon(tenancies, today).map(a => a.tenancyId));
+  return tenancies
+    .filter(t => t.status === 'active' && !renewing.has(t.id) && !((snoozedUntil[t.id] ?? '') > today))
+    .flatMap(t => {
+      const since = t.rentRevisions.reduce<CalendarDate | undefined>(
+        (latest, r) => (!latest || r.effectiveFrom > latest ? r.effectiveFrom : latest),
+        undefined,
+      );
+      return since && addMonths(since, RENT_REVIEW_AFTER_MONTHS) <= today ? [{ tenancyId: t.id, tenantName: t.tenantName, since }] : [];
+    })
+    .sort((a, b) => (a.since < b.since ? -1 : a.since > b.since ? 1 : 0));
 }

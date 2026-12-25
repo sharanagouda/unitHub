@@ -18,6 +18,7 @@
 | Personal info → Phone number | Yes | No | Optional | App functionality |
 | Personal info → Address | Yes | No | Required (property address) | App functionality |
 | Personal info → Other info (PAN) | Yes | No | Optional | App functionality |
+| Financial info → User payment info (an owner's UPI ID, so tenants can pay them) | Yes | No | Optional | App functionality |
 | Financial info → Other financial info (rent, payments, charges, expenses, electricity readings; a tenant's own spending and budget) | Yes | No | Required | App functionality |
 | Photos and videos → Photos (tenant document photos the owner takes or picks) | Yes | No | Optional | App functionality |
 | Messages → Other in-app messages (notices an owner sends to their tenants) | Yes | No | Optional | App functionality |
@@ -43,9 +44,14 @@ Crash logs and diagnostics come from Firebase Crashlytics: stack traces, device
 model, OS version and a random account id. No name, email, phone or PAN.
 
 Not "shared": a linked tenant seeing their own rent records, documents and
-notices, and anything the user sends from the share sheet or WhatsApp/SMS, are
+notices, or their owner's name, phone, PAN and UPI ID, and anything the user sends from the share sheet or WhatsApp/SMS, are
 user-initiated transfers between the app's own users, which Play doesn't count
 as sharing.
+
+"Pay by UPI" opens the tenant's own UPI app with the owner's UPI ID and the
+amount filled in. UnitHub doesn't process the payment or learn its result, so
+no payment data goes anywhere. Note reminders are scheduled on the phone
+(Android alarms); nothing is sent to a server.
 
 Find a home: a listing's contact name, phone and (only if the owner opts in)
 address are seen by other UnitHub users. This is the owner publishing their own

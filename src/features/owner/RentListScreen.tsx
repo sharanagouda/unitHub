@@ -4,6 +4,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { asTenancyId, asUserId } from '@domain/ids';
 import { formatCalendarDate, periodKeyLabel, todayIST, type CalendarDate } from '@domain/dates';
 import { collectingPeriodKey } from '@domain/rent/collection';
+import { rentDueSoon, rentReminderText } from '@domain/rent/reminders';
 import { tenancyRentBucket, tenancyRentRow } from '@domain/rent/status';
 import {
   floorsByOwner,
@@ -12,8 +13,12 @@ import {
   rentPeriodsByOwner,
   tenanciesByOwner,
   unitsByOwner,
+  userDocRef,
 } from '@data/refs';
 import { useCollection } from '@data/hooks/useCollection';
+import { useDoc } from '@data/hooks/useDoc';
+import { promptSendMessage } from '@lib/phoneActions';
+import { useRemindersEnabled } from '@lib/reminders';
 import { useRentCollection } from '@data/hooks/useRentCollection';
 import { CenteredMessage } from '@navigation/CenteredMessage';
 import type { OwnerRentStackParamList } from '@navigation/types';
@@ -90,6 +95,8 @@ export function RentListScreen({ navigation, uid }: Props) {
   const { data: floors } = useCollection(useMemo(() => floorsByOwner(ownerId), [ownerId]));
   const { data: properties } = useCollection(useMemo(() => propertiesByOwner(ownerId), [ownerId]));
   const rentCollection = useRentCollection(uid);
+  const { data: ownerUser } = useDoc(useMemo(() => userDocRef(ownerId), [ownerId]));
+  const [remindersOn] = useRemindersEnabled();
 
   if (loading && tenancies.length === 0) {
     return <CenteredMessage text={t('tenantHome.loading')} />;
@@ -137,6 +144,28 @@ export function RentListScreen({ navigation, uid }: Props) {
       (s): s is string => s !== undefined,
     );
     return parts.length > 0 ? parts.join(' · ') : undefined;
+  }
+
+  // "Remind" on each tenant whose rent is overdue or due today — the same
+  // WhatsApp/SMS message as Home's "Due soon" card. Off with the reminders
+  // setting, like that card.
+  const dues = new Map(
+    (remindersOn ? rentDueSoon(tenancies, periods, payments, todayIST(), rentCollection, 0) : []).map(d => [
+      d.tenancyId as string,
+      d,
+    ]),
+  );
+  function remindFor(tenancyId: string): (() => void) | undefined {
+    const due = dues.get(tenancyId);
+    const tenancy = tenancies.find(tn => tn.id === tenancyId);
+    if (!due || !tenancy) return undefined;
+    const ownerName = ownerUser?.name;
+    return () =>
+      promptSendMessage(
+        tenancy.tenantPhone,
+        rentReminderText({ tenantName: tenancy.tenantName, due, ...(ownerName ? { ownerName } : {}) }),
+        t('rentDue.remindName', { name: tenancy.tenantName }),
+      );
   }
 
   const emptyTitle =
@@ -195,6 +224,7 @@ export function RentListScreen({ navigation, uid }: Props) {
         subtitleExtra={lastPaidLabel}
         locationLabel={locationLabel}
         statusRow={id => tenancyRentRow(asTenancyId(id), thisMonthKey, periods, payments)}
+        onRemind={remindFor}
       />
     </Screen>
   );

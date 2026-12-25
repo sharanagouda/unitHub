@@ -5,6 +5,8 @@ import { getDocs, updateDoc } from '@react-native-firebase/firestore';
 import { asUserId } from '@domain/ids';
 import { newBatch, tenanciesByOwner, userDocRef } from '@data/refs';
 import { isValidPan, sanitizePan } from '@domain/pan';
+import { isValidUpiId, sanitizeUpiId } from '@domain/upi';
+import { ownerProfileOf, syncOwnerProfile } from '@data/ownerProfile';
 import { DEFAULT_RENT_COLLECTION, type RentCollection } from '@domain/rent/collection';
 import { SegmentedControl } from '@ui/components/SegmentedControl';
 import { useDoc } from '@data/hooks/useDoc';
@@ -16,6 +18,7 @@ import { useRemindersEnabled } from '@lib/reminders';
 import { selfDeleteAccount } from '@lib/selfDeleteAccount';
 import { exportAllMyData } from '@lib/dataExport';
 import { reportError } from '@lib/crashReporting';
+import { clearRentWidget } from '@lib/rentWidget';
 import { useTheme } from '@ui/ThemeProvider';
 import { EditableField } from '@ui/components/EditableField';
 import { KeyboardAwareScrollView } from '@ui/components/KeyboardAwareScrollView';
@@ -116,9 +119,15 @@ export function MoreScreen({ currentView, canSwitchRole, onSwitchRole, extraSett
   const rentCollection = userDoc?.rentCollection ?? DEFAULT_RENT_COLLECTION;
   const [remindersOn, setRemindersOn] = useRemindersEnabled();
 
-  function saveField(fields: { name?: string; phone?: string; pan?: string; rentCollection?: RentCollection }) {
+  function saveField(fields: { name?: string; phone?: string; pan?: string; upiId?: string; rentCollection?: RentCollection }) {
     if (!uid) return Promise.reject(new Error(t('common.notSignedIn')));
     return updateDoc(userDocRef(asUserId(uid)), fields);
+  }
+
+  /** Name, phone, PAN and UPI ID are also copied onto the owner's tenancies, for their tenants (DECISIONS #30). */
+  async function saveProfileField(fields: { name?: string; phone?: string; pan?: string; upiId?: string }) {
+    await saveField(fields);
+    if (uid && isOwner) syncOwnerProfile(asUserId(uid), ownerProfileOf({ ...userDoc, ...fields })).catch(() => {});
   }
 
   async function doDeleteAccount() {
@@ -133,6 +142,7 @@ export function MoreScreen({ currentView, canSwitchRole, onSwitchRole, extraSett
         await deleteAccount();
         // The Auth user no longer exists server-side; signing out locally
         // lets useAuthUser start a fresh anonymous session (→ role choice).
+        clearRentWidget();
         await signOut(authInstance()).catch(() => {});
       }
     } catch (err) {
@@ -215,7 +225,7 @@ export function MoreScreen({ currentView, canSwitchRole, onSwitchRole, extraSett
           // Nothing to display yet for a brand-new user — open straight into
           // the field until a first name is saved.
           startEditing={(userDoc?.name ?? '').trim().length === 0}
-          onSave={draft => saveField({ name: draft.trim() })}
+          onSave={draft => saveProfileField({ name: draft.trim() })}
         />
 
         <EditableField
@@ -233,7 +243,7 @@ export function MoreScreen({ currentView, canSwitchRole, onSwitchRole, extraSett
               {COUNTRY_CODE}
             </ThemedText>
           }
-          onSave={draft => saveField({ phone: `${COUNTRY_CODE}${draft}` })}
+          onSave={draft => saveProfileField({ phone: `${COUNTRY_CODE}${draft}` })}
         />
 
         {/* Optional — printed on rent receipts next to "(Landlord)". Saving
@@ -248,7 +258,24 @@ export function MoreScreen({ currentView, canSwitchRole, onSwitchRole, extraSett
             maxLength={10}
             sanitize={sanitizePan}
             isValid={d => d === '' || isValidPan(d)}
-            onSave={draft => saveField({ pan: draft })}
+            onSave={draft => saveProfileField({ pan: draft })}
+          />
+        ) : null}
+
+        {/* Optional — tenants get a "Pay by UPI" button that opens their UPI
+            app with this ID and the amount filled in. */}
+        {ownerView ? (
+          <EditableField
+            label={t('more.upiId')}
+            value={userDoc?.upiId ?? ''}
+            emptyText={t('more.upiEmpty')}
+            placeholder="name@okhdfcbank"
+            autoCapitalize="none"
+            keyboardType="email-address"
+            maxLength={100}
+            sanitize={sanitizeUpiId}
+            isValid={d => d === '' || isValidUpiId(d)}
+            onSave={draft => saveProfileField({ upiId: draft })}
           />
         ) : null}
 
@@ -335,7 +362,15 @@ export function MoreScreen({ currentView, canSwitchRole, onSwitchRole, extraSett
         </View>
 
         <View style={{ marginTop: theme.spacing.lg, gap: theme.spacing.sm }}>
-          <ThemedButton title={t('more.signOut')} onPress={() => signOut(authInstance())} variant="danger" disabled={deleting} />
+          <ThemedButton
+            title={t('more.signOut')}
+            onPress={() => {
+              clearRentWidget();
+              signOut(authInstance()).catch(() => {});
+            }}
+            variant="danger"
+            disabled={deleting}
+          />
         </View>
 
         {askPassword ? (

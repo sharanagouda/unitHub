@@ -56,6 +56,10 @@ const rawUserDocSchema = z.object({
   // Optional; an empty string means "cleared" — treat it the same as unset.
   pan: z.string().optional(),
 
+  // Owner's UPI ID ("name@bank") for tenants' "Pay by UPI" button. Optional;
+  // empty means cleared, same as `pan` (DECISIONS #30).
+  upiId: z.string().optional(),
+
   // A tenant's monthly spending budget, as a history so past months keep
   // the budget they had (@domain/budget). Private like the rest of this
   // doc; set from the Expenses tab.

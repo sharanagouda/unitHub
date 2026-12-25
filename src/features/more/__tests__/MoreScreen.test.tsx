@@ -4,7 +4,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Alert } from 'react-native';
 import { getAuth, signOut } from '@react-native-firebase/auth';
 import { httpsCallable } from '@react-native-firebase/functions';
-import { updateDoc } from '@react-native-firebase/firestore';
+import { getDocs, updateDoc, writeBatch } from '@react-native-firebase/firestore';
 import { Icon } from '@ui/components/Icon';
 import { SegmentedControl } from '@ui/components/SegmentedControl';
 import { ThemedText } from '@ui/components/ThemedText';
@@ -373,6 +373,36 @@ describe('MoreScreen', () => {
       installFakeFirestore({ users: [fakeUser({ id: 'owner1', roles: ['tenant'] })] });
       const { renderer } = renderMoreScreen({ currentView: 'tenant' });
       expect(panField(renderer)).toBeUndefined();
+    });
+  });
+
+  describe('UPI ID (DECISIONS #30)', () => {
+    function upiField(renderer: ReturnType<typeof renderMoreScreen>['renderer']) {
+      return renderer.root.findAll(n => n.props.label === 'UPI ID' && typeof n.props.onSave === 'function')[0];
+    }
+
+    it('lets an owner save a valid UPI ID, and copies it onto their tenancies for the tenants', async () => {
+      installFakeFirestore({ users: [fakeUser({ id: 'owner1', roles: ['owner'], name: 'Suresh', pan: 'ABCDE1234F' })] });
+      const tenancyRef = { path: 'tenancies/t1' };
+      jest.mocked(getDocs).mockResolvedValueOnce({ docs: [{ ref: tenancyRef, data: () => ({ ownerName: 'Suresh' }) }] } as never);
+      const { renderer } = renderMoreScreen();
+      const field = upiField(renderer);
+      expect(field?.props.sanitize(' Suresh@YBL ')).toBe('suresh@ybl');
+      expect(field?.props.isValid('suresh@ybl')).toBe(true);
+      expect(field?.props.isValid('suresh')).toBe(false);
+      expect(field?.props.isValid('')).toBe(true);
+      await act(async () => {
+        await field?.props.onSave('suresh@ybl');
+      });
+      expect(updateDoc).toHaveBeenCalledWith(expect.anything(), { upiId: 'suresh@ybl' });
+      const batch = jest.mocked(writeBatch).mock.results.at(-1)!.value as { update: jest.Mock };
+      expect(batch.update).toHaveBeenCalledWith(tenancyRef, expect.objectContaining({ ownerName: 'Suresh', ownerPan: 'ABCDE1234F', ownerUpiId: 'suresh@ybl' }));
+    });
+
+    it('is not shown in tenant view', () => {
+      installFakeFirestore({ users: [fakeUser({ id: 'owner1', roles: ['owner', 'tenant'] })] });
+      const { renderer } = renderMoreScreen({ currentView: 'tenant' });
+      expect(upiField(renderer)).toBeUndefined();
     });
   });
 });

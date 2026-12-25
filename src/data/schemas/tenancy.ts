@@ -68,6 +68,16 @@ export const tenancyDocSchema = z.object({
   // due dates. Absent on older tenancies: the default (after the month).
   rentCollection: z.enum(['advance', 'arrears']).optional(),
 
+  // The owner's name, phone, PAN and UPI ID, copied here for the same reason
+  // (the tenant can't read the owner's user doc): the tenant's Home shows
+  // the owner's contact, receipts and the yearly statement print the name
+  // and PAN, and "Pay by UPI" needs the UPI ID (DECISIONS #30). Kept in step
+  // by @data/ownerProfile.
+  ownerName: z.string().optional(),
+  ownerPhone: z.string().optional(),
+  ownerPan: z.string().optional(),
+  ownerUpiId: z.string().optional(),
+
   // When the rental agreement ends (most run 11 months) — Home reminds the
   // owner a month ahead to renew or give notice. Optional.
   agreementEndDate: zCalendarDate.nullable().optional(),

@@ -6,7 +6,8 @@ import { serverTimestamp, Timestamp, doc } from '@react-native-firebase/firestor
 import { asTenancyId, asUnitId, asUserId } from '@domain/ids';
 import { addDays, calendarDate, todayIST, toPeriodKey } from '@domain/dates';
 import { rupees } from '@domain/money';
-import { floorDocRef, newBatch, tenanciesCol, unitDocRef, vacancyListingDocRef } from '@data/refs';
+import { floorDocRef, newBatch, tenanciesCol, unitDocRef, userDocRef, vacancyListingDocRef } from '@data/refs';
+import { ownerProfileOf } from '@data/ownerProfile';
 import { chargeToFirestore, newChargeId } from '@data/saveCharges';
 import { useDoc } from '@data/hooks/useDoc';
 import { authInstance } from '@lib/auth';
@@ -49,6 +50,11 @@ export function AddTenantScreen({ route, navigation }: Props) {
   const unitId = useMemo(() => asUnitId(route.params.unitId), [route.params.unitId]);
   // Copied onto the tenancy so the tenant sees the same rent month.
   const rentCollection = useRentCollection(authInstance().currentUser?.uid ?? '');
+  // Name, phone, PAN and UPI ID go onto the tenancy for the tenant (DECISIONS #30).
+  const signedInUid = authInstance().currentUser?.uid;
+  const { data: ownerUser } = useDoc(
+    useMemo(() => (signedInUid ? userDocRef(asUserId(signedInUid)) : null), [signedInUid]),
+  );
 
   useLayoutEffect(() => {
     navigation.setOptions({ title: forceEnded ? t('tenantForm.addPastTitle') : t('tenantForm.addTitle') });
@@ -132,6 +138,7 @@ export function AddTenantScreen({ route, navigation }: Props) {
         cycle: 'calendar-month',
         proration: 'full-month',
         rentCollection,
+        ...ownerProfileOf(ownerUser),
         agreementEndDate: agreementEnd ? calendarDate(agreementEnd) : null,
         ...(charges.length > 0
           ? {

@@ -1,13 +1,14 @@
 import { useMemo } from 'react';
 import { Pressable, Share, StyleSheet, View } from 'react-native';
 import { asUserId } from '@domain/ids';
-import { formatCalendarDate, todayIST, type CalendarDate } from '@domain/dates';
+import { formatCalendarDate, periodKeyLabel, todayIST, type CalendarDate, type PeriodKey } from '@domain/dates';
 import { collectiblePeriods, collectingPeriodKey, effectiveDueDate, tenancyCollection } from '@domain/rent/collection';
 import { computeLedger } from '@domain/rent/ledger';
 import { dueMonthsFromLedger, formatRentRecordText, onTimeRecord, type OnTimeRecord } from '@domain/rent/onTime';
 import { withGeneratedPeriods } from '@domain/rent/reminders';
-import { formatMoney, ZERO } from '@domain/money';
+import { formatMoney, ZERO, type Paise } from '@domain/money';
 import { tenancyRentRow } from '@domain/rent/status';
+import { tenantOwed } from '@domain/rent/monthSummary';
 import type { PeriodLedgerRow } from '@domain/types';
 import {
   floorDocRef,
@@ -22,7 +23,10 @@ import type { RepairDoc } from '@data/schemas/repair';
 import type { TenancyDoc } from '@data/schemas/tenancy';
 import { useCollection } from '@data/hooks/useCollection';
 import { useDoc } from '@data/hooks/useDoc';
+import { formatIndianPhone } from '@lib/authErrors';
 import { promptCallOrShare } from '@lib/phoneActions';
+import { openUpiPay } from '@lib/upiPay';
+import { useRentWidget } from '@lib/rentWidget';
 import { CenteredMessage } from '@navigation/CenteredMessage';
 import { useTheme } from '@ui/ThemeProvider';
 import { Card } from '@ui/components/Card';
@@ -78,6 +82,7 @@ interface Props {
 function TenancySummaryCard({
   tenancy,
   row,
+  owed,
   lastPaid,
   latestRepair,
   record,
@@ -87,6 +92,8 @@ function TenancySummaryCard({
 }: {
   tenancy: TenancyDoc;
   row: PeriodLedgerRow | undefined;
+  /** All rent due and unpaid so far, with the latest such month — for "Pay by UPI". */
+  owed: { amountPaise: Paise; monthKey: PeriodKey } | undefined;
   lastPaid: CalendarDate | undefined;
   latestRepair: RepairDoc | undefined;
   record: OnTimeRecord;
@@ -106,7 +113,12 @@ function TenancySummaryCard({
   // lets a tenant call/share their landlord's number right from this
   // summary card, without having to drill into Rent History first.
   const { data: ownerUser } = useDoc(useMemo(() => userDocRef(tenancy.ownerId), [tenancy.ownerId]));
-  const ownerPhone = ownerUser?.phone;
+  // A tenant can't read the owner's user doc, so the tenancy's copy is what
+  // actually shows (DECISIONS #30); the user doc only for a dual-role
+  // account looking at its own tenancy.
+  const ownerPhone = ownerUser?.phone ?? (tenancy.ownerPhone || undefined);
+  const ownerName = ownerUser?.name ?? (tenancy.ownerName || undefined);
+  const upiId = tenancy.ownerUpiId || undefined;
 
   // On-time record (@domain/rent/onTime), shareable as a rent reference for
   // a future landlord — the payments were recorded by this landlord.
@@ -114,7 +126,7 @@ function TenancySummaryCard({
   function shareRecord() {
     const message = formatRentRecordText({
       tenantName: tenancy.tenantName,
-      ...(ownerUser?.name ? { ownerName: ownerUser.name } : {}),
+      ...(ownerName ? { ownerName } : {}),
       moveInDate: tenancy.moveInDate,
       moveOutDate: tenancy.moveOutDate,
       rentPaise: currentRent ?? ZERO,
@@ -149,9 +161,9 @@ function TenancySummaryCard({
       {ownerPhone !== undefined ? (
         <View style={{ marginTop: theme.spacing.xs }}>
           <ThemedText variant="muted">{tenancy.status === 'ended' ? t('tenantHome.previousOwner') : t('tenantHome.owner')}</ThemedText>
-          <Pressable onPress={() => promptCallOrShare(ownerPhone, ownerUser?.name)} hitSlop={8}>
+          <Pressable onPress={() => promptCallOrShare(ownerPhone, ownerName)} hitSlop={8}>
             <ThemedText variant="body" style={{ color: theme.colors.primary }}>
-              {`${ownerUser?.name || t('tenantHome.owner')} · ${ownerPhone}`}
+              {`${ownerName || t('tenantHome.owner')} · ${ownerPhone}`}
             </ThemedText>
           </Pressable>
         </View>
@@ -167,6 +179,25 @@ function TenancySummaryCard({
             })}
           </ThemedText>
         </>
+      ) : null}
+      {/* Everything owed, not just this month — only when the owner has added a UPI ID (More → UPI ID). */}
+      {upiId && owed && tenancy.status === 'active' ? (
+        <View style={{ marginTop: theme.spacing.sm }}>
+          <ThemedButton
+            title={t('upi.pay', { amount: formatMoney(owed.amountPaise) })}
+            onPress={() =>
+              openUpiPay({
+                upiId,
+                ...(ownerName ? { payeeName: ownerName } : {}),
+                amountPaise: owed.amountPaise,
+                note: t('upi.note', { month: periodKeyLabel(owed.monthKey) }),
+              }, ownerPhone ? formatIndianPhone(ownerPhone) : undefined)
+            }
+          />
+          <ThemedText variant="muted" style={{ marginTop: theme.spacing.xs }}>
+            {t('upi.hint')}
+          </ThemedText>
+        </View>
       ) : null}
       {lastPaid ? (
         <ThemedText variant="muted" style={{ marginTop: theme.spacing.xs }}>
@@ -235,6 +266,22 @@ export function TenantHomeScreen({ navigation, uid }: Props) {
   const { data: payments } = useCollection(useMemo(() => rentPaymentsByTenant(tenantId), [tenantId]));
   const { data: repairs } = useCollection(useMemo(() => repairsByTenant(tenantId), [tenantId]));
 
+  // The home-screen widget: what's owed on the current rental, same total as
+  // "Pay by UPI" (DECISIONS #30). Waits for the first snapshot.
+  const current = tenancies.find(tn => tn.status === 'active');
+  const currentKey = current ? collectingPeriodKey(todayIST(), tenancyCollection(current)) : undefined;
+  const currentOwed = current ? tenantOwed(current, periods, payments, todayIST(), tenancyCollection(current)) : undefined;
+  useRentWidget(
+    current && currentKey && !loading
+      ? {
+          title: t('widget.tenantTitle', { month: periodKeyLabel(currentKey) }),
+          line1: currentOwed ? t('widget.due', { amount: formatMoney(currentOwed.amountPaise) }) : t('widget.paid'),
+          // "Since 5 Nov": when the oldest unpaid rent fell due.
+          line2: currentOwed ? t('widget.dueSince', { date: formatCalendarDate(currentOwed.oldestDueDate) }) : '',
+        }
+      : null,
+  );
+
   if (loading && tenancies.length === 0) {
     return <CenteredMessage text={t('tenantHome.loading')} />;
   }
@@ -284,7 +331,7 @@ export function TenantHomeScreen({ navigation, uid }: Props) {
 
   // Due dates follow the tenancy's collection setting, like monthKeyFor
   // above. Periods the owner hasn't written yet are filled in memory.
-  function recordFor(tenancy: TenancyDoc): OnTimeRecord {
+  function ledgerFor(tenancy: TenancyDoc) {
     const today = todayIST();
     const own = collectiblePeriods(
       withGeneratedPeriods(tenancy, periods, today),
@@ -293,8 +340,18 @@ export function TenantHomeScreen({ navigation, uid }: Props) {
       tenancy.status === 'ended',
     );
     const tenancyPayments = payments.filter(p => p.tenancyId === tenancy.id);
-    const ledger = computeLedger(own, tenancyPayments);
+    return { ledger: computeLedger(own, tenancyPayments), tenancyPayments, today };
+  }
+
+  function recordFor(tenancy: TenancyDoc): OnTimeRecord {
+    const { ledger, tenancyPayments, today } = ledgerFor(tenancy);
     return onTimeRecord(dueMonthsFromLedger(ledger.rows, tenancyPayments), today);
+  }
+
+  // Rent fallen due and not paid, for "Pay by UPI" (DECISIONS #30).
+  function owedFor(tenancy: TenancyDoc): { amountPaise: Paise; monthKey: PeriodKey } | undefined {
+    const owed = tenantOwed(tenancy, periods, payments, todayIST(), tenancyCollection(tenancy));
+    return owed ? { amountPaise: owed.amountPaise, monthKey: owed.latestKey } : undefined;
   }
 
   // Active first, ended last — same precedent as the owner's
@@ -315,6 +372,7 @@ export function TenantHomeScreen({ navigation, uid }: Props) {
             lastPaid={lastPaidOn(tenancy.id)}
             latestRepair={latestRepairFor(tenancy.id)}
             record={recordFor(tenancy)}
+            owed={owedFor(tenancy)}
             onViewRent={() => goToRent(tenancy.id)}
             onViewDocuments={() => navigation.navigate('TenantDocuments', { tenancyId: tenancy.id, ownerId: tenancy.ownerId })}
             onReportIssue={() => reportIssue(tenancy.id)}

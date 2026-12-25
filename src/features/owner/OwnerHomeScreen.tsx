@@ -22,6 +22,9 @@ import {
 } from '@data/refs';
 import { useCollection } from '@data/hooks/useCollection';
 import { useDoc } from '@data/hooks/useDoc';
+import { useOwnerProfileSync } from '@data/ownerProfile';
+import { ownerMonthSummary } from '@domain/rent/monthSummary';
+import { useRentWidget } from '@lib/rentWidget';
 import { useRentCollection } from '@data/hooks/useRentCollection';
 import { useRemindersEnabled } from '@lib/reminders';
 import { CenteredMessage } from '@navigation/CenteredMessage';
@@ -40,6 +43,7 @@ import { ZoomableImageViewer } from '@ui/components/ZoomableImageViewer';
 import { ScreenScrollView } from '@ui/components/ScreenScrollView';
 import { FloorsAccordion } from '@features/units/FloorListScreen';
 import { AgreementsCard } from './AgreementsCard';
+import { RentReviewCard } from './RentReviewCard';
 import { RentDueCard } from './RentDueCard';
 import { useT, greetingKey } from '@i18n';
 
@@ -61,6 +65,7 @@ type DashboardNav = {
     (screen: 'ShareVacancy', params: { unitId: string }): void;
     (screen: 'Ledger', params: { tenancyId: string }): void;
     (screen: 'EditTenant', params: { tenancyId: string }): void;
+    (screen: 'AddRentChange', params: { tenancyId: string }): void;
     (screen: 'RepairDetail', params: { repairId: string }): void;
     (screen: 'AddExpense'): void;
     (screen: 'Rent', params: { screen: 'RentList'; pop: true }): void;
@@ -153,7 +158,22 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
     useMemo(() => rentPaymentsByOwner(ownerId), [ownerId]),
   );
   const { data: ownerUser } = useDoc(useMemo(() => userDocRef(ownerId), [ownerId]));
+  useOwnerProfileSync(ownerId, ownerUser, tenancies);
   const [remindersOn] = useRemindersEnabled();
+  // The home-screen widget: this month across every property (DECISIONS #30).
+  const summary =
+    tenanciesLoading || periodsLoading || paymentsLoading
+      ? null
+      : ownerMonthSummary(tenancies, periods, payments, todayIST(), rentCollection);
+  useRentWidget(
+    summary && tenancies.some(tn => tn.status === 'active')
+      ? {
+          title: t('widget.ownerTitle', { month: periodKeyLabel(summary.monthKey) }),
+          line1: t('widget.collected', { paid: formatMoney(summary.paidPaise), expected: formatMoney(summary.expectedPaise) }),
+          line2: summary.pendingTenants > 0 ? t('widget.pendingTenants', { n: summary.pendingTenants }) : t('widget.allPaid'),
+        }
+      : null,
+  );
   const { data: repairs } = useCollection(useMemo(() => repairsByOwner(ownerId), [ownerId]));
   const { data: units, loading: unitsLoading } = useCollection(useMemo(() => unitsByOwner(ownerId), [ownerId]));
   const [viewerRepair, setViewerRepair] = useState<RepairDoc | null>(null);
@@ -382,6 +402,7 @@ export function OwnerHomeScreen({ navigation, uid }: Props) {
         />
 
         <AgreementsCard tenancies={tenancies} onOpen={tenancyId => navigation.navigate('EditTenant', { tenancyId })} />
+        <RentReviewCard tenancies={tenancies} onOpen={tenancyId => navigation.navigate('AddRentChange', { tenancyId })} />
 
         <ThemedText variant="subtitle" style={{ marginTop: theme.spacing.lg, marginBottom: theme.spacing.sm }}>
           {t('ownerHome.quickActions')}

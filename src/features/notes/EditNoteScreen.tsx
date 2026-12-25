@@ -3,7 +3,12 @@ import { Alert, Pressable, StyleSheet, Switch, TextInput, View } from 'react-nat
 import { asUserId } from '@domain/ids';
 import { isEmptyNote, NOTE_ITEM_MAX, NOTE_MAX_ITEMS, NOTE_MAX_TEXT, type NoteItem } from '@domain/notes';
 import { noteDocRef } from '@data/refs';
-import { deleteNote, saveNote } from '@data/saveNote';
+import { deleteNote, newNoteId, saveNote } from '@data/saveNote';
+import { formatCalendarDate, type CalendarDate } from '@domain/dates';
+import { pickedDayTime, presetTime, reminderBody, type ReminderPreset } from '@domain/reminderTimes';
+import { ensureNotificationPermission } from '@lib/localReminders';
+import { DateField } from '@ui/components/DateField';
+import { useNoteReminders } from './noteReminders';
 import { useDoc } from '@data/hooks/useDoc';
 import { useTheme } from '@ui/ThemeProvider';
 import { Icon } from '@ui/components/Icon';
@@ -34,6 +39,11 @@ export function EditNoteScreen({ route, navigation, uid }: Props) {
   const [items, setItems] = useState<NoteItem[]>([]);
   const [pinned, setPinned] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The reminder as it'll be saved: unchanged until a chip, a date or Remove is tapped.
+  const reminders = useNoteReminders();
+  const [reminderAt, setReminderAt] = useState<Date | null | undefined>(undefined);
+  const [pickingDay, setPickingDay] = useState(false);
+  const shownReminder = reminderAt === undefined ? (noteId ? reminders.get(noteId) : undefined) : (reminderAt ?? undefined);
 
   // Fill the form once, when an existing note first loads — later snapshots
   // (e.g. our own save echoing back) must not overwrite what's being typed.
@@ -57,14 +67,26 @@ export function EditNoteScreen({ route, navigation, uid }: Props) {
     setItems(prev => prev.map((item, i) => (i === index ? { ...item, ...change } : item)));
   }
 
+  async function chooseReminder(at: Date | null) {
+    setPickingDay(false);
+    if (at && !(await ensureNotificationPermission())) {
+      Alert.alert(t('notes.notifyOffTitle'), t('notes.notifyOffBody'));
+      return;
+    }
+    setReminderAt(at);
+  }
+
   function handleSave() {
     if (isEmptyNote(text, items)) {
       setError(t('notes.needText'));
       return;
     }
-    saveNote({ id: noteId, userId: asUserId(uid), text, items, pinned }).catch(() =>
+    const id = noteId ?? newNoteId();
+    saveNote({ id, create: !noteId, userId: asUserId(uid), text, items, pinned }).catch(() =>
       Alert.alert(t('notes.saveError')),
     );
+    if (reminderAt) reminders.set(id, reminderAt, reminderBody(text, items));
+    else if (reminderAt === null) reminders.clear(id);
     navigation.goBack();
   }
 
@@ -77,6 +99,7 @@ export function EditNoteScreen({ route, navigation, uid }: Props) {
         style: 'destructive',
         onPress: () => {
           deleteNote(noteId).catch(() => Alert.alert(t('notes.deleteError')));
+          reminders.clear(noteId);
           navigation.goBack();
         },
       },
@@ -156,6 +179,42 @@ export function EditNoteScreen({ route, navigation, uid }: Props) {
           <Switch value={pinned} onValueChange={setPinned} accessibilityLabel={t('notes.pin')} />
         </View>
 
+        {/* Remind me: rings on this phone at 9 AM on the chosen day (DECISIONS #30). */}
+        <View style={{ marginBottom: theme.spacing.lg }}>
+          <ThemedText variant="body">{`⏰ ${t('notes.remindMe')}`}</ThemedText>
+          {shownReminder ? (
+            <View style={[styles.pinRow, { marginTop: theme.spacing.xs }]}>
+              <ThemedText variant="muted" style={styles.flex}>
+                {t('notes.remindOn', { date: formatCalendarDate(localDay(shownReminder)) })}
+              </ThemedText>
+              <Pressable onPress={() => chooseReminder(null)} hitSlop={8} accessibilityRole="button">
+                <ThemedText variant="label" style={{ color: theme.colors.danger }}>
+                  {t('common.remove')}
+                </ThemedText>
+              </Pressable>
+            </View>
+          ) : null}
+          <View style={[styles.chips, { gap: theme.spacing.xs, marginTop: theme.spacing.sm }]}>
+            {PRESETS.map(p => (
+              <ReminderChip key={p.preset} label={t(p.label)} onPress={() => chooseReminder(presetTime(p.preset, new Date()))} />
+            ))}
+            <ReminderChip label={t('notes.remindPick')} onPress={() => setPickingDay(v => !v)} />
+          </View>
+          {pickingDay ? (
+            <DateField
+              label={t('notes.remindDay')}
+              value=""
+              onChangeText={day => {
+                if (!day) return;
+                const at = pickedDayTime(day, new Date());
+                if (at) chooseReminder(at).catch(() => {});
+                else Alert.alert(t('notes.remindPast'));
+              }}
+              style={{ marginTop: theme.spacing.sm }}
+            />
+          ) : null}
+        </View>
+
         {error ? (
           <ThemedText variant="error" style={{ marginBottom: theme.spacing.sm }}>
             {error}
@@ -175,7 +234,40 @@ export function EditNoteScreen({ route, navigation, uid }: Props) {
   );
 }
 
+const PRESETS: readonly { preset: ReminderPreset; label: 'notes.remindTomorrow' | 'notes.remindWeekend' | 'notes.remindNextWeek' }[] = [
+  { preset: 'tomorrow', label: 'notes.remindTomorrow' },
+  { preset: 'weekend', label: 'notes.remindWeekend' },
+  { preset: 'nextWeek', label: 'notes.remindNextWeek' },
+];
+
+/** The phone's own date of `at`, as "YYYY-MM-DD". */
+export function localDay(at: Date): CalendarDate {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}` as CalendarDate;
+}
+
+function ReminderChip({ label, onPress }: { label: string; onPress: () => void }) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      style={({ pressed }) => [
+        styles.chip,
+        { borderColor: theme.colors.primary, paddingHorizontal: theme.spacing.md, opacity: pressed ? 0.7 : 1 },
+      ]}
+    >
+      <ThemedText variant="label" style={{ color: theme.colors.primary }}>
+        {label}
+      </ThemedText>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap' },
+  chip: { borderWidth: 1, borderRadius: 16, paddingVertical: 6 },
   text: { minHeight: 140, borderWidth: 1, borderRadius: 12, textAlignVertical: 'top' },
   itemRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   item: { flex: 1, height: 40, borderWidth: 1, borderRadius: 8 },

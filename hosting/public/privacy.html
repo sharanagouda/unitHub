@@ -21,7 +21,7 @@ th{background:#f1f5f3}a{color:#1f6f4a}footer{margin-top:3em;font-size:.9em;color
 <p>You enter all of this yourself. The app does not read your contacts, location or any other data on your phone. It only uses the camera or a photo when you choose to add a tenant document.</p>
 <table><thead><tr><th>What</th><th>Why</th></tr></thead><tbody>
 <tr><td>Your email address and password (the password is handled by Google Firebase Authentication and never seen by us)</td><td>To sign you in and let you get your data back on a new phone</td></tr>
-<tr><td>Your name, phone number and PAN (PAN is optional)</td><td>Shown on rent receipts you create</td></tr>
+<tr><td>Your name, phone number, PAN and UPI ID (PAN and UPI ID are optional)</td><td>Shown on rent receipts and yearly rent statements. If you are an owner, your linked tenants see your name and phone number, their receipts show your PAN, and your UPI ID lets them pay you from their own UPI app</td></tr>
 <tr><td>Your properties, floors, units and their addresses</td><td>To organise your rentals</td></tr>
 <tr><td>Your tenants' names, phone numbers, move-in dates, deposits and rent</td><td>To keep your rent records</td></tr>
 <tr><td>Rent payments, rent changes, agreed charges (such as maintenance or water), bills split across tenants, and expenses</td><td>To work out what is paid and pending</td></tr>
@@ -33,7 +33,8 @@ th{background:#f1f5f3}a{color:#1f6f4a}footer{margin-top:3em;font-size:.9em;color
 <tr><td>"Rent I pay" records: your landlord's name, phone, PAN and address, and your payments</td><td>To track rent you pay and create receipts</td></tr>
 <tr><td>If you use the app as a tenant: your own spending entries and monthly budget</td><td>To track your spending. Your landlord can never see these</td></tr>
 <tr><td>If you use the app as a tenant: your own notes and checklists</td><td>To keep your notes. Only you can see them; your landlord never can</td></tr>
-<tr><td>App settings such as theme, language, currency, rent collection mode and reminders on/off (kept on your phone; the first language is picked from your phone's settings)</td><td>To remember your preferences</td></tr>
+<tr><td>Note reminder times (kept on your phone only)</td><td>To show a notification on the day you chose. The app asks your permission before showing notifications</td></tr>
+<tr><td>App settings such as theme, language, currency, rent collection mode, reminders on/off and rent reviews you put off for later (kept on your phone; the first language is picked from your phone's settings)</td><td>To remember your preferences</td></tr>
 </tbody></table>
 <p>If you add a tenant's details, you are responsible for having their permission to do so.</p>
 <p>If the app crashes or hits an unexpected error, Firebase Crashlytics sends a crash report: the technical error details, your phone model and Android version, and a random account id. It never includes your name, email, phone number, PAN or rent records. We use these reports only to fix bugs.</p>

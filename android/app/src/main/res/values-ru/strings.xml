@@ -1,0 +1,4 @@
+<resources>
+    <string name="widget_open_app">Откройте UnitHub, чтобы увидеть аренду за этот месяц</string>
+    <string name="widget_description">Аренда за этот месяц с первого взгляда</string>
+</resources>

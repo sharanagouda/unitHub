@@ -1,7 +1,8 @@
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import type { TenancyDoc } from '@data/schemas/tenancy';
 import { formatMoney, ZERO } from '@domain/money';
 import type { PeriodLedgerRow } from '@domain/types';
+import { useTheme } from '@ui/ThemeProvider';
 import { Badge, type BadgeTone } from '@ui/components/Badge';
 import { EmptyState } from '@ui/components/EmptyState';
 import { ListRow } from '@ui/components/ListRow';
@@ -32,6 +33,9 @@ interface Props {
    *  computes this for its own filter chips; TenantHomeScreen's call has
    *  no "current month, across tenancies" concept to pass. */
   statusRow?: (tenancyId: string) => PeriodLedgerRow | undefined;
+  /** A "Remind" button on the row (WhatsApp/SMS) — RentListScreen passes it
+   *  for tenancies with rent overdue or due today; undefined hides it. */
+  onRemind?: (tenancyId: string) => (() => void) | undefined;
 }
 
 const STATUS_TONE: Record<'paid' | 'partial' | 'pending', BadgeTone> = {
@@ -60,8 +64,10 @@ export function TenancyListView({
   subtitleExtra,
   locationLabel,
   statusRow,
+  onRemind,
 }: Props) {
   const t = useT();
+  const theme = useTheme();
   if (tenancies.length === 0) {
     return <EmptyState title={emptyTitle} {...(emptyMessage !== undefined ? { message: emptyMessage } : {})} />;
   }
@@ -93,11 +99,25 @@ export function TenancyListView({
           ) : undefined;
         const pendingLabel =
           row && row.pendingPaise > ZERO ? t('common.amountPending', { amount: formatMoney(row.pendingPaise) }) : undefined;
+        const remind = onRemind?.(tn.id);
         const trailing =
-          badges || pendingLabel ? (
+          badges || pendingLabel || remind ? (
             <View style={styles.trailing}>
               {badges}
               {pendingLabel ? <ThemedText variant="muted">{pendingLabel}</ThemedText> : null}
+              {remind ? (
+                <Pressable
+                  onPress={remind}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('rentDue.remindName', { name: tn.tenantName })}
+                  style={({ pressed }) => [styles.remind, { borderColor: theme.colors.danger, opacity: pressed ? 0.7 : 1 }]}
+                >
+                  <ThemedText variant="label" style={{ color: theme.colors.danger }}>
+                    {t('rentDue.remind')}
+                  </ThemedText>
+                </Pressable>
+              ) : null}
             </View>
           ) : undefined;
         const statusLine = extra ? `${base} · ${extra}` : base;
@@ -111,4 +131,5 @@ export function TenancyListView({
 const styles = StyleSheet.create({
   badges: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   trailing: { alignItems: 'flex-end', gap: 4 },
+  remind: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 4 },
 });

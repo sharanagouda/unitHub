@@ -721,3 +721,49 @@ landlord said, a shopping list.
 - **Account data.** Account deletion (client sweep and the Function) and
   "Download all my data" (a "My notes" sheet) include notes.
 
+
+## 30. UPI pay, rent reminders, yearly statement, note reminders, widget
+
+Six small features for an India-first launch, all on the free plan (no
+Functions, no Storage, no new Firestore rules).
+
+- **The owner's profile on each tenancy.** A tenant can't read the owner's
+  user doc (firestore.rules), so the tenant Home's owner contact line never
+  showed outside tests. `ownerName`, `ownerPhone`, `ownerPan` and
+  `ownerUpiId` are now copied onto the owner's tenancies, like
+  `rentCollection`: when a tenancy is added, when the owner saves one of
+  these in More, and from Home whenever a copy is out of date
+  (`@data/ownerProfile`). The owner's existing update rule already allows it.
+- **Pay by UPI.** The owner adds a UPI ID in More. A tenant with rent pending
+  gets "Pay ₹X by UPI", which opens a `upi://pay` link (payee, name, amount,
+  "Rent December 2026"), so GPay, PhonePe, Paytm or a bank app can pay it.
+  UnitHub never handles the money or learns the result: the owner still
+  records the payment, and the button says so. Android 11+ needs the `upi`
+  scheme declared in `<queries>` for the link to open.
+- **Remind on the Rent tab.** Each tenant with rent overdue or due today gets
+  the same WhatsApp/SMS "Remind" as Home's "Due soon" card, following the
+  same reminders setting.
+- **Yearly rent statement.** Rent history has "Yearly rent statement (for
+  HRA)": a one-page PDF for an April–March year, with each month's rent, the
+  amount paid and when, the total, what's still pending, and the landlord's
+  name and PAN. With several years, the two latest are offered (Android
+  alerts allow three buttons).
+- **Note reminders, on the phone.** A note can ring at 9 AM tomorrow, this
+  weekend, next week or on a picked day. This needs no server: a small
+  native module (`ReminderScheduler.kt`) sets an inexact AlarmManager alarm,
+  keeps reminders in SharedPreferences, and sets them again after a reboot or
+  an update. It's inexact because exact alarms need a permission Play only
+  gives alarm and calendar apps; a few minutes late is fine for a note. The
+  time lives in MMKV on that phone only (`unithub.noteReminders`), not in
+  the note doc, so the notes rules don't change. Android 13+ asks for the
+  notification permission the first time a reminder is chosen. This replaces
+  #29's "no reminders".
+- **Rent review.** Owner Home lists tenants whose rent hasn't changed in 11
+  months (rent usually goes up once a year), except ones already in
+  "Agreements to renew". Tapping one opens Change rent; "Later" hides it for
+  3 months on that phone.
+- **Home-screen widget.** `RentWidget` shows this month's rent: for an owner,
+  collected of expected across every property and how many tenants are yet
+  to pay; for a tenant, what's left to pay and when, or "Paid". The app
+  saves the translated text whenever Home loads, and the widget only shows
+  it, so it needs no background work. Signing out clears it.

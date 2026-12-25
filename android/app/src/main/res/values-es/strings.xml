@@ -1,0 +1,4 @@
+<resources>
+    <string name="widget_open_app">Abre UnitHub para ver el alquiler de este mes</string>
+    <string name="widget_description">El alquiler de este mes de un vistazo</string>
+</resources>

@@ -3,9 +3,14 @@ import type { UserId } from '@domain/ids';
 import { cleanItems, NOTE_MAX_TEXT, type NoteItem } from '@domain/notes';
 import { noteDocRef, notesCol } from './refs';
 
-/** Creates a note, or replaces one the user is editing (docs/DECISIONS.md #29). Returns its id. */
+/** A fresh note id — for a new note that needs its id before saving (its reminder is keyed by it). */
+export const newNoteId = (): string => doc(notesCol()).id;
+
+/** Creates a note, or replaces one the user is editing (docs/DECISIONS.md #29). Returns its id.
+ *  `create` with an `id` from newNoteId() creates the note under that id. */
 export async function saveNote(input: {
   id?: string | undefined;
+  create?: boolean;
   userId: UserId;
   text: string;
   items: readonly NoteItem[];
@@ -17,11 +22,11 @@ export async function saveNote(input: {
     pinned: input.pinned,
     updatedAt: serverTimestamp(),
   };
-  if (input.id) {
+  if (input.id && !input.create) {
     await updateDoc(noteDocRef(input.id), fields);
     return input.id;
   }
-  const id = doc(notesCol()).id;
+  const id = input.id ?? newNoteId();
   // `id` is required by the type; the converter drops it before writing (the doc id is the id).
   await setDoc(noteDocRef(id), { id, userId: input.userId, ...fields, createdAt: serverTimestamp() });
   return id;

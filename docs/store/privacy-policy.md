@@ -19,7 +19,7 @@ choose to add a tenant document.
 | What | Why |
 |---|---|
 | Your email address and password (the password is handled by Google Firebase Authentication and never seen by us) | To sign you in and let you get your data back on a new phone |
-| Your name, phone number and PAN (PAN is optional) | Shown on rent receipts you create |
+| Your name, phone number, PAN and UPI ID (PAN and UPI ID are optional) | Shown on rent receipts and yearly rent statements. If you are an owner, your linked tenants see your name and phone number, their receipts show your PAN, and your UPI ID lets them pay you from their own UPI app |
 | Your properties, floors, units and their addresses | To organise your rentals |
 | Your tenants' names, phone numbers, move-in dates, deposits and rent | To keep your rent records |
 | Rent payments, rent changes, agreed charges (such as maintenance or water), bills split across tenants, and expenses | To work out what is paid and pending |
@@ -31,7 +31,8 @@ choose to add a tenant document.
 | "Rent I pay" records: your landlord's name, phone, PAN and address, and your payments | To track rent you pay and create receipts |
 | If you use the app as a tenant: your own spending entries and monthly budget | To track your spending. Your landlord can never see these |
 | If you use the app as a tenant: your own notes and checklists | To keep your notes. Only you can see them; your landlord never can |
-| App settings such as theme, language, currency, rent collection mode and reminders on/off (kept on your phone; the first language is picked from your phone's settings) | To remember your preferences |
+| Note reminder times (kept on your phone only) | To show a notification on the day you chose. The app asks your permission before showing notifications |
+| App settings such as theme, language, currency, rent collection mode, reminders on/off and rent reviews you put off for later (kept on your phone; the first language is picked from your phone's settings) | To remember your preferences |
 
 If you add a tenant's details, you are responsible for having their permission
 to do so.

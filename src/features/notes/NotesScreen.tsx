@@ -8,7 +8,10 @@ import { ScreenScrollView } from '@ui/components/ScreenScrollView';
 import { ThemedButton } from '@ui/components/ThemedButton';
 import { ThemedText } from '@ui/components/ThemedText';
 import { useT } from '@i18n';
+import { formatCalendarDate } from '@domain/dates';
 import { NotePreview } from './NotePreview';
+import { localDay } from './EditNoteScreen';
+import { useNoteReminders } from './noteReminders';
 import { useNotes } from './useNotes';
 
 interface Props {
@@ -21,6 +24,7 @@ export function NotesScreen({ navigation, uid }: Props) {
   const theme = useTheme();
   const t = useT();
   const { notes, loading, toggleItem } = useNotes(uid);
+  const reminders = useNoteReminders();
 
   function confirmDelete(id: string) {
     Alert.alert(t('notes.deleteTitle'), undefined, [
@@ -30,6 +34,7 @@ export function NotesScreen({ navigation, uid }: Props) {
         style: 'destructive',
         onPress: () => {
           deleteNote(id).catch(() => Alert.alert(t('notes.deleteError')));
+          reminders.clear(id);
         },
       },
     ]);
@@ -60,6 +65,11 @@ export function NotesScreen({ navigation, uid }: Props) {
                     {n.pinned ? (
                       <ThemedText variant="label" style={{ ...styles.pinned, color: theme.colors.primary }}>
                         {`📌 ${t('notes.pinned')}`}
+                      </ThemedText>
+                    ) : null}
+                    {reminders.get(n.id) ? (
+                      <ThemedText variant="label" style={{ ...styles.pinned, color: theme.colors.textMuted }}>
+                        {`⏰ ${formatCalendarDate(localDay(reminders.get(n.id) as Date))}`}
                       </ThemedText>
                     ) : null}
                     <NotePreview text={n.text} items={n.items} textLines={6} maxItems={8} onToggleItem={i => toggleItem(n, i)} />

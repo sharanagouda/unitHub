@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">UnitHub</string>
+    <string name="widget_open_app">Open UnitHub to see this month\'s rent</string>
+    <string name="widget_description">This month\'s rent at a glance</string>
 </resources>
